@@ -67,7 +67,7 @@ export function drawBullets(ctx, bullets, bulletImg, upgradedBulletImg, upgraded
               setGameOver(true);
               timerDisplay.classList.remove("pulsing");
               document.getElementById("startScreen").style.display = "flex";
-              document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button onclick="location.reload()">Restart</button>`;
+              document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
       }
     }
 

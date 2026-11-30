@@ -62,7 +62,7 @@ let gameStarted = false;
 
 
 export function setMeteorState(_level, _started, _score, _highScore) {
-  level = _level;
+  levelRef.value = _level;
   gameStarted = _started;
   score = _score;
   highScore = _highScore;
@@ -146,12 +146,7 @@ export function drawMeteors(ctx, baseHp) {
           }
 
           meteors.splice(mi, 1);
-          score += meteorPoints;
-        }
-
-        if (score > highScore) {
-          highScore = score;
-          localStorage.setItem('highScore', highScore);
+          addScore(meteorPoints);
         }
 
         break;
@@ -233,7 +228,7 @@ export function checkMeteorCollisions({
       if (player.hp <= 0) {
         setGameOverCallback();
         document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${score}</p><p>High Score: ${highScore}</p><p>Level: ${level}</p><button onclick="location.reload()">Restart</button>`;
+        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${score}</p><p>High Score: ${highScore}</p><p>Level: ${level}</p><button data-restart>Restart</button>`;
       }
     }
   });
@@ -251,4 +246,13 @@ export function getScore() {
 
 export function getHighScore() {
   return highScore;
+}
+
+
+export function addScore(points) {
+  score += points;
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('highScore', String(highScore));
+  }
 }

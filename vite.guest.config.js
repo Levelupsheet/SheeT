@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { cp } from 'node:fs/promises';
+import { cp, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 export default defineConfig({
@@ -9,7 +9,12 @@ export default defineConfig({
     name: 'original-game-assets',
     async writeBundle({ dir }) {
       for (const folder of ['Sprites', 'Levels', 'Sounds']) {
-        await cp(resolve('public', folder), resolve(dir, folder), { recursive: true });
+        const base = resolve('public', folder);
+        for (const item of await readdir(base, { withFileTypes: true })) {
+          if (item.isFile() && /\.(png|jpe?g|gif|ogg|mp4)$/i.test(item.name)) {
+            await cp(resolve(base, item.name), resolve(dir, folder, item.name));
+          }
+        }
       }
     }
   }]

@@ -4,7 +4,7 @@ import * as audio from './audio.js';
 import { bullets, bulletImg, upgradedBulletImg, enemyBullets, enemyBulletImg, bulletImageRed, bulletImageGreen, currentBulletImage, setBulletImg, updateAmmoDisplay } from './Bullets.js';
 import { baseHp,  getAmmo, setAmmo, maxAmmo, level, timeLeft, timerInterval, timePowerupsSpawned, canvas, ctx, timePowerup, powerup, hudState } from './state.js';
 import { player } from './playerimg.js';
-import { updateScore, updateHealthBar, maxHP } from './UI.js';
+import { updateScore, updateHealthBar, maxHP, maxBarWidth } from './UI.js';
 export let upgraded = false;
 export let upgradeEndTime = 0;
 
@@ -101,7 +101,7 @@ export function drawTimePowerup(options) {
       timePowerup.active = false;
       hudState.timeLeft = Math.min(hudState.timeLeft + 25, 999);
       player.hp = Math.min(player.hp + 4, 20);
-      updateHealthBar(player, maxHP);
+      updateHealthBar(player, maxHP, maxBarWidth);
 
       const timerDisplay = document.getElementById("timerText");
       timerDisplay.innerText = `Time: ${hudState.timeLeft}`;

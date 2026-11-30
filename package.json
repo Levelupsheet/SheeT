@@ -4,12 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
+    "dev": "npm run build:guest && node --watch server.js",
+    "build": "npm run build:guest",
+    "preview": "node server.js",
     "server": "node server.js",
-    "start": "concurrently \"npm run dev\" \"npm run server\"",
-    "build:guest": "tsc && vite build --config vite.guest.config.js"
+    "start": "node server.js",
+    "build:guest": "tsc && vite build --config vite.guest.config.js",
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
