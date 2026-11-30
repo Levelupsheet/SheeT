@@ -104,10 +104,23 @@ document.addEventListener('keyup', e => {
   keys[e.code] = false;
 });
 
-document.addEventListener('keydown', e => {
-  keys[e.code] = true;
+document.addEventListener('keydown', e => pressControl(e.code));
 
-  if (e.code === "Space" && getAmmo() > 0) {
+for (const button of document.querySelectorAll('[data-flight]')) {
+  const code = button.dataset.flight;
+  button.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    pressControl(code);
+  });
+  button.addEventListener('lostpointercapture', () => { keys[code] = false; });
+}
+window.addEventListener('blur', () => { keys = {}; });
+
+function pressControl(code) {
+  keys[code] = true;
+
+  if (code === "Space" && getAmmo() > 0) {
     if (upgraded) {
       const centerX = player.x + player.width / 2;
 
@@ -124,7 +137,7 @@ document.addEventListener('keydown', e => {
     audio.playLaser();
     updateAmmoDisplay(ammo);
   }
-});
+}
 
 export function handleMovement(canvas, player) {
   if (keys["ArrowLeft"] || keys["KeyA"]) player.x -= player.speed;

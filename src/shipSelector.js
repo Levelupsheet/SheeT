@@ -1,4 +1,3 @@
-import { authState } from './googleAuth.js';
 export let selectedShip = null;
 export let claimedShip = null;
 
@@ -21,7 +20,7 @@ for (let shipNum = 1; shipNum <= 3; shipNum++) {
   rarities.forEach(r => {
     for (let i = 0; i < r.weight; i++) {
       ships.push({
-        image: `./Sprites/playerShip${shipNum}_${r.color}.png`,
+        image: `./Sprites/playerShip${shipNum}_${r.color}.${shipNum === 1 && r.color === "green" ? "jpg" : "png"}`,
         rarity: r.rarity,
         color: r.color,
         shipNum: shipNum
@@ -85,30 +84,6 @@ function setStartingImage() {
 claimButton.addEventListener('click', () => {
   if (selectedShip) {
     claimedShip = selectedShip;
-
-    console.log('authState.user:', authState.user);
-
-    fetch('https://sheethole.net/api/claim-ship', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    googleUserId: authState.user ? authState.user.id : null,
-    googleUserName: authState.user ? authState.user.name : null,
-    googleUserEmail: authState.user ? authState.user.email : null,
-    shipNumber: claimedShip.shipNum,
-    rarity: claimedShip.rarity,
-    color: claimedShip.color,
-    image: claimedShip.image,
-    claimedAt: new Date().toISOString()
-      })
-    })
-    .then(res => res.json())
-    .then(data => {
-      console.log('✅ Claimed ship saved to DB:', data);
-    })
-    .catch(err => {
-      console.error('❌ Error saving claimed ship:', err);
-    });
 
     claimButton.style.display = 'none';
     startButton.style.display = 'inline-block';

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SheeTY Abyss</title>
+  <title>SheeTy Abyss</title>
   <link rel="stylesheet" href="/style.css" />
   <style>
     #slot {
@@ -32,17 +32,22 @@
       font-size: 1rem;
       text-align: center;
     }
+    #flightControls { display:none }
+    @media (pointer:coarse) {
+      #flightControls:not([hidden]) {display:flex; gap:4px; position:fixed; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:5}
+      #flightControls button {min-width:44px; min-height:44px; touch-action:none}
+    }
   </style>
 </head>
 <body>
   <div id="startScreen">
   <h1>SheeTy Abyss</h1>
-  <button id="googleLoginButton">Login with Google</button>
+  <p>Guest play · Scores stay on this device.</p>
   <div id="userInfo" style="margin-top: 0.5rem;"></div>
 
   <div id="slot"></div>
   <button id="spin-button">Spin for Ship</button>
-  <button id="claim-button" style="display:none;">Claim Ship</button>
+  <button id="claim-button" style="display:none;">Use Ship</button>
   <div id="result"></div>
 
   <button id="startButton" style="display:none;">Start Game</button>
@@ -76,9 +81,15 @@
   <div id="previousClaimsList"></div>
   <button id="selectPreviousShipButton" style="display: none;">Select This Ship</button>
 </div>
+  <nav id="flightControls" hidden aria-label="Flight controls">
+    <button data-flight="ArrowLeft" aria-label="Move left">←</button>
+    <button data-flight="ArrowUp" aria-label="Move up">↑</button>
+    <button data-flight="ArrowDown" aria-label="Move down">↓</button>
+    <button data-flight="ArrowRight" aria-label="Move right">→</button>
+    <button data-flight="Space">Fire</button>
+  </nav>
   <canvas id="gameCanvas"></canvas>
 
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script type="module" src="/src/shipSelector.js"></script>
   <script type="module" src="/src/engine.js"></script>
   </body>

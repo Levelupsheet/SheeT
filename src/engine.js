@@ -2,7 +2,6 @@
 
 import { applyGravityPull } from './gravity.js';
 import { updateBackground } from './levels.js';
-import { initializeGoogleSignIn, getCurrentUser } from './googleAuth.js';
 import { getSelectedShip, selectedShip } from './shipSelector.js';
 import { updateScore, updateHealthBar, maxBarWidth, maxHP } from './UI.js';
 import { baseHp, handleMovement, getAmmo, setAmmo, maxAmmo, ammo, canvas, ctx, shakeTimer, setShakeTimer, shakeTimerRef, stopBackgroundMusic, level, levelRef, getLevel, setLevel, getTimeLeft, setTimeLeft, timePowerupsSpawned, timePowerup, powerup, hudState } from './state.js';
@@ -287,6 +286,7 @@ startButton.addEventListener('click', () => {
       document.getElementById("startScreen").style.display = "none";
       document.getElementById('previousClaimsBox').style.display = 'none';
       gameStarted = true;
+      document.getElementById('flightControls').hidden = false;
       playBackgroundMusic();
 
       updateBackground(level);
@@ -546,10 +546,3 @@ function drawEnemyBullets(ctx, canvas, player) {
 
 
 })();
-
-window.onload = () => {
-  initializeGoogleSignIn('475019880749-qdbpinnod6egm4oqltv3qahgtuotlv69.apps.googleusercontent.com', (user) => {
-    console.log('Logged in user:', user);
-    document.getElementById('userInfo').innerText = `Welcome, ${user.name}!`;
-  });
-};

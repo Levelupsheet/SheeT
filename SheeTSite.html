@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<head>
   <style>
     /* Enhanced Title Styling */
     header {
@@ -193,7 +194,6 @@
     }
   </style>
 
-  <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="SheeTHole - A Web3 space game powered by the Base Network. Connect your wallet and explore deep space to earn $SheeT!">
@@ -214,7 +214,7 @@
 
     <canvas id="gameCanvas"></canvas>
     <div id="ui">
-      <button id="connectWallet">Connect Wallet</button>
+      <p>Wallet connections are unavailable during restoration.</p>
       <a href=".\SheeTyGame.html" target="_blank">
       <button id="playGame">Play SheeTy Abyss</button>
       <a href=".\Sheet.html" target="_blank">
@@ -248,14 +248,5 @@
       © 2024 SheeTHole Enterprises | Explore. Capture. Dominate the Blockchain Universe.
     </footer>
 
-     <script src="https://global.transak.com/sdk/v1.1.2/transak.min.js"></script>
-
-<script type="module">
-  import { openTransakWidget } from './src/transak.js';
-
-  document.getElementById('connectWallet').addEventListener('click', () => {
-    openTransakWidget();
-  });
-</script>
   </body>
 </html>
