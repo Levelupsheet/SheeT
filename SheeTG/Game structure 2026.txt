@@ -1,0 +1,81 @@
+sheety-abyss/
+  apps/
+    web/
+      src/
+        app/
+          App.tsx
+          routes/
+            Start.tsx
+            Play.tsx
+            Rewards.tsx
+          components/
+            NeonButton.tsx
+            GlassPanel.tsx
+            HUD.tsx
+            BottomBar.tsx
+          styles/
+            neon.css
+        main.tsx
+        index.html
+
+    mobile/                       # React Native (Expo)
+      app/
+        (tabs)/
+          start.tsx
+          play.tsx
+          rewards.tsx
+          store.tsx
+        _layout.tsx
+      src/
+        components/
+          NeonButton.tsx
+          GlassPanel.tsx
+          HUD.tsx
+          BottomBar.tsx
+        styles/
+          neon.ts                 # RN style tokens
+      app.json
+
+  packages/
+    game/                         # shared TS game core (NO DOM)
+      src/
+        index.ts
+        core/
+          Game.ts                 # tick loop, state machine
+          Renderer2D.ts           # abstract renderer interface
+          RNG.ts
+          Time.ts
+        entities/
+          Player.ts
+          Meteor.ts
+          Bullet.ts
+          Powerup.ts
+        systems/
+          MovementSystem.ts       # keyboard/touch input → player velocity
+          SpawnSystem.ts
+          CollisionSystem.ts
+          ScoreSystem.ts
+          LevelSystem.ts
+        content/
+          ships.ts                # stats/rarities (sidegrades)
+          balance.ts
+        input/
+          InputState.ts           # shared input (stick + buttons)
+        platform/
+          WebCanvasRenderer.ts    # web renderer (canvas)
+          MobileCanvasRenderer.ts # mobile renderer (Skia/GL wrapper or RN canvas)
+          Audio.ts
+        ui-bridge/
+          Events.ts               # emits score, wave, hp to UI shells
+
+    shared/
+      src/
+        types.ts
+        format.ts
+        api.ts                    # rewards/tier status fetch
+
+  backend/                        # optional later
+    src/
+      sweepstakes/
+      stats/
+      auth/
