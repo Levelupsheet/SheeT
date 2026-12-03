@@ -1,17 +1,14 @@
 # Abyss release asset review
 
-The owner confirmed SheeTy Abyss is their original ChatGPT-created game and authorized ecosystem distribution on December 2, 2026. The absence of a repository license does not establish a lack of owner rights. This statement applies to the game source and does not grant rights to unrelated third-party media.
+On December 2, 2026, the owner confirmed that SheeTy Abyss was an original ChatGPT-created game for them and that its assets were legally purchased and should be included. The repository does not need a public root license to establish that authorization. This record relies on the owner's confirmation for game asset usage and does not assert independent inspection of purchase receipts or individual license contracts.
 
-| Material | Disposition |
+| Material | Release disposition |
 | --- | --- |
-| Original campaign, combat, UI, score logic | Retained. Owner's game-source authorization recorded. |
-| Historical ship/meteor/laser/powerup PNG and JPEG sprites | Names resemble Kenney space-shooter packs, some of which are CC0. Exact file provenance has not been established, including recolors and the embedded bullet PNG. Replaced in the public guest build by original vector artwork retaining ship variants and colors. |
-| Historical meteor GIF and level animations | Provenance unverified. Original procedural star fields, animated drift and rotating rogue meteor replace them in public guest output. |
-| Sonic.mp4, effects and other music | Recording and composition rights unverified. Original synthesized soundtrack and four effects generated during the build. |
-| Orbitron remote fonts | Guest styling uses existing system fallback. Removed external imports. |
-| Historical marketing images, black-hole videos, music, Godot assets, HTML demos and files under public/assets | Retained in source history but excluded from guest output. No blanket approval for use by the parent portal. |
-| Node toolchain | Lockfile declares MIT, ISC, Apache-2.0, BSD-3-Clause and 0BSD. Build dependencies remain outside the deployed game. Vite notice is included with its generated output. |
+| Game source, campaign, combat and UI | Owner-authorized original project. |
+| Ship, boss, meteor, bullet, powerup sprites and animated level backgrounds | Owner-confirmed purchased game assets restored in the guest build. |
+| In-game soundtrack Sonic.mp4 and sound effects | Included with the owner's confirmation of game assets. |
+| Historical remote fonts | Existing system fallback retained. External font imports removed. |
+| Separate historical website videos, marketing art and legacy pages | Excluded from the guest package. Any parent portal use requires its own reviewed asset selection. |
+| Node build toolchain | Lockfile declares MIT, ISC, Apache-2.0, BSD-3-Clause and 0BSD. Build dependencies stay outside the deployed game. Generated output includes the Vite license notice. |
 
-The generator in tools/release-media.mjs is the source for shipped gameplay media. Vite copies none of the legacy public directory. The original files remain available for future asset-specific restoration with documented source and rights. The game server serves only the built guest page, its generated assets and health endpoint.
-
-Reference for the apparent historical sprite family: https://kenney.nl/assets/space-shooter-remastered (CC0). Exact matching of the historical files is unverified.
+The guest build copies media files only from the game's public/Sprites, public/Levels and public/Sounds directories, preserving the approved visuals and original animation. HTML, scripts, editor metadata and unrelated legacy website content are excluded. Keep purchase records privately for later individual license verification if needed. Historical generated replacements remain in Git history.

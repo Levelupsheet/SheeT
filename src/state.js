@@ -19,7 +19,7 @@ export let timePowerup = {
   active: false,
   spawnTime: Date.now() + 20000 + Math.random() * 15000 
 };
-timePowerup.image.src = "/Sprites/powerupGreen_star.svg";
+timePowerup.image.src = "/Sprites/powerupGreen_star.png";
 
 export const hudState = {
   timeLeft: 100,
@@ -37,7 +37,7 @@ export let powerup = {
     active: false,
     spawnTime: Date.now() + 10000 + Math.random() * 10000
 };
-powerup.image.src = "/Sprites/powerupBlue_bolt.svg";
+powerup.image.src = "/Sprites/powerupBlue_bolt.png";
 
 
 export function getTimeLeft() {

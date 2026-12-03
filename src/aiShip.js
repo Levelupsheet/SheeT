@@ -30,7 +30,7 @@ export function activateAIShip(player) {
 
   // MATCH SHIP IMAGE (orange variant of current player ship)
   aiShip.image = new Image();
-  aiShip.image.src = player.selectedShipImage.replace(/_(red|green|blue|orange|purple)\.svg$/, "_orange.svg");
+  aiShip.image.src = player.selectedShipImage.replace(/_(red|green|blue|orange|purple)\.(?:png|jpg)$/, "_orange.png");
 }
 
 export function damageAIShip(amount = 1) {

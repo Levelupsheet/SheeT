@@ -19,23 +19,29 @@ test('guest process serves the game and retires legacy account operations', asyn
   assert.equal((await fetch(url+'/healthz')).status,200);
 });
 
-test('public package contains only generated game media and no legacy soundtrack', async t => {
+
+test('guest package preserves purchased game artwork, levels and audio', async t => {
   const child = spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','inherit']});
   t.after(()=>child.kill());
-  const [line] = await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
-  const url = 'http://127.0.0.1:' + JSON.parse(line).port;
-  for (let i=1;i<=6;i++) {
-    const response=await fetch(url+'/Levels/stage'+i+'.svg');
+  const [line]=await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
+  const url='http://127.0.0.1:'+JSON.parse(line).port;
+  for(const name of ['Background.gif','Background1.gif','Background2.gif','background3.gif','background4.gif','background5.gif']){
+    const response=await fetch(url+'/Levels/'+name,{method:'HEAD'});
     assert.equal(response.status,200);
-    assert.equal(response.headers.get('content-type'),'image/svg+xml');
+    assert.equal(response.headers.get('content-type'),'image/gif');
   }
   for(let i=1;i<=3;i++) for(const color of ['red','green','blue','orange','purple']){
-    assert.equal((await fetch(url+'/Sprites/playerShip'+i+'_'+color+'.svg')).status,200);
+    const extension=i===1&&color==='green'?'jpg':'png';
+    assert.equal((await fetch(url+'/Sprites/playerShip'+i+'_'+color+'.'+extension,{method:'HEAD'})).status,200);
   }
-  const audio=await fetch(url+'/Sounds/abyss-theme.wav');
-  assert.equal(audio.headers.get('content-type'),'audio/wav');
-  assert.equal(Buffer.from(await audio.arrayBuffer()).subarray(0,4).toString(),'RIFF');
-  for(const path of ['/Sounds/Sonic.mp4','/Levels/Background.gif','/Sprites/playerShip1_green.jpg','/Sprites/METEORITE-ELEMENTONLY-s.gif']){
+  for(const name of ['enemyGreen5.png','enemyBlue5.png','enemyRed5.png','enemyBlack5.png','METEORITE-ELEMENTONLY-s.gif']){
+    assert.equal((await fetch(url+'/Sprites/'+name,{method:'HEAD'})).status,200);
+  }
+  assert.equal((await fetch(url+'/Sounds/Sonic.mp4',{method:'HEAD'})).headers.get('content-type'),'video/mp4');
+  for(const name of ['sfx_laser1.ogg','sfx_lose.ogg','sfx_shieldDown.ogg','sfx_shieldUp.ogg']){
+    assert.equal((await fetch(url+'/Sounds/'+name,{method:'HEAD'})).headers.get('content-type'),'audio/ogg');
+  }
+  for(const path of ['/Sounds/updated_game_external_audio.html','/assets/Science.mp4','/black-hole-dark-space-1-moewalls-com.mp4']){
     assert.equal((await fetch(url+path)).status,404);
   }
 });

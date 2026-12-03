@@ -11,4 +11,4 @@ Next shared integration: verify fresh host-specific sessions and linking in two 
 
 ## Abyss deployment correction
 
-Original game ownership and distribution intent confirmed by the owner. Build the guest release with npm ci, npm run build and npm test. The generated media policy replaces unverified sprites, backgrounds, soundtrack and effects while preserving campaign logic and the launch/HUD design. No historical media is packaged. See LICENSING.md. Stage at abyss-staging.sheethole.net and deploy at abyss.sheethole.net through the parent repository. Shared identity and competitive rewards stay disabled pending server verification.
+Owner confirmed original game and legally purchased assets. The guest release restores all original game sprites, animated backgrounds, soundtrack and effects. Only game media folders and the bundled guest page are packaged. Stage at abyss-staging.sheethole.net and deploy at abyss.sheethole.net. Keep legacy APIs disabled and shared rewards pending server verification.

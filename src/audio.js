@@ -8,10 +8,10 @@ export function createSound(src) {
     };
   }
 
-  export const playLaser = createSound('/Sounds/sfx_laser1.wav');
-  export const playExplosion = createSound('/Sounds/sfx_lose.wav');
-  export const playShieldDown = createSound('/Sounds/sfx_shieldDown.wav');
-  export const playShieldUp = createSound('/Sounds/sfx_shieldUp.wav');
+  export const playLaser = createSound('/Sounds/sfx_laser1.ogg');
+  export const playExplosion = createSound('/Sounds/sfx_lose.ogg');
+  export const playShieldDown = createSound('/Sounds/sfx_shieldDown.ogg');
+  export const playShieldUp = createSound('/Sounds/sfx_shieldUp.ogg');
 
   let music;
   export function stopMusic() {
@@ -19,7 +19,7 @@ export function createSound(src) {
   }
   export function playBackgroundMusic() {
   stopMusic();
-  music = new Audio('/Sounds/abyss-theme.wav');
+  music = new Audio('/Sounds/Sonic.mp4');
   music.loop = true;
   music.volume = 0.8; // 80% volume
   music.play().catch(e => console.warn("Music playback error:", e));
