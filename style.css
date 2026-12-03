@@ -483,7 +483,7 @@ body:not(.playing) :is(#scoreDisplay,#healthBarContainer,#timerDisplay,#ammoDisp
   body.playing #gameCanvas { height: calc(100dvh - var(--dock-height)); }
   body.playing #flightControls:not([hidden]) {
     display: grid !important;
-    grid-template-columns: repeat(4,minmax(0,1fr)) minmax(0,1.35fr);
+    grid-template-columns: minmax(0,1fr);
     gap: 5px;
     position: fixed;
     inset: auto 0 0;
@@ -495,7 +495,7 @@ body:not(.playing) :is(#scoreDisplay,#healthBarContainer,#timerDisplay,#ammoDisp
   }
   #flightControls button {
     box-sizing: border-box;
-    width: 100%; min-width: 0; min-height: 44px;
+    width: min(100%, 240px); justify-self: center; min-width: 0; min-height: 44px;
     margin: 0; padding: 0; font-size: clamp(14px,4vw,20px);
     border-radius: 10px; box-shadow: none;
   }
@@ -522,3 +522,15 @@ body:not(.playing) :is(#scoreDisplay,#healthBarContainer,#timerDisplay,#ammoDisp
   #ammoDisplay { left: 120px; }
   #timerIcon { font-size: 13px; margin-right: 4px; }
 }
+
+/* Lock gestures only during live play, not the scrollable ship picker. */
+html:has(body.playing), body.playing {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body.playing { width: 100%; max-width: 100vw; }
+body.playing #gameCanvas { max-width: 100vw; }

@@ -4,6 +4,7 @@ import { bullets, updateAmmoDisplay } from './Bullets.js';
 import * as audio from './audio.js';
 import { upgraded } from './powerups.js';
 import { player } from './playerimg.js';
+import { createGamepadFire } from './gamepad-fire.js';
 
 export const canvas = document.getElementById("gameCanvas");
 export const ctx = canvas.getContext("2d");
@@ -107,12 +108,22 @@ let keys = {};
 let touchTarget = null;
 let steeringPointer = null;
 const playing = () => document.body.classList.contains('playing');
+const gamepadFire = createGamepadFire();
+// iOS Safari can apply a double-tap or pinch gesture across HUD and canvas.
+// Pointer events drive gameplay independently, so cancel touch defaults only
+// while the game is running, leaving menus and accessibility zoom available.
+for (const type of ['touchend','gesturestart','gesturechange','dblclick']) {
+  document.addEventListener(type, event => {
+    if (playing() && event.cancelable) event.preventDefault();
+  }, { passive:false, capture:true });
+}
+
 
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 document.addEventListener('keydown', e => {
   if (!playing()) return;
   if (['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault();
-  touchTarget = null;
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)) touchTarget = null;
   pressControl(e.code);
 });
 
@@ -152,6 +163,7 @@ for (const button of document.querySelectorAll('[data-flight]')) {
     if (code !== 'Space') touchTarget = null;
     pressControl(code);
   });
+  button.addEventListener('click', event => { if (playing() && event.detail === 0) pressControl(code); });
   for (const type of ['pointerup','pointercancel','lostpointercapture']) {
     button.addEventListener(type, () => { keys[code] = false; });
   }
@@ -159,7 +171,7 @@ for (const button of document.querySelectorAll('[data-flight]')) {
 for (const element of [canvas, document.getElementById('flightControls')]) {
   element.addEventListener('contextmenu', event => event.preventDefault());
 }
-function clearControls() { keys = {}; touchTarget = null; steeringPointer = null; }
+function clearControls() { keys = {}; touchTarget = null; steeringPointer = null; gamepadFire.reset(); }
 window.addEventListener('blur', clearControls);
 document.addEventListener('visibilitychange', clearControls);
 function onResize() { resizePlayfield(); clearControls(); if (playing()) clampPlayer(canvas, player); }
@@ -189,6 +201,11 @@ function pressControl(code) {
 }
 
 export function handleMovement(canvas, player) {
+  if (playing() && !document.hidden) {
+    try {
+      if (gamepadFire.poll(navigator.getGamepads?.() ?? [])) pressControl('Space');
+    } catch { /* Gamepad access is optional and may be blocked by the browser. */ }
+  }
   if (touchTarget) {
     const dx = touchTarget.x - player.width / 2 - player.x;
     const dy = touchTarget.y - player.height / 2 - player.y;

@@ -18,3 +18,9 @@ Owner confirmed original game and legally purchased assets. The guest release re
 - Mobile control dock fits the viewport, reserves its own space, and suppresses iOS text selection/context menus. Ship and its status bars stay within the playfield. Selection screen scrolls and hides the live HUD.
 - Verified TypeScript compilation, Vite guest production build, 3/3 guest tests, and Chromium desktop plus 390×844 touch viewport: ship selection, tap-to-position (100,240), edge clamping, five visible controls, Fire/ammo, timer, and no page errors. Actual iPhone Safari and EC2 redeployment remain to be checked.
 - No changes to original media, campaign, rewards, or legacy endpoint release gates.
+
+## Mobile single-button controls and zoom guard (2026-12-03)
+- Removed mobile directional buttons; touch steering remains and a centered Fire button uses the same ammo logic as Space. Connected standard-mapped gamepads can fire via A/Cross, right shoulder or right trigger; one shot per new press.
+- During live gameplay only, suppress double-tap and gesture zoom defaults across the viewport; leave zoom and scrolling available on the menu. No global maximum-scale restriction.
+- TypeScript and Vite build passed; 4/4 automated tests passed. Chromium desktop and mobile 390×844 tests passed: ship selection, one visible Fire control, unchanged viewport scale after double tap, canceled gesture events during gameplay only, Fire/Space ammo and simulated gamepad button edge detection. Real iPhone Safari and physical controller remain unverified.
+- Built-in phone side/volume buttons are not mapped; the normal browser does not provide a reliable game-control API for those buttons. Google authentication remains disabled for the guest build, with all legacy /api/ routes returning 410.

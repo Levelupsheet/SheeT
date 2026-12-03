@@ -49,7 +49,7 @@
 
     <div id="legend">
       <h3>Legend</h3>
-      <p class="touchInstructions">Tap or drag on the playfield to steer. Use Fire to shoot.</p>
+      <p class="touchInstructions">Tap or drag on the playfield to steer. Use Fire to shoot. A connected keyboard (Space) or compatible gamepad (A/Cross or right trigger) can also fire.</p>
       <div class="legend-item"><span class="icon">🛡️</span> = Player Life</div>
       <div class="legend-item"><span class="icon">⏱️</span> = Time Left</div>
       <div class="legend-item"><span class="icon">🔫</span> = Ammo</div>
@@ -78,11 +78,7 @@
   <button id="selectPreviousShipButton" style="display: none;">Select This Ship</button>
 </div>
   <nav id="flightControls" hidden aria-label="Flight controls">
-    <button data-flight="ArrowLeft" aria-label="Move left">←</button>
-    <button data-flight="ArrowUp" aria-label="Move up">↑</button>
-    <button data-flight="ArrowDown" aria-label="Move down">↓</button>
-    <button data-flight="ArrowRight" aria-label="Move right">→</button>
-    <button data-flight="Space">Fire</button>
+    <button type="button" data-flight="Space" aria-label="Fire">Fire</button>
   </nav>
   <canvas id="gameCanvas"></canvas>
 
