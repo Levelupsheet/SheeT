@@ -12,3 +12,9 @@ Next shared integration: verify fresh host-specific sessions and linking in two 
 ## Abyss deployment correction
 
 Owner confirmed original game and legally purchased assets. The guest release restores all original game sprites, animated backgrounds, soundtrack and effects. Only game media folders and the bundled guest page are packaged. Stage at abyss-staging.sheethole.net and deploy at abyss.sheethole.net. Keep legacy APIs disabled and shared rewards pending server verification.
+
+## Mobile flight controls (2026-12-03)
+- Touch the playfield to set a ship destination, or drag to continuously steer. Movement retains the existing speed and gravity mechanics; arrow buttons and Fire remain available.
+- Mobile control dock fits the viewport, reserves its own space, and suppresses iOS text selection/context menus. Ship and its status bars stay within the playfield. Selection screen scrolls and hides the live HUD.
+- Verified TypeScript compilation, Vite guest production build, 3/3 guest tests, and Chromium desktop plus 390×844 touch viewport: ship selection, tap-to-position (100,240), edge clamping, five visible controls, Fire/ammo, timer, and no page errors. Actual iPhone Safari and EC2 redeployment remain to be checked.
+- No changes to original media, campaign, rewards, or legacy endpoint release gates.

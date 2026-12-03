@@ -4,7 +4,7 @@ import { applyGravityPull } from './gravity.js';
 import { updateBackground } from './levels.js';
 import { getSelectedShip, selectedShip } from './shipSelector.js';
 import { updateScore, updateHealthBar, maxBarWidth, maxHP } from './UI.js';
-import { baseHp, handleMovement, getAmmo, setAmmo, maxAmmo, ammo, canvas, ctx, shakeTimer, setShakeTimer, shakeTimerRef, stopBackgroundMusic, level, levelRef, getLevel, setLevel, getTimeLeft, setTimeLeft, timePowerupsSpawned, timePowerup, powerup, hudState } from './state.js';
+import { baseHp, handleMovement, resizePlayfield, clampPlayer, getAmmo, setAmmo, maxAmmo, ammo, canvas, ctx, shakeTimer, setShakeTimer, shakeTimerRef, stopBackgroundMusic, level, levelRef, getLevel, setLevel, getTimeLeft, setTimeLeft, timePowerupsSpawned, timePowerup, powerup, hudState } from './state.js';
 import { playerImg, player, setPlayerShipImage } from './playerimg.js';
 import * as audio from './audio.js';
 import { playBackgroundMusic } from './audio.js';
@@ -164,7 +164,8 @@ ctx.strokeRect(barX, barY, barWidth, barHeight);
       if (boss.hp <= 0) {
         boss = null;
         gameOver = true;
-        document.getElementById("startScreen").style.display = "flex";
+        document.body.classList.remove("playing");
+      document.getElementById("startScreen").style.display = "flex";
         document.getElementById("startScreen").innerHTML =
           `<h1>You Defeated the SheeTy Boss! Good Jeb SheeTy!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><button data-restart>Restart</button>`;
         return;
@@ -194,7 +195,7 @@ function spawnBoss() {
       
       
 ctx.clearRect(0, 0, canvas.width, canvas.height);
-if (gameOver) return;
+if (gameOver) { document.body.classList.remove('playing'); return; }
 handleMovement(canvas, player);
 checkCollisions();
 checkMeteorCollisions({
@@ -220,6 +221,7 @@ refreshScore();
 }
       drawBoss();
       applyGravityPull(canvas, player, levelRef, updateHealthBar, audio.playShieldDown, val => shakeTimer = val);
+      clampPlayer(canvas, player);
       drawEnemyBullets(ctx, canvas, player);
 requestAnimationFrame(gameLoop);
     }
@@ -273,7 +275,12 @@ startButton.addEventListener('click', () => {
       document.getElementById('previousClaimsBox').style.display = 'none';
       setMeteorState(level, true, 0, Number(localStorage.getItem('highScore')) || 0);
       gameStarted = true;
+      document.body.classList.add('playing');
       document.getElementById('flightControls').hidden = false;
+      resizePlayfield();
+      player.x = (canvas.width - player.width) / 2;
+      player.y = canvas.height - player.height - 40;
+      clampPlayer(canvas, player);
       playBackgroundMusic();
 
       updateBackground(level);
@@ -319,6 +326,7 @@ if (getTimeLeft() <= 15) {
       gameOver = true;
       stopBackgroundMusic();
       timerDisplay.classList.remove("pulsing");
+      document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
       document.getElementById("startScreen").innerHTML = `<h1>Time's Up Piece of SHeeT! Game Over!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
     }
@@ -350,7 +358,8 @@ function checkCollisions() {
       if (player.hp <= 0) {
         gameOver = true;
         timerDisplay.classList.remove("pulsing");
-        document.getElementById("startScreen").style.display = "flex";
+        document.body.classList.remove("playing");
+      document.getElementById("startScreen").style.display = "flex";
         document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
       }
     }
@@ -374,7 +383,7 @@ function drawPlayer() {
     // === Layout constants ===
   const iconSize = 16;
   const spacing = 4;
-  const hpBarWidth = player.width;
+  const hpBarWidth = player.width - iconSize - spacing;
   const hpBarHeight = 10;
   const timeBarHeight = 6;
 
@@ -465,9 +474,9 @@ function startGame() {
 }
 let originalGameLoop = gameLoop;
 gameLoop = function () {
-    if (gameOver) return;
+    if (gameOver) { document.body.classList.remove('playing'); return; }
     originalGameLoop();
-    if (gameOver) return;
+    if (gameOver) { document.body.classList.remove('playing'); return; }
     drawPowerup(ctx, canvas, player);
     drawTimePowerup({
   ctx,
@@ -511,7 +520,8 @@ function drawEnemyBullets(ctx, canvas, player) {
         gameOver = true;
         stopBackgroundMusic();
         timerDisplay.classList.remove("pulsing");
-        document.getElementById("startScreen").style.display = "flex";
+        document.body.classList.remove("playing");
+      document.getElementById("startScreen").style.display = "flex";
         document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
       }
     }

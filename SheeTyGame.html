@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SheeTy Abyss</title>
   <link rel="stylesheet" href="/style.css" />
   <style>
@@ -32,11 +32,6 @@
       font-size: 1rem;
       text-align: center;
     }
-    #flightControls { display:none }
-    @media (pointer:coarse) {
-      #flightControls:not([hidden]) {display:flex; gap:4px; position:fixed; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:5}
-      #flightControls button {min-width:44px; min-height:44px; touch-action:none}
-    }
   </style>
 </head>
 <body>
@@ -54,6 +49,7 @@
 
     <div id="legend">
       <h3>Legend</h3>
+      <p class="touchInstructions">Tap or drag on the playfield to steer. Use Fire to shoot.</p>
       <div class="legend-item"><span class="icon">🛡️</span> = Player Life</div>
       <div class="legend-item"><span class="icon">⏱️</span> = Time Left</div>
       <div class="legend-item"><span class="icon">🔫</span> = Ammo</div>

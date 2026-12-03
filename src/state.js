@@ -7,8 +7,12 @@ import { player } from './playerimg.js';
 
 export const canvas = document.getElementById("gameCanvas");
 export const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+export function resizePlayfield() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(rect.width));
+  canvas.height = Math.max(1, Math.round(rect.height));
+}
+resizePlayfield();
 
 export let timePowerup = {
   x: Math.random() * canvas.width,
@@ -100,23 +104,67 @@ export function stopBackgroundMusic() {
   }
 }
 let keys = {};
+let touchTarget = null;
+let steeringPointer = null;
+const playing = () => document.body.classList.contains('playing');
 
-document.addEventListener('keyup', e => {
-  keys[e.code] = false;
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('keydown', e => {
+  if (!playing()) return;
+  if (['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault();
+  touchTarget = null;
+  pressControl(e.code);
 });
 
-document.addEventListener('keydown', e => pressControl(e.code));
-
+function pointAt(event) {
+  const rect = canvas.getBoundingClientRect();
+  touchTarget = {
+    x: (event.clientX - rect.left) * canvas.width / rect.width,
+    y: (event.clientY - rect.top) * canvas.height / rect.height
+  };
+}
+canvas.addEventListener('pointerdown', event => {
+  if (!playing() || event.pointerType === 'mouse' || steeringPointer !== null) return;
+  event.preventDefault();
+  steeringPointer = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+  pointAt(event);
+});
+canvas.addEventListener('pointermove', event => {
+  if (event.pointerId !== steeringPointer) return;
+  event.preventDefault();
+  pointAt(event);
+});
+canvas.addEventListener('pointerup', event => {
+  if (event.pointerId === steeringPointer) { pointAt(event); steeringPointer = null; }
+});
+for (const type of ['pointercancel','lostpointercapture']) {
+  canvas.addEventListener(type, event => {
+    if (event.pointerId === steeringPointer) { steeringPointer = null; touchTarget = null; }
+  });
+}
 for (const button of document.querySelectorAll('[data-flight]')) {
   const code = button.dataset.flight;
   button.addEventListener('pointerdown', event => {
+    if (!playing()) return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
+    if (code !== 'Space') touchTarget = null;
     pressControl(code);
   });
-  button.addEventListener('lostpointercapture', () => { keys[code] = false; });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    button.addEventListener(type, () => { keys[code] = false; });
+  }
 }
-window.addEventListener('blur', () => { keys = {}; });
+for (const element of [canvas, document.getElementById('flightControls')]) {
+  element.addEventListener('contextmenu', event => event.preventDefault());
+}
+function clearControls() { keys = {}; touchTarget = null; steeringPointer = null; }
+window.addEventListener('blur', clearControls);
+document.addEventListener('visibilitychange', clearControls);
+function onResize() { resizePlayfield(); clearControls(); if (playing()) clampPlayer(canvas, player); }
+window.addEventListener('resize', onResize);
+window.visualViewport?.addEventListener('resize', onResize);
 
 function pressControl(code) {
   keys[code] = true;
@@ -141,12 +189,22 @@ function pressControl(code) {
 }
 
 export function handleMovement(canvas, player) {
+  if (touchTarget) {
+    const dx = touchTarget.x - player.width / 2 - player.x;
+    const dy = touchTarget.y - player.height / 2 - player.y;
+    const distance = Math.hypot(dx, dy);
+    const step = Math.min(player.speed, distance);
+    if (distance > 0) { player.x += dx / distance * step; player.y += dy / distance * step; }
+    if (distance <= player.speed && steeringPointer === null) touchTarget = null;
+  }
   if (keys["ArrowLeft"] || keys["KeyA"]) player.x -= player.speed;
   if (keys["ArrowRight"] || keys["KeyD"]) player.x += player.speed;
   if (keys["ArrowUp"] || keys["KeyW"]) player.y -= player.speed;
   if (keys["ArrowDown"] || keys["KeyS"]) player.y += player.speed;
-  if (player.x < 0) player.x = 0;
-  if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
-  if (player.y < 0) player.y = 0;
-  if (player.y + player.height > canvas.height) player.y = canvas.height - player.height;
+  clampPlayer(canvas, player);
+}
+
+export function clampPlayer(canvas, player) {
+  player.x = Math.max(0, Math.min(player.x, canvas.width - player.width));
+  player.y = Math.max(0, Math.min(player.y, canvas.height - player.height - 28));
 }

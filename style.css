@@ -465,3 +465,60 @@ button#restartButton:active,
 #restartButton:active {
   transform: scale(0.98);
 }
+
+/* Keep the ship picker separate from the live HUD and playfield. */
+body:not(.playing) :is(#scoreDisplay,#healthBarContainer,#timerDisplay,#ammoDisplay),
+#flightControls { display: none !important; }
+#gameCanvas, #flightControls, #flightControls button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#gameCanvas { width: 100%; height: 100dvh; }
+.touchInstructions { display: none; }
+
+@media (any-pointer: coarse), (max-width: 600px) {
+  body { --dock-height: calc(66px + env(safe-area-inset-bottom, 0px)); }
+  body.playing #gameCanvas { height: calc(100dvh - var(--dock-height)); }
+  body.playing #flightControls:not([hidden]) {
+    display: grid !important;
+    grid-template-columns: repeat(4,minmax(0,1fr)) minmax(0,1.35fr);
+    gap: 5px;
+    position: fixed;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    height: var(--dock-height);
+    padding: 6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+    z-index: 12;
+    background: #100b08e8;
+  }
+  #flightControls button {
+    box-sizing: border-box;
+    width: 100%; min-width: 0; min-height: 44px;
+    margin: 0; padding: 0; font-size: clamp(14px,4vw,20px);
+    border-radius: 10px; box-shadow: none;
+  }
+  #startScreen {
+    position: fixed; inset: 0; height: 100dvh;
+    box-sizing: border-box; overflow-y: auto;
+    justify-content: flex-start;
+    padding: max(16px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  #startScreen > * { flex-shrink: 0; max-width: 100%; box-sizing: border-box; }
+  #startScreen h1 { font-size: clamp(26px,7vw,40px); margin: 8px 0; }
+  #startScreen p { margin: 4px 0; }
+  #startScreen button { margin: 4px 0; font-size: 16px; padding: 10px 16px; min-height: 44px; }
+  #startScreen #legend { position: static; width: 100%; max-width: 340px; margin: 8px 0; padding: 10px; text-align: left; }
+  #legend h3 { font-size: 16px; margin-bottom: 4px; }
+  #legend .legend-item { font-size: 13px; }
+  #legend .touchInstructions { display: block; font-size: 13px; color: #ffe0bd; }
+  #scoreDisplay { top: max(6px,env(safe-area-inset-top)); left: 8px; right: 8px; font-size: 14px; white-space: normal; pointer-events: none; }
+  #healthBarContainer { top: calc(max(6px,env(safe-area-inset-top)) + 24px); left: 8px; max-width: calc(100% - 28px); height: 20px; border-width: 1px; padding-left: 4px; pointer-events: none; }
+  #healthIcon { font-size: 14px; margin-right: 4px; }
+  #timerDisplay, #ammoDisplay { top: calc(max(6px,env(safe-area-inset-top)) + 52px); width: auto; height: 22px; padding: 2px 6px; font-size: 13px; border-width: 1px; pointer-events: none; }
+  #timerDisplay { left: 8px; }
+  #ammoDisplay { left: 120px; }
+  #timerIcon { font-size: 13px; margin-right: 4px; }
+}
