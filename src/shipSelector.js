@@ -20,7 +20,7 @@ for (let shipNum = 1; shipNum <= 3; shipNum++) {
   rarities.forEach(r => {
     for (let i = 0; i < r.weight; i++) {
       ships.push({
-        image: `./Sprites/playerShip${shipNum}_${r.color}.${shipNum === 1 && r.color === "green" ? "jpg" : "png"}`,
+        image: `./Sprites/playerShip${shipNum}_${r.color}.svg`,
         rarity: r.rarity,
         color: r.color,
         shipNum: shipNum

@@ -32,16 +32,16 @@ const BossImagesByHP = {
 };
 
 
-BossImagesByHP[300].src = "/Sprites/enemyGreen5.png";     // Full HP
-BossImagesByHP[200].src = "/Sprites/enemyBlue5.png";     // Slight damage
-BossImagesByHP[100].src = "/Sprites/enemyRed5.png";        // Heavy damage
-BossImagesByHP[50].src = "/Sprites/enemyBlack5.png";   // Critical
+BossImagesByHP[300].src = "/Sprites/enemyGreen5.svg";     // Full HP
+BossImagesByHP[200].src = "/Sprites/enemyBlue5.svg";     // Slight damage
+BossImagesByHP[100].src = "/Sprites/enemyRed5.svg";        // Heavy damage
+BossImagesByHP[50].src = "/Sprites/enemyBlack5.svg";   // Critical
 
 
 
 let boss = null;
 const bossImage = new Image();
-bossImage.src = "/Sprites/enemyBlack5.png";
+bossImage.src = "/Sprites/enemyBlack5.svg";
     
 let gameStarted = false;
 let gameOver = false;
@@ -56,14 +56,14 @@ let flashTimer = 0;
 
     
 const fragmentImg = new Image();
-fragmentImg.src = "/Sprites/meteorGrey_tiny1.png";
+fragmentImg.src = "/Sprites/meteorGrey_tiny1.svg";
 const brownFragmentImg = new Image();
-brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.png";
+brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.svg";
     const explosionImg = new Image();
-    explosionImg.src = "/Sprites/Blank.png";
+    explosionImg.src = "/Sprites/Blank.svg";
 
 const rogueMeteorImage = new Image();
-rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.gif";
+rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.svg";
     
 
 
@@ -228,7 +228,7 @@ requestAnimationFrame(gameLoop);
       if (gameStarted && !gameOver) spawnMeteor(player.x, player.y, levelRef);
     }, 1000);
 
-const shootingEnemies = ["/Sprites/enemyGreen2.png", "/Sprites/enemyBlack3.png", "/Sprites/enemyBlack4.png"];
+const shootingEnemies = ["/Sprites/enemyGreen2.svg", "/Sprites/enemyBlack3.svg", "/Sprites/enemyBlack4.svg"];
 
 
 setInterval(() => {

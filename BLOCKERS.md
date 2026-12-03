@@ -1,3 +1,5 @@
 # Release blockers
 
-The source is available. Public distribution awaits the rights register and written approvals described in LICENSING.md. Isolated HTTPS verification requires a staging hostname, TLS certificate, host capacity measurements and administrator access. SheeT ID remains a separate integration. Legacy API endpoints are permanently retired in the guest service. Only a server-authoritative gameplay result may enter a future competitive ranking or rewards ledger.
+The owner's original-game distribution authorization is recorded in LICENSING.md. The standard guest release uses generated replacement media and excludes the historical third-party media. No root-license blocker remains.
+
+Isolated HTTPS deployment requires the existing EC2 service, port, DNS, certificate and backup checks. Keep the legacy account/wallet/claim API disabled (HTTP 410). Shared SheeT ID, points, achievements and verified leaderboards remain pending secure integration. Guest highscores are local and ineligible for ecosystem rewards.

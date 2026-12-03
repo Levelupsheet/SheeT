@@ -23,39 +23,39 @@ let highScore = 0;
 const meteors = [];
 
 const fragmentImg = new Image();
-fragmentImg.src = "/Sprites/meteorGrey_tiny1.png";
+fragmentImg.src = "/Sprites/meteorGrey_tiny1.svg";
 
 const brownFragmentImg = new Image();
-brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.png";
+brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.svg";
 
 const explosionImg = new Image();
-explosionImg.src = "/Sprites/Blank.png";
+explosionImg.src = "/Sprites/Blank.svg";
 
 const rogueMeteorImage = new Image();
-rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.gif";
+rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.svg";
 
 const meteorImagesByLevel = {
-  1: ["/Sprites/meteorBrown_small2.png", "/Sprites/meteorBrown_big2.png"],
-  2: ["/Sprites/meteorGrey_med2.png", "/Sprites/meteorGrey_small2.png", "/Sprites/meteorGrey_big1.png"],
-  3: ["/Sprites/meteorBrown_med3.png", "/Sprites/meteorBrown_big2.png"],
-  4: ["/Sprites/enemyGreen2.png", "/Sprites/enemyBlack3.png"],
-  5: ["/Sprites/METEORITE-ELEMENTONLY-s.gif", "/Sprites/enemyBlack4.png"],
-  6: ["/Sprites/METEORITE-ELEMENTONLY-s.gif"]
+  1: ["/Sprites/meteorBrown_small2.svg", "/Sprites/meteorBrown_big2.svg"],
+  2: ["/Sprites/meteorGrey_med2.svg", "/Sprites/meteorGrey_small2.svg", "/Sprites/meteorGrey_big1.svg"],
+  3: ["/Sprites/meteorBrown_med3.svg", "/Sprites/meteorBrown_big2.svg"],
+  4: ["/Sprites/enemyGreen2.svg", "/Sprites/enemyBlack3.svg"],
+  5: ["/Sprites/METEORITE-ELEMENTONLY-s.svg", "/Sprites/enemyBlack4.svg"],
+  6: ["/Sprites/METEORITE-ELEMENTONLY-s.svg"]
 };
 
 const meteorHPByImage = {
-  "/Sprites/meteorBrown_small2.png": 2,
-  "/Sprites/meteorGrey_small2.png": 3,
-  "/Sprites/meteorGrey_med2.png": 3,
-  "/Sprites/meteorGrey_big1.png": 4,
-  "/Sprites/meteorGrey_tiny1.png": 1,
-  "/Sprites/meteorBrown_tiny1.png": 1,
-  "/Sprites/meteorBrown_med3.png": 4,
-  "/Sprites/meteorBrown_big2.png": 4,
-  "/Sprites/enemyGreen2.png": 4,
-  "/Sprites/enemyBlack3.png": 4,
-  "/Sprites/enemyBlack4.png": 4,
-  "/Sprites/METEORITE-ELEMENTONLY-s.gif": 6
+  "/Sprites/meteorBrown_small2.svg": 2,
+  "/Sprites/meteorGrey_small2.svg": 3,
+  "/Sprites/meteorGrey_med2.svg": 3,
+  "/Sprites/meteorGrey_big1.svg": 4,
+  "/Sprites/meteorGrey_tiny1.svg": 1,
+  "/Sprites/meteorBrown_tiny1.svg": 1,
+  "/Sprites/meteorBrown_med3.svg": 4,
+  "/Sprites/meteorBrown_big2.svg": 4,
+  "/Sprites/enemyGreen2.svg": 4,
+  "/Sprites/enemyBlack3.svg": 4,
+  "/Sprites/enemyBlack4.svg": 4,
+  "/Sprites/METEORITE-ELEMENTONLY-s.svg": 6
 };
 
 let gameStarted = false;
@@ -122,7 +122,15 @@ export function drawMeteors(ctx, baseHp) {
       continue;
     }
 
-    ctx.drawImage(m.img, m.x, m.y, m.width, m.height);
+    if (m.isRogue) {
+      ctx.save();
+      ctx.translate(m.x + m.width / 2, m.y + m.height / 2);
+      ctx.rotate(Date.now() / 850);
+      ctx.drawImage(m.img, -m.width / 2, -m.height / 2, m.width, m.height);
+      ctx.restore();
+    } else {
+      ctx.drawImage(m.img, m.x, m.y, m.width, m.height);
+    }
 
     for (let bi = bullets.length - 1; bi >= 0; bi--) {
       const b = bullets[bi];
@@ -138,9 +146,9 @@ export function drawMeteors(ctx, baseHp) {
   : (m.baseHp > 3 ? 10 : m.baseHp > 2 ? 5 : 2);
 
           if (!m.isRogue) {
-            if (m.img.src.includes("meteorGrey_big1.png")) {
+            if (m.img.src.includes("meteorGrey_big1.svg")) {
               spawnFragments(m.x, m.y, fragmentImg);
-            } else if (m.img.src.includes("meteorBrown_big2.png")) {
+            } else if (m.img.src.includes("meteorBrown_big2.svg")) {
               spawnFragments(m.x, m.y, brownFragmentImg);
             }
           }

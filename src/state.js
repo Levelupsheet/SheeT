@@ -19,7 +19,7 @@ export let timePowerup = {
   active: false,
   spawnTime: Date.now() + 20000 + Math.random() * 15000 
 };
-timePowerup.image.src = "/Sprites/powerupGreen_star.png";
+timePowerup.image.src = "/Sprites/powerupGreen_star.svg";
 
 export const hudState = {
   timeLeft: 100,
@@ -37,7 +37,7 @@ export let powerup = {
     active: false,
     spawnTime: Date.now() + 10000 + Math.random() * 10000
 };
-powerup.image.src = "/Sprites/powerupBlue_bolt.png";
+powerup.image.src = "/Sprites/powerupBlue_bolt.svg";
 
 
 export function getTimeLeft() {
@@ -93,6 +93,7 @@ export function getPlayerImageSrc() {
 }
 
 export function stopBackgroundMusic() {
+  audio.stopMusic();
   if (backgroundMusic) {
     backgroundMusic.pause();
     backgroundMusic.currentTime = 0; // Reset to start if needed

@@ -1,21 +1,16 @@
 import { defineConfig } from 'vite';
-import { cp, readdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { copyFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { writeReleaseMedia } from './tools/release-media.mjs';
 
 export default defineConfig({
   publicDir: false,
   build: { outDir: 'dist-guest', rollupOptions: { input: 'SheeTyGame.html' } },
   plugins: [{
-    name: 'original-game-assets',
+    name: 'original-release-media',
     async writeBundle({ dir }) {
-      for (const folder of ['Sprites', 'Levels', 'Sounds']) {
-        const base = resolve('public', folder);
-        for (const item of await readdir(base, { withFileTypes: true })) {
-          if (item.isFile() && /\.(png|jpe?g|gif|ogg|mp4)$/i.test(item.name)) {
-            await cp(resolve(base, item.name), resolve(dir, folder, item.name));
-          }
-        }
-      }
+      await writeReleaseMedia(dir);
+      await copyFile('node_modules/vite/LICENSE.md', join(dir, 'VITE-LICENSE.txt'));
     }
   }]
 });

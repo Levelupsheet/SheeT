@@ -12,13 +12,13 @@ export const BossImagesByHP = {
   50: new Image()
 };
 
-BossImagesByHP[300].src = "./sprites/enemyGreen5.png";
-BossImagesByHP[200].src = "./sprites/enemyblue5.png";
-BossImagesByHP[100].src = "./sprites/enemyRed5.png";
-BossImagesByHP[50].src = "./sprites/enemyblack5.png";
+BossImagesByHP[300].src = "/Sprites/enemyGreen5.svg";
+BossImagesByHP[200].src = "/Sprites/enemyBlue5.svg";
+BossImagesByHP[100].src = "/Sprites/enemyRed5.svg";
+BossImagesByHP[50].src = "/Sprites/enemyBlack5.svg";
 
 export const bossImage = new Image();
-bossImage.src = "./Sprites/enemyBlack5.png";
+bossImage.src = "./Sprites/enemyBlack5.svg";
 
 export let BossImg = BossImagesByHP[300];
 

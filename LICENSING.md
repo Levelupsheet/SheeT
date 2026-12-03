@@ -1,14 +1,17 @@
-# Restoration rights inventory
+# Abyss release asset review
 
-Run node tools/inventory.mjs from the repository root to generate a JSON Lines register of tracked project files, content hashes, duplicate media and locked package versions. Preserve the register privately with purchase receipts and grants. Identical bytes share a hash. Different exports require separate provenance checks.
+The owner confirmed SheeTy Abyss is their original ChatGPT-created game and authorized ecosystem distribution on December 2, 2026. The absence of a repository license does not establish a lack of owner rights. This statement applies to the game source and does not grant rights to unrelated third-party media.
 
-| Material | Evidence and disposition |
+| Material | Disposition |
 | --- | --- |
-| Upstream source, historical pages, inline code and embedded artwork | The imported fork has no verified root license. Request a written grant from the rights holder covering the intended publication and modifications. Preserve upstream credit and history. |
-| Sprites, ship and boss graphics, level backgrounds, GIFs, site photography and videos | Ownership unknown. Match each file or hash to its creator, original asset pack and terms. Keep the originals private during staging. Replace unresolved assets with owned commissioned work or explicitly licensed equivalents. |
-| Sonic.mp4, sound effects and music | Rights unknown, including composition and recording. Obtain grants or record replacements. |
-| Orbitron and historical remote fonts | Confirm font source, version and notice before bundling. System fallback can operate without the remote font. |
-| npm toolchain and vendored copies | Lockfile license strings are declarations. Retain package notices and review vendored versions separately before redistribution. The release uses a clean install and only guest output. |
-| Owner progress and user accounts | Private application records. Exclude from distribution and fixture bundles. |
+| Original campaign, combat, UI, score logic | Retained. Owner's game-source authorization recorded. |
+| Historical ship/meteor/laser/powerup PNG and JPEG sprites | Names resemble Kenney space-shooter packs, some of which are CC0. Exact file provenance has not been established, including recolors and the embedded bullet PNG. Replaced in the public guest build by original vector artwork retaining ship variants and colors. |
+| Historical meteor GIF and level animations | Provenance unverified. Original procedural star fields, animated drift and rotating rogue meteor replace them in public guest output. |
+| Sonic.mp4, effects and other music | Recording and composition rights unverified. Original synthesized soundtrack and four effects generated during the build. |
+| Orbitron remote fonts | Guest styling uses existing system fallback. Removed external imports. |
+| Historical marketing images, black-hole videos, music, Godot assets, HTML demos and files under public/assets | Retained in source history but excluded from guest output. No blanket approval for use by the parent portal. |
+| Node toolchain | Lockfile declares MIT, ISC, Apache-2.0, BSD-3-Clause and 0BSD. Build dependencies remain outside the deployed game. Vite notice is included with its generated output. |
 
-The owner should provide provenance, author, grant scope, attribution text, commercial-use terms and evidence for each release asset. No blanket distribution approval is recorded.
+The generator in tools/release-media.mjs is the source for shipped gameplay media. Vite copies none of the legacy public directory. The original files remain available for future asset-specific restoration with documented source and rights. The game server serves only the built guest page, its generated assets and health endpoint.
+
+Reference for the apparent historical sprite family: https://kenney.nl/assets/space-shooter-remastered (CC0). Exact matching of the historical files is unverified.
