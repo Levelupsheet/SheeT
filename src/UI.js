@@ -42,8 +42,9 @@ export function updateScore(
     document.getElementById("startScreen").innerHTML = `<h1>You WON! Good Jeb SheeTy!</h1><p>Score: ${score}</p><p>High Score: ${highScore}</p><p>Level: ${currentLevel}</p><button data-restart>Restart</button>`;
   }
 
-  document.getElementById("scoreDisplay").innerText =
-    `Score: ${score} | High Score: ${highScore} | Level: ${currentLevel}`;
+  const display = document.getElementById("scoreDisplay");
+  const text = `Score: ${score} | High Score: ${highScore} | Level: ${currentLevel}`;
+  if (display.textContent !== text) display.textContent = text;
 }
 
 
@@ -88,7 +89,7 @@ export function drawHealthBar(canvas, ctx, player) {
 
 
 
-export function updateHealthBar(player, maxHP, maxBarWidth) {
+export function updateHealthBar(player, maxHP = 20, maxBarWidth = 300) {
   if (!player || typeof player.hp === 'undefined') return;
   const bar = document.getElementById('healthBar');
   const container = document.getElementById('healthBarContainer');
@@ -96,11 +97,11 @@ export function updateHealthBar(player, maxHP, maxBarWidth) {
 
   // Update fill bar
   const fillWidth = percent * (maxBarWidth - 10); // subtract padding/margin if needed
-  bar.style.width = fillWidth + "px";
+  if (bar.style.width !== fillWidth + "px") bar.style.width = fillWidth + "px";
 
   // Update border container width
   const containerWidth = Math.max(percent * maxBarWidth, 50);
-  container.style.width = containerWidth + "px";
+  if (container.style.width !== containerWidth + "px") container.style.width = containerWidth + "px";
 
   // Color logic
   let barColor = "#00ff00";
@@ -111,5 +112,6 @@ export function updateHealthBar(player, maxHP, maxBarWidth) {
     barColor = "#ffa500";
   }
 
-  bar.style.backgroundColor = barColor;
+  const color = barColor === "#00ff00" ? "rgb(0, 255, 0)" : barColor === "#ffa500" ? "rgb(255, 165, 0)" : barColor === "#ff0000" ? "rgb(255, 0, 0)" : "rgb(136, 0, 0)";
+  if (bar.style.backgroundColor !== color) bar.style.backgroundColor = color;
 }

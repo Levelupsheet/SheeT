@@ -31,16 +31,14 @@ brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.png";
 const explosionImg = new Image();
 explosionImg.src = "/Sprites/Blank.png";
 
-const rogueMeteorImage = new Image();
-rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.gif";
 
 const meteorImagesByLevel = {
   1: ["/Sprites/meteorBrown_small2.png", "/Sprites/meteorBrown_big2.png"],
   2: ["/Sprites/meteorGrey_med2.png", "/Sprites/meteorGrey_small2.png", "/Sprites/meteorGrey_big1.png"],
   3: ["/Sprites/meteorBrown_med3.png", "/Sprites/meteorBrown_big2.png"],
   4: ["/Sprites/enemyGreen2.png", "/Sprites/enemyBlack3.png"],
-  5: ["/Sprites/METEORITE-ELEMENTONLY-s.gif", "/Sprites/enemyBlack4.png"],
-  6: ["/Sprites/METEORITE-ELEMENTONLY-s.gif"]
+  5: ["/Sprites/rogue-optimized.gif", "/Sprites/enemyBlack4.png"],
+  6: ["/Sprites/rogue-optimized.gif"]
 };
 
 const meteorHPByImage = {
@@ -55,7 +53,7 @@ const meteorHPByImage = {
   "/Sprites/enemyGreen2.png": 4,
   "/Sprites/enemyBlack3.png": 4,
   "/Sprites/enemyBlack4.png": 4,
-  "/Sprites/METEORITE-ELEMENTONLY-s.gif": 6
+  "/Sprites/rogue-optimized.gif": 6
 };
 
 let gameStarted = false;
@@ -68,14 +66,23 @@ export function setMeteorState(_level, _started, _score, _highScore) {
   highScore = _highScore;
 }
 
+// Share image objects instead of allocating and decoding one per meteor.
+const imageCache = new Map();
+function meteorImage(src) {
+  if (!imageCache.has(src)) {
+    const image = new Image();
+    image.src = src;
+    imageCache.set(src,image);
+  }
+  return imageCache.get(src);
+}
 export function spawnMeteor(playerX, playerY, levelRef) {
   const availableImages = meteorImagesByLevel[levelRef.value];
   const imgSrc = availableImages[Math.floor(Math.random() * availableImages.length)];
   const baseHp = meteorHPByImage[imgSrc] || 1;
   const hp = baseHp + (levelRef.value - 1);
 
-  const img = new Image();
-  img.src = imgSrc;
+  let img = meteorImage(imgSrc);
 
   let size = Math.random() * 40 + 30;
   let originalHp = hp;
@@ -89,7 +96,7 @@ export function spawnMeteor(playerX, playerY, levelRef) {
 
   if (isRogueMeteor) {
     size *= 1.5;
-    img.src = rogueMeteorImage.src;
+    img = meteorImage("/Sprites/rogue-optimized.gif");
 
     const corner = Math.floor(Math.random() * 4);
     switch (corner) {

@@ -25,9 +25,28 @@ const server = createServer(async (req, res) => {
   try {
     const info = await stat(file);
     if (!info.isFile()) { res.writeHead(404).end(); return; }
-    res.writeHead(200, {'Content-Type':types[extname(file).toLowerCase()], 'Content-Length':info.size});
+    const ext = extname(file).toLowerCase();
+    const headers = {'Content-Type':path === '/Sounds/Sonic-audio.mp4' ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
+    let start = 0, end = info.size - 1, status = 200;
+    if (media) headers['Cache-Control'] = 'public, max-age=3600';
+    if (ext === '.mp4') {
+      headers['Accept-Ranges'] = 'bytes';
+      if (req.headers.range) {
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+        if (!range || (!range[1] && !range[2])) { res.writeHead(416,{'Content-Range':'bytes */'+info.size}).end(); return; }
+        if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end,Number(range[2])); }
+        else start = Math.max(0,info.size-Number(range[2]));
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= info.size) {
+          res.writeHead(416,{'Content-Range':'bytes */'+info.size}).end(); return;
+        }
+        status = 206;
+        headers['Content-Length'] = end-start+1;
+        headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
+      }
+    }
+    res.writeHead(status, headers);
     if (req.method === 'HEAD') res.end();
-    else await pipeline(createReadStream(file), res);
+    else await pipeline(createReadStream(file,status===206?{start,end}:{}), res);
   } catch {
     if (!res.headersSent) res.writeHead(404).end();
     else res.destroy();

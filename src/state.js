@@ -10,8 +10,10 @@ export const canvas = document.getElementById("gameCanvas");
 export const ctx = canvas.getContext("2d");
 export function resizePlayfield() {
   const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(rect.width));
-  canvas.height = Math.max(1, Math.round(rect.height));
+  const width = Math.max(1, Math.round(rect.width));
+  const height = Math.max(1, Math.round(rect.height));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
 }
 resizePlayfield();
 

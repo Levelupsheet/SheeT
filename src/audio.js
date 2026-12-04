@@ -1,10 +1,18 @@
 // === js/audio.js ===
 
 export function createSound(src) {
-    const audio = new Audio(src);
+    const voices = [];
+    let next = 0;
     return () => {
-      const sound = audio.cloneNode();
-      sound.play().catch(e => console.warn("Sound error:", e));
+      // Bound concurrent audio decoders. Reuse ended voices first.
+      let sound = voices.find(voice => voice.paused || voice.ended);
+      if (!sound && voices.length < 4) {
+        sound = new Audio(src);
+        voices.push(sound);
+      }
+      if (!sound) { sound = voices[next++ % voices.length]; sound.pause(); }
+      sound.currentTime = 0;
+      sound.play().catch(() => {});
     };
   }
 
@@ -19,7 +27,7 @@ export function createSound(src) {
   }
   export function playBackgroundMusic() {
   stopMusic();
-  music = new Audio('/Sounds/Sonic.mp4');
+  music = new Audio('/Sounds/Sonic-audio.mp4');
   music.loop = true;
   music.volume = 0.8; // 80% volume
   music.play().catch(e => console.warn("Music playback error:", e));

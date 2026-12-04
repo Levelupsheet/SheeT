@@ -44,7 +44,7 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: url('/Levels/Background.gif') no-repeat center center fixed;
+  background: #09090b;
   background-size: cover;
   font-family: 'Orbitron', sans-serif;
   color: #ff6f00;
@@ -534,3 +534,19 @@ html:has(body.playing), body.playing {
 }
 body.playing { width: 100%; max-width: 100vw; }
 body.playing #gameCanvas { max-width: 100vw; }
+
+/* Composited video instead of repeatedly repainting large animated GIFs. */
+#levelBackdrop {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: #09090b url('/Levels/stage1.jpg') center / cover no-repeat;
+  overflow: hidden;
+}
+#levelVideo {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0; pointer-events: none;
+}
+#levelVideo.active { opacity: 1; }
+#gameCanvas { position: relative; z-index: 1; }
+@media (any-pointer: coarse) {
+  #timerDisplay, #timerText { animation: none; }
+}

@@ -17,7 +17,7 @@ import {
   drawMeteors,
   spawnFragments,
   updateMeteorAttacks, 
-  checkMeteorCollisions, addScore, getScore, getHighScore, setMeteorLevelRef
+  addScore, getScore, getHighScore, setMeteorLevelRef
 } from './meteors.js';
 
 
@@ -62,8 +62,6 @@ brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.png";
     const explosionImg = new Image();
     explosionImg.src = "/Sprites/Blank.png";
 
-const rogueMeteorImage = new Image();
-rogueMeteorImage.src = "/Sprites/METEORITE-ELEMENTONLY-s.gif";
     
 
 
@@ -198,19 +196,7 @@ ctx.clearRect(0, 0, canvas.width, canvas.height);
 if (gameOver) { document.body.classList.remove('playing'); return; }
 handleMovement(canvas, player);
 checkCollisions();
-checkMeteorCollisions({
-  player,
-  meteors,
-  shakeTimerRef: { value: shakeTimer },
-  updateHealthBar,
-  audio,
-  score,
-  levelRef,
-  setGameOverCallback: () => {
-    gameOver = true;
-    timerDisplay.classList.remove("pulsing");
-  }
-});
+if (gameOver) return;
       drawPlayer();
       drawBullets();
       drawMeteors(ctx, baseHp);
@@ -318,14 +304,14 @@ function startTimer() {
 if (getTimeLeft() <= 15) {
   timerDisplay.classList.add("pulsing");
 } else {
-  timerDisplay.classList.remove("pulsing");
+  document.getElementById("timerText").classList.remove("pulsing");
 }
 
     if (getTimeLeft() <= 0) {
       clearInterval(timerInterval);
       gameOver = true;
       stopBackgroundMusic();
-      timerDisplay.classList.remove("pulsing");
+      document.getElementById("timerText").classList.remove("pulsing");
       document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
       document.getElementById("startScreen").innerHTML = `<h1>Time's Up Piece of SHeeT! Game Over!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
@@ -342,7 +328,8 @@ function updateBossImage(bossHP) {
 }
 
 function checkCollisions() {
-  meteors.forEach((m, mi) => {
+  for (let mi = meteors.length - 1; mi >= 0; mi--) {
+    const m = meteors[mi];
     if (
       player.x < m.x + m.width &&
       player.x + player.width > m.x &&
@@ -357,13 +344,13 @@ function checkCollisions() {
       audio.playShieldDown();
       if (player.hp <= 0) {
         gameOver = true;
-        timerDisplay.classList.remove("pulsing");
+        document.getElementById("timerText").classList.remove("pulsing");
         document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
         document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
       }
     }
-  });
+  }
 }
 
 function drawPlayer() {
@@ -519,7 +506,7 @@ function drawEnemyBullets(ctx, canvas, player) {
       if (player.hp <= 0) {
         gameOver = true;
         stopBackgroundMusic();
-        timerDisplay.classList.remove("pulsing");
+        document.getElementById("timerText").classList.remove("pulsing");
         document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
         document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>High Score: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;

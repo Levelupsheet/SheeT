@@ -45,3 +45,26 @@ test('guest package preserves purchased game artwork, levels and audio', async t
     assert.equal((await fetch(url+path)).status,404);
   }
 });
+
+test('optimized stage videos and posters are served, including Safari byte ranges', async t => {
+  const child = spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','inherit']});
+  t.after(()=>child.kill());
+  const [line]=await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
+  const url='http://127.0.0.1:'+JSON.parse(line).port;
+  for(let level=1;level<=5;level++){
+    const video=url+'/Levels/stage'+level+'.mp4';
+    const response=await fetch(video,{headers:{Range:'bytes=0-15'}});
+    assert.equal(response.status,206);
+    assert.equal(response.headers.get('content-type'),'video/mp4');
+    assert.equal(response.headers.get('accept-ranges'),'bytes');
+    assert.match(response.headers.get('content-range'),/^bytes 0-15\/[0-9]+$/);
+    assert.equal((await response.arrayBuffer()).byteLength,16);
+    assert.equal((await fetch(video,{headers:{Range:'bytes=999999999-'}})).status,416);
+    assert.equal((await fetch(url+'/Levels/stage'+level+'.jpg',{method:'HEAD'})).status,200);
+    const suffix=await fetch(video,{headers:{Range:'bytes=-8'}});
+    assert.equal(suffix.status,206);
+    assert.equal((await suffix.arrayBuffer()).byteLength,8);
+  }
+  assert.equal((await fetch(url+'/Sprites/rogue-optimized.gif',{method:'HEAD'})).status,200);
+  assert.equal((await fetch(url+'/Sounds/Sonic-audio.mp4',{method:'HEAD'})).headers.get('content-type'),'audio/mp4');
+});

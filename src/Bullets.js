@@ -40,7 +40,9 @@ export function drawBullets(ctx, bullets, bulletImg, upgradedBulletImg, upgraded
 }
 
    export function updateAmmoDisplay(ammo) {
-    document.getElementById('ammoDisplay').innerText = `🔫 Ammo: ${getAmmo()}`;
+    const display = document.getElementById('ammoDisplay');
+    const text = `🔫 Ammo: ${getAmmo()}`;
+    if (display.textContent !== text) display.textContent = text;
 }
 
     export function drawEnemyBullets() {
