@@ -550,3 +550,8 @@ body.playing #gameCanvas { max-width: 100vw; }
 @media (any-pointer: coarse) {
   #timerDisplay, #timerText { animation: none; }
 }
+
+.ship-account{width:min(100%,380px);padding:.65rem .8rem;border:1px solid #ff9b534d;border-radius:.8rem;background:#130d10cb;color:#f4e7dd;text-align:center}
+#ship-account-status{font-size:.84rem;line-height:1.35;margin:0 0 .45rem}
+#ship-login,#ship-logout{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:#f6bc8c;border:0;border-radius:.65rem;color:#24130a;padding:.5rem .8rem;text-decoration:none;font:700 .86rem/1.25 system-ui,sans-serif;cursor:pointer;margin:0}
+#ship-logout[hidden],#ship-login[hidden]{display:none!important}
