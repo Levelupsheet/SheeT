@@ -68,3 +68,15 @@ test('optimized stage videos and posters are served, including Safari byte range
   assert.equal((await fetch(url+'/Sprites/rogue-optimized.gif',{method:'HEAD'})).status,200);
   assert.equal((await fetch(url+'/Sounds/Sonic-audio.mp4',{method:'HEAD'})).headers.get('content-type'),'audio/mp4');
 });
+
+test('predecoded weapon effects are available as same-origin AAC media',async t=>{
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','inherit']});
+ t.after(()=>child.kill());const [line]=await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
+ const url='http://127.0.0.1:'+JSON.parse(line).port;
+ const home=await fetch(url);assert.match(home.headers.get('content-security-policy'),/connect-src 'self'/);
+ for(const name of ['laser1','lose','shieldDown','shieldUp']){
+  const response=await fetch(url+'/Sounds/sfx_'+name+'.mp4');
+  assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'audio/mp4');
+  assert((await response.arrayBuffer()).byteLength>100);
+ }
+});

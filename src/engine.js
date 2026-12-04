@@ -72,16 +72,15 @@ brownFragmentImg.src = "/Sprites/meteorBrown_tiny1.png";
 
 
     function drawBullets() {
-      bullets.forEach((b, i) => {
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
         b.y -= b.speed;
-        const img = upgraded ? upgradedBulletImg : bulletImg;
-        ctx.drawImage(currentBulletImage, b.x, b.y, b.width, b.height);
-        if (b.y < 0) bullets.splice(i, 1);
-      });
+        if (b.y + b.height < 0) { bullets.splice(i, 1); continue; }
+        if (currentBulletImage.complete && currentBulletImage.naturalWidth) {
+          ctx.drawImage(currentBulletImage, b.x, b.y, b.width, b.height);
+        }
+      }
     }
-    
-
-
 
 
 function drawBoss() {
@@ -251,6 +250,7 @@ setInterval(() => {
   const startButton = document.getElementById("startButton");
 
 startButton.addEventListener('click', () => {
+  audio.prepareSoundEffects();
   const ship = getSelectedShip();  // ✅ Gets the *claimed* ship
 
   if (ship) {

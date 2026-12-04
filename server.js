@@ -13,7 +13,7 @@ const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   if (path.startsWith('/api/')) { res.writeHead(410).end(); return; }
   if (!['HEAD','GET'].includes(req.method)) { res.writeHead(405, {Allow:'GET, HEAD'}).end(); return; }
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
@@ -26,7 +26,7 @@ const server = createServer(async (req, res) => {
     const info = await stat(file);
     if (!info.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(file).toLowerCase();
-    const headers = {'Content-Type':path === '/Sounds/Sonic-audio.mp4' ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
+    const headers = {'Content-Type':(/^\/Sounds\/(?:Sonic-audio|sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
     let start = 0, end = info.size - 1, status = 200;
     if (media) headers['Cache-Control'] = 'public, max-age=3600';
     if (ext === '.mp4') {
