@@ -10,7 +10,7 @@ function stopVideo() {
   video.classList.remove('active');
 }
 function syncPlayback() {
-  if (!document.body.classList.contains('playing') || document.hidden || reducedMotion.matches || navigator.connection?.saveData) {
+  if (document.hidden || reducedMotion.matches || navigator.connection?.saveData) {
     stopVideo();
     return;
   }
@@ -20,7 +20,7 @@ function syncPlayback() {
   video.play().catch(() => video.classList.remove('active'));
 }
 video.addEventListener('playing', () => {
-  if (document.body.classList.contains('playing') && !document.hidden && !reducedMotion.matches && !navigator.connection?.saveData) video.classList.add('active');
+  if (!document.hidden && !reducedMotion.matches && !navigator.connection?.saveData) video.classList.add('active');
   else stopVideo();
 });
 for (const event of ['error','emptied']) video.addEventListener(event, () => video.classList.remove('active'));
@@ -29,6 +29,8 @@ window.addEventListener('pagehide', stopVideo);
 window.addEventListener('pageshow', syncPlayback);
 reducedMotion.addEventListener?.('change',syncPlayback);
 new MutationObserver(syncPlayback).observe(document.body,{attributes:true,attributeFilter:['class']});
+// Start the muted menu background as well as the gameplay backdrop.
+syncPlayback();
 
 export function updateBackground() {
   const level = getLevel();

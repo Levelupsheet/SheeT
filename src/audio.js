@@ -6,7 +6,6 @@ const lastPlayed = new Map();
 const MAX_VOICES = 8;
 const sources = ['laser1','lose','shieldDown','shieldUp'];
 let context;
-let music;
 
 export function prepareSoundEffects() {
   const AudioContext = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -50,14 +49,6 @@ export const playExplosion = createSound('lose');
 export const playShieldDown = createSound('shieldDown');
 export const playShieldUp = createSound('shieldUp');
 
-export function stopMusic() {
-  if (music) { music.pause(); music.currentTime = 0; }
-}
-export function playBackgroundMusic() {
-  stopMusic();
-  music = new Audio('/Sounds/Sonic-audio.mp4');
-  music.loop = true;
-  music.volume = 0.8;
-  music.play().catch(() => {});
-  return music;
-}
+// Background music is disabled until distribution rights are established.
+export function stopMusic() {}
+export function playBackgroundMusic() { return null; }

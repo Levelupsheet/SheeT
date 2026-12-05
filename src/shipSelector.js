@@ -11,6 +11,19 @@ const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let signedIn=false;
 let saving=false;
+const picker=document.getElementById('ship-picker');
+const options=document.getElementById('ship-options');
+function renderPicker(){
+  picker.hidden=!signedIn;
+  if(!signedIn)return;
+  const unique=ships.filter((s,i)=>ships.findIndex(v=>v.shipNum===s.shipNum&&v.color===s.color)===i);
+  options.replaceChildren();
+  for(const ship of unique){
+    const button=document.createElement('button');button.type='button';button.setAttribute('aria-label','Ship '+ship.shipNum+' · '+ship.rarity);button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
+    const img=document.createElement('img');img.src=ship.image;img.alt='';img.loading='lazy';const label=document.createElement('span');label.textContent='#'+ship.shipNum+' · '+ship.rarity;button.append(img,label);
+    button.addEventListener('click',()=>{if(saving||spinButton.disabled)return;startButton.style.display='none';determineResult(ship);});options.append(button);
+  }
+}
 
 const rarities = [
   { color: 'red', rarity: 'Common', weight: 10 },
@@ -99,6 +112,7 @@ claimButton.addEventListener('click', async () => {
       accountStatus.textContent='Ship saved to your SheeT ID profile.';
     }
     claimedShip=candidate;
+    renderPicker();
     claimButton.style.display='none';
     startButton.style.display='inline-block';
   }catch{
@@ -125,6 +139,7 @@ async function loadProfile(){
       result.textContent='Saved ship #'+saved.shipNum+' · '+saved.rarity;
       startButton.style.display='inline-block';
     }
+    renderPicker();
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}
 }
 logout.addEventListener('click',async()=>{

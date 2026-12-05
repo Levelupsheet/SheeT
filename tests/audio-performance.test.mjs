@@ -17,6 +17,7 @@ test('sound effects are decoded once and rapid firing never creates HTML audio o
   globalThis.Audio=class {constructor(){assert.fail('Effects must not allocate HTML media elements')}};
   t.after(()=>{Object.assign(globalThis,previous);delete globalThis.fixtureContext;});
   const audio=await import('../src/audio.js');
+  assert.equal(audio.playBackgroundMusic(),null);
   audio.prepareSoundEffects();audio.prepareSoundEffects();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(loads,4);assert.equal(decodes,4);

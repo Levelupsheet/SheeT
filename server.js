@@ -22,6 +22,7 @@ const server = createServer(async (req, res) => {
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
   const game = path === '/' || path === '/SheeTyGame.html';
   const asset = /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif)$/.test(path);
+  if (/^\/Sounds\/Sonic(?:-audio)?\./i.test(path)) { res.writeHead(404).end(); return; }
   const media = /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
   if (!(game || asset || media)) { res.writeHead(404).end(); return; }
   const file = join(root, game ? 'SheeTyGame.html' : path);
@@ -29,7 +30,7 @@ const server = createServer(async (req, res) => {
     const info = await stat(file);
     if (!info.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(file).toLowerCase();
-    const headers = {'Content-Type':(/^\/Sounds\/(?:Sonic-audio|sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
+    const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
     let start = 0, end = info.size - 1, status = 200;
     if (media) headers['Cache-Control'] = 'public, max-age=3600';
     if (ext === '.mp4') {

@@ -37,7 +37,7 @@ test('guest package preserves purchased game artwork, levels and audio', async t
   for(const name of ['enemyGreen5.png','enemyBlue5.png','enemyRed5.png','enemyBlack5.png','METEORITE-ELEMENTONLY-s.gif']){
     assert.equal((await fetch(url+'/Sprites/'+name,{method:'HEAD'})).status,200);
   }
-  assert.equal((await fetch(url+'/Sounds/Sonic.mp4',{method:'HEAD'})).headers.get('content-type'),'video/mp4');
+  assert.equal((await fetch(url+'/Sounds/Sonic.mp4',{method:'HEAD'})).status,404);
   for(const name of ['sfx_laser1.ogg','sfx_lose.ogg','sfx_shieldDown.ogg','sfx_shieldUp.ogg']){
     assert.equal((await fetch(url+'/Sounds/'+name,{method:'HEAD'})).headers.get('content-type'),'audio/ogg');
   }
@@ -66,7 +66,7 @@ test('optimized stage videos and posters are served, including Safari byte range
     assert.equal((await suffix.arrayBuffer()).byteLength,8);
   }
   assert.equal((await fetch(url+'/Sprites/rogue-optimized.gif',{method:'HEAD'})).status,200);
-  assert.equal((await fetch(url+'/Sounds/Sonic-audio.mp4',{method:'HEAD'})).headers.get('content-type'),'audio/mp4');
+  assert.equal((await fetch(url+'/Sounds/Sonic-audio.mp4',{method:'HEAD'})).status,404);
 });
 
 test('predecoded weapon effects are available as same-origin AAC media',async t=>{

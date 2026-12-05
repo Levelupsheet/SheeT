@@ -557,3 +557,5 @@ body.playing #gameCanvas { max-width: 100vw; }
 #ship-logout[hidden],#ship-login[hidden]{display:none!important}
 
 #startScreen .abyss-copyright{font:400 12px/1.4 system-ui,sans-serif;color:#e0d4c5;text-align:center;padding:12px 8px;margin:8px 0 0;}
+
+#ship-picker{width:min(100%,440px);padding:8px 12px;border:1px solid #ff9b534d;border-radius:12px;background:#130d10cb}#ship-picker[hidden]{display:none}#ship-picker summary{cursor:pointer;min-height:40px;display:grid;place-content:center;color:#ffd1a6}#ship-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:250px;overflow:auto}#ship-options button{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:7px;font-size:11px;background:#201710;border:1px solid #694622;box-shadow:none}#ship-options button[aria-pressed=true]{border-color:#ffb574}#ship-options img{width:44px;height:52px;object-fit:contain}#startScreen{background:rgba(0,0,0,.52)}
