@@ -1,5 +1,6 @@
 // UI.js - handles score display and game over screen
 
+import {finishPractice,practiceLabel} from './practice-run.js';
 import { getScore, getHighScore } from './meteors.js';
 import { nextCampaignLevel } from './campaign.js';
 
@@ -39,11 +40,12 @@ export function updateScore(
     gameOverCallback();
     document.body.classList.remove("playing");
     document.getElementById("startScreen").style.display = "flex";
-    document.getElementById("startScreen").innerHTML = `<h1>You WON! Good Jeb SheeTy!</h1><p>Score: ${score}</p><p>High Score: ${highScore}</p><p>Level: ${currentLevel}</p><button data-restart>Restart</button>`;
+    document.getElementById("startScreen").innerHTML = `<h1>You WON! Good Jeb SheeTy!</h1><p>Score: ${score}</p><p>${practiceLabel()}: ${highScore}</p><p>Level: ${currentLevel}</p><button data-restart>Restart</button>`;
+    void finishPractice(score,currentLevel,'completed');
   }
 
   const display = document.getElementById("scoreDisplay");
-  const text = `Score: ${score} | High Score: ${highScore} | Level: ${currentLevel}`;
+  const text = `Score: ${score} | ${practiceLabel()}: ${highScore} | Level: ${currentLevel}`;
   if (display.textContent !== text) display.textContent = text;
 }
 

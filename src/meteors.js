@@ -1,5 +1,6 @@
 // Updated meteors.js
 
+import {finishPractice,practiceLabel} from './practice-run.js';
 import { player } from './playerimg.js';
 import { bullets, enemyBullets } from './Bullets.js';
 import * as audio from './audio.js';
@@ -19,6 +20,7 @@ export function setLevelRef(ref) {
 
 let score = 0;
 let highScore = 0;
+let persistGuestScore=false;
 
 const meteors = [];
 
@@ -59,11 +61,12 @@ const meteorHPByImage = {
 let gameStarted = false;
 
 
-export function setMeteorState(_level, _started, _score, _highScore) {
+export function setMeteorState(_level, _started, _score, _highScore, guest=false) {
   levelRef.value = _level;
   gameStarted = _started;
   score = _score;
   highScore = _highScore;
+  persistGuestScore=guest;
 }
 
 // Share image objects instead of allocating and decoding one per meteor.
@@ -235,7 +238,8 @@ export function checkMeteorCollisions({
       if (player.hp <= 0) {
         setGameOverCallback();
         document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${score}</p><p>High Score: ${highScore}</p><p>Level: ${level}</p><button data-restart>Restart</button>`;
+        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${score}</p><p>${practiceLabel()}: ${highScore}</p><p>Level: ${levelRef.value}</p><button data-restart>Restart</button>`;
+        void finishPractice(score,Math.max(1,Math.min(6,levelRef.value)),'death');
       }
     }
   });
@@ -260,6 +264,6 @@ export function addScore(points) {
   score += points;
   if (score > highScore) {
     highScore = score;
-    localStorage.setItem('highScore', String(highScore));
+    if(persistGuestScore){try{localStorage.setItem('highScore',String(highScore));}catch{}}
   }
 }

@@ -153,6 +153,8 @@ spinButton.addEventListener('click', spinSlotMachine);
 setStartingImage();
 const profileReady=loadProfile();
 
+export function isShipAccountSignedIn(){return signedIn;}
+
 export function getSelectedShip() {
   return claimedShip;
 }
