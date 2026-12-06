@@ -1,5 +1,6 @@
 // engine.js (core game logic)
 
+import {authorityPreviewAllowed,runAuthority} from './authority-client.js';
 import {beginPractice,finishPractice,practiceLabel} from './practice-run.js';
 import { applyGravityPull } from './gravity.js';
 import { updateBackground } from './levels.js';
@@ -253,6 +254,7 @@ setInterval(() => {
 
 startButton.addEventListener('click', async () => {
   if(startButton.disabled||gameStarted)return;
+  if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Authoritative staging is unavailable. Return to the normal game URL for practice.';}return;}
   audio.prepareSoundEffects();
   const ship = getSelectedShip();  // ✅ Gets the *claimed* ship
 

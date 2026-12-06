@@ -55,6 +55,15 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         if(response.status===401&&req.method==='GET')return reply(res,200,{signedIn:false,ship:null});
         return reply(res,response.status,await response.json());
       }
+      if(path==='/api/sheet/authority'&&req.method==='POST'){
+        if(config.origin!=='https://abyss-staging.sheethole.net')return reply(res,404,{error:'Unavailable'});
+        if(!valid(session))return reply(res,401,{error:'Sign in first'});
+        if(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return reply(res,403,{error:'Same-origin request required'});
+        const body=await readJson(req);
+        if(!body)return reply(res,400,{error:'Invalid input'});
+        const response=await exchange('abyss-authority','POST',body,session);
+        return reply(res,response.status,await response.json());
+      }
       if(path==='/api/sheet/practice'&&req.method==='POST'){
         if(!valid(session))return reply(res,401,{error:'Sign in first'});
         if(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return reply(res,403,{error:'Same-origin request required'});

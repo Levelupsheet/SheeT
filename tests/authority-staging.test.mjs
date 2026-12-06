@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {abyssIdentity} from '../sheet-auth.js';
+function response(){return {status:null,writeHead(status){this.status=status;},end(body){this.body=body;}};}
+test('authority proxy is staging-only and rejects unauthenticated and foreign origins',async()=>{
+ const fail=()=>{throw Error('Upstream must not be called');};
+ const prod=abyssIdentity({origin:'https://abyss.sheethole.net',internal:'http://127.0.0.1:4321'},fail);
+ const stage=abyssIdentity({origin:'https://abyss-staging.sheethole.net',internal:'http://127.0.0.1:4311'},fail);
+ let res=response();await prod({url:'/api/sheet/authority',method:'POST',headers:{}},res);assert.equal(res.status,404);
+ res=response();await stage({url:'/api/sheet/authority',method:'POST',headers:{}},res);assert.equal(res.status,401);
+ res=response();await stage({url:'/api/sheet/authority',method:'POST',headers:{cookie:'__Host-abyss-session='+'a'.repeat(43),origin:'https://attacker.example'}},res);assert.equal(res.status,403);
+});
+test('staging client sends only input commands, not score or positions',async()=>{
+ const js=await readFile(new URL('../src/authority-client.js',import.meta.url),'utf8');
+ assert.match(js,/location.hostname==='abyss-staging.sheethole.net'/);
+ assert.match(js,/action:'input',runId:state.runId,sequence:sequence\+1,input:input\(\)/);
+ assert.match(js,/Staging only, no SheeT Points/);
+ assert.match(await readFile(new URL('../src/engine.js',import.meta.url),'utf8'),/if\(authorityPreviewAllowed\(\)\)/);
+});
