@@ -20,3 +20,14 @@ test('practice proxy refuses unauthenticated or cross-origin writes',async()=>{
  let response=res();await handler({url:'/api/sheet/practice',method:'POST',headers:{}},response);assert.equal(response.status,401);
  response=res();await handler({url:'/api/sheet/practice',method:'POST',headers:{cookie:'__Host-abyss-session='+'a'.repeat(43),origin:'https://attacker.example'}},response);assert.equal(response.status,403);
 });
+test('game exit requests abandonment and rarity config applies to practice, HUD and restores',async()=>{
+ const engine=await read('src/engine.js'),practice=await read('src/practice-run.js'),client=await read('src/authority-client.js'),state=await read('src/state.js'),powerups=await read('src/powerups.js');
+ assert.match(engine,/window.addEventListener\('pagehide',leavePractice\)/);
+ assert.match(engine,/player.maxHP=loadout.armor;player.hp=loadout.armor;configureAmmo\(loadout.ammo\)/);
+ assert.match(practice,/sendBeacon/);assert.match(practice,/action:'abandon'/);assert.match(practice,/action:'heartbeat'/);
+ assert.match(client,/sendBeacon/);assert.match(client,/listen\(window,'pagehide'/);assert.match(client,/state.player.hp\/state.player.maxHP/);
+ assert.match(state,/maxAmmo=capacity;ammo=capacity/);
+ assert.match(powerups,/Math.min\(player.hp \+ 4, player.maxHP\)/);
+ const {SHIP_LOADOUTS}=await import('../src/abyss-loadout.js');
+ assert.ok(SHIP_LOADOUTS.red.armor<SHIP_LOADOUTS.orange.armor&&SHIP_LOADOUTS.red.ammo<SHIP_LOADOUTS.orange.ammo);
+});

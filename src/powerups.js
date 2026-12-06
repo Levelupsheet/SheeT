@@ -100,7 +100,7 @@ export function drawTimePowerup(options) {
     ) {
       timePowerup.active = false;
       hudState.timeLeft = Math.min(hudState.timeLeft + 25, 999);
-      player.hp = Math.min(player.hp + 4, 20);
+      player.hp = Math.min(player.hp + 4, player.maxHP);
       updateHealthBar(player, maxHP, maxBarWidth);
 
       const timerDisplay = document.getElementById("timerText");

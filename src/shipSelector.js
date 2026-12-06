@@ -1,3 +1,4 @@
+import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
 
@@ -54,7 +55,8 @@ function resetSlotBorder() {
 }
 
 function determineResult(finalShip) {
-  result.innerHTML = `🎉 You got a <strong style="color:${finalShip.color}">${finalShip.rarity}</strong> Ship <strong>#${finalShip.shipNum}</strong>!`;
+  const stats=shipLoadout(finalShip.color);
+  result.innerHTML = `🎉 You got a <strong style="color:${finalShip.color}">${finalShip.rarity}</strong> Ship <strong>#${finalShip.shipNum}</strong>! · Armor ${stats.armor} · Ammo ${stats.ammo}`;
   slot.style.borderColor = 'gold';
   claimButton.style.display = 'inline-block';
   selectedShip = finalShip;
@@ -135,7 +137,7 @@ async function loadProfile(){
     if(saved&&!spinButton.disabled&&!selectedShip){
       selectedShip=claimedShip=saved;
       const image=document.createElement('img');image.src=saved.image;image.alt='Saved ship';image.style.width='80px';slot.replaceChildren(image);
-      result.textContent='Saved ship #'+saved.shipNum+' · '+saved.rarity;
+      const stats=shipLoadout(saved.color);result.textContent='Saved ship #'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}

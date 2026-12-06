@@ -15,10 +15,16 @@ async function send(input){
 export async function runAuthority(){
  if(!authorityPreviewAllowed())throw Error('Staging only');
  const screen=document.getElementById('startScreen'),canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d'),fireButton=document.querySelector('[data-flight="Space"]'),controls=document.getElementById('flightControls');
- let state=await send({action:'start'}),sequence=state.sequence,done=false,stage=0,timer,raf,fire=false,target=null,pointer=null,keys=new Set(),ship=state.ship;
+ let state=await send({action:'start',requestId:crypto.randomUUID()}),sequence=state.sequence,done=false,stage=0,timer,raf,fire=false,target=null,pointer=null,keys=new Set(),ship=state.ship;
  const listeners=[];function listen(el,event,fn,options){el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));}
+ function abandon(){
+  if(state.status!=='active')return;
+  const body=JSON.stringify({action:'abandon',runId:state.runId});
+  try{if(navigator.sendBeacon?.('/api/sheet/authority',new Blob([body],{type:'application/json'})))return;}catch{}
+  void fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
+ }
  const finish=message=>{
-  if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);listeners.forEach(fn=>fn());document.body.classList.remove('playing');controls.hidden=true;
+  if(done)return;abandon();done=true;clearTimeout(timer);cancelAnimationFrame(raf);listeners.forEach(fn=>fn());document.body.classList.remove('playing');controls.hidden=true;
   screen.style.display='flex';screen.replaceChildren();const title=document.createElement('h1');title.textContent=message;
   const p=document.createElement('p');p.textContent='Server score: '+state.score+' · Stage '+state.stage+' · Staging only, no SheeT Points.';
   const restart=document.createElement('button');restart.textContent='Return to staging menu';restart.addEventListener('click',()=>location.reload());screen.append(title,p,restart);
@@ -33,7 +39,8 @@ export async function runAuthority(){
  listen(fireButton,'pointerdown',e=>{capture(e);fire=true;fireButton.setPointerCapture(e.pointerId);},true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(fireButton,type,e=>{capture(e);fire=false;},true);
  listen(window,'blur',()=>{keys.clear();target=null;fire=false;});
- listen(document,'visibilitychange',()=>{if(document.hidden)finish('Staging run paused and abandoned');});
+ listen(document,'visibilitychange',()=>{if(document.hidden)finish('Staging run ended');});
+ listen(window,'pagehide',()=>finish('Staging run ended'));
  function input(){
   let dx=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA')),dy=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW')),shoot=fire||keys.has('Space');
   if(target){const x=target.x-state.player.x-state.player.width/2,y=target.y-state.player.y-state.player.height/2;dx=Math.abs(x)>35?Math.sign(x):0;dy=Math.abs(y)>35?Math.sign(y):0;}
@@ -54,7 +61,7 @@ export async function runAuthority(){
   document.getElementById('scoreDisplay').textContent='Server score: '+state.score+' | Stage: '+state.stage;
   document.getElementById('timerText').textContent='Time: '+state.seconds;
   document.getElementById('ammoDisplay').textContent='🔫 Ammo: '+state.ammo;
-  document.getElementById('healthBar').style.width=(state.player.hp/20*290)+'px';
+  document.getElementById('healthBar').style.width=(state.player.hp/state.player.maxHP*290)+'px';
   raf=requestAnimationFrame(render);
  }
  async function poll(){
@@ -66,5 +73,6 @@ export async function runAuthority(){
   }catch{finish('Staging connection interrupted');}
  }
  if(!ship||state.status!=='active')throw Error('No active confirmed ship');
+ if(document.hidden){finish('Staging run ended');return;}
  document.body.classList.add('playing');screen.style.display='none';controls.hidden=false;resizePlayfield();render();timer=setTimeout(poll,100);
 }

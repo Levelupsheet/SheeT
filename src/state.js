@@ -86,10 +86,11 @@ export function getLevel() {
 }
 
 export let ammo = 500;
-export const maxAmmo = 500;
+export let maxAmmo = 500;
+export function configureAmmo(capacity){maxAmmo=capacity;ammo=capacity;}
 
 export function setAmmo(value) {
-  ammo = value;
+  ammo = Math.max(0,Math.min(maxAmmo,value));
 }
 
 export function getAmmo() {
@@ -184,6 +185,7 @@ function pressControl(code) {
   keys[code] = true;
 
   if (code === "Space" && getAmmo() > 0) {
+    if (upgraded && getAmmo() < 3) return;
     if (upgraded) {
       const centerX = player.x + player.width / 2;
 

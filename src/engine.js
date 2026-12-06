@@ -1,12 +1,13 @@
+import {shipLoadout} from './abyss-loadout.js';
 // engine.js (core game logic)
 
 import {authorityPreviewAllowed,runAuthority} from './authority-client.js';
-import {beginPractice,finishPractice,practiceLabel} from './practice-run.js';
+import {beginPractice,finishPractice,practiceLabel,abandonPractice} from './practice-run.js';
 import { applyGravityPull } from './gravity.js';
 import { updateBackground } from './levels.js';
 import { getSelectedShip, selectedShip, isShipAccountSignedIn } from './shipSelector.js';
 import { updateScore, updateHealthBar, maxBarWidth, maxHP } from './UI.js';
-import { baseHp, handleMovement, resizePlayfield, clampPlayer, getAmmo, setAmmo, maxAmmo, ammo, canvas, ctx, shakeTimer, setShakeTimer, shakeTimerRef, stopBackgroundMusic, level, levelRef, getLevel, setLevel, getTimeLeft, setTimeLeft, timePowerupsSpawned, timePowerup, powerup, hudState } from './state.js';
+import { baseHp, handleMovement, resizePlayfield, clampPlayer, getAmmo, setAmmo, configureAmmo, maxAmmo, ammo, canvas, ctx, shakeTimer, setShakeTimer, shakeTimerRef, stopBackgroundMusic, level, levelRef, getLevel, setLevel, getTimeLeft, setTimeLeft, timePowerupsSpawned, timePowerup, powerup, hudState } from './state.js';
 import { playerImg, player, setPlayerShipImage } from './playerimg.js';
 import * as audio from './audio.js';
 import { playBackgroundMusic } from './audio.js';
@@ -46,6 +47,7 @@ const bossImage = new Image();
 bossImage.src = "/Sprites/enemyBlack5.png";
     
 let gameStarted = false;
+let leaving=false;
 let gameOver = false;
 let score = 0;
 let timerInterval = null;
@@ -254,6 +256,7 @@ setInterval(() => {
 
 startButton.addEventListener('click', async () => {
   if(startButton.disabled||gameStarted)return;
+  leaving=false;
   if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Authoritative staging is unavailable. Return to the normal game URL for practice.';}return;}
   audio.prepareSoundEffects();
   const ship = getSelectedShip();  // ✅ Gets the *claimed* ship
@@ -262,9 +265,12 @@ startButton.addEventListener('click', async () => {
     startButton.disabled=true;
     const signedIn=isShipAccountSignedIn();
     const best=await beginPractice(signedIn);
+    if(document.hidden||leaving){abandonPractice();startButton.disabled=false;return;}
+    const loadout=shipLoadout(ship.color);player.maxHP=loadout.armor;player.hp=loadout.armor;configureAmmo(loadout.ammo);
     setPlayerShipImage(ship.image);
 
     playerImg.onload = () => {
+      if(document.hidden||leaving){abandonPractice();startButton.disabled=false;return;}
       document.getElementById("startScreen").style.display = "none";
       document.getElementById('previousClaimsBox').style.display = 'none';
       setMeteorState(level, true, 0, best, !signedIn);
@@ -298,6 +304,19 @@ startButton.addEventListener('click', async () => {
 
 
   
+
+// Explicitly terminate the current run on navigation or backgrounding.
+function leavePractice(){
+ leaving=true;
+ if(!gameStarted){abandonPractice();return;}
+ if(gameOver)return;
+ gameOver=true;clearInterval(timerInterval);abandonPractice();stopBackgroundMusic();
+ document.body.classList.remove('playing');document.getElementById('flightControls').hidden=true;
+ const screen=document.getElementById('startScreen');screen.style.display='flex';
+ screen.innerHTML='<h1>Session ended</h1><p>Leaving the game ends the run. No SheeT Points awarded.</p><button data-restart>Restart</button>';
+}
+window.addEventListener('pagehide',leavePractice);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leavePractice();});
 
 function startTimer() {
   document.getElementById("timerText").innerText = `Time: ${getTimeLeft()}`;
@@ -388,7 +407,7 @@ function drawPlayer() {
   // === HP Bar with strobe effect ===
   const hpBarX = drawX + iconSize + spacing;
   const hpBarY = drawY + player.height + spacing;
-  const healthPercent = player.hp / 20;
+  const healthPercent = player.hp / player.maxHP;
 
   let barColor = "#00ff00"; // Default: green
   if (healthPercent <= 0.35) {

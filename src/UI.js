@@ -61,7 +61,7 @@ export function drawHealthBar(canvas, ctx, player) {
   ctx.fillRect(x, y, barWidth, barHeight);
 
   // Calculate health ratio
-  const healthPercent = player.hp / 20;
+  const healthPercent = player.hp / player.maxHP;
 
   // Determine color
   let barColor = "#00ff00"; // Green by default
@@ -86,7 +86,7 @@ export function drawHealthBar(canvas, ctx, player) {
   // Text
   ctx.fillStyle = "#ffffff";
   ctx.font = "18px Orbitron";
-  ctx.fillText(`HP: ${player.hp}/20`, x + 5, y + 18);
+  ctx.fillText(`HP: ${player.hp}/${player.maxHP}`, x + 5, y + 18);
 }
 
 
@@ -95,7 +95,7 @@ export function updateHealthBar(player, maxHP = 20, maxBarWidth = 300) {
   if (!player || typeof player.hp === 'undefined') return;
   const bar = document.getElementById('healthBar');
   const container = document.getElementById('healthBarContainer');
-  const percent = Math.max(0, player.hp / maxHP);
+  const percent = Math.max(0, player.hp / (player.maxHP || maxHP));
 
   // Update fill bar
   const fillWidth = percent * (maxBarWidth - 10); // subtract padding/margin if needed
