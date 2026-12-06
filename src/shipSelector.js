@@ -11,20 +11,16 @@ const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let signedIn=false;
 let saving=false;
-const picker=document.getElementById('ship-picker');
-const options=document.getElementById('ship-options');
-function renderPicker(){
-  picker.hidden=!signedIn;
-  if(!signedIn)return;
-  const unique=ships.filter((s,i)=>ships.findIndex(v=>v.shipNum===s.shipNum&&v.color===s.color)===i);
-  options.replaceChildren();
-  for(const ship of unique){
-    const button=document.createElement('button');button.type='button';button.setAttribute('aria-label','Ship '+ship.shipNum+' · '+ship.rarity);button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
-    const img=document.createElement('img');img.src=ship.image;img.alt='';img.loading='lazy';const label=document.createElement('span');label.textContent='#'+ship.shipNum+' · '+ship.rarity;button.append(img,label);
-    button.addEventListener('click',()=>{if(saving||spinButton.disabled)return;startButton.style.display='none';determineResult(ship);});options.append(button);
-  }
+function lockConfirmed(){
+ spinButton.disabled=true;
+ spinButton.textContent=signedIn?'Spin again · 500 SP (coming soon)':'Ship confirmed';
+ claimButton.style.display='none';startButton.style.display='inline-block';
 }
-
+const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
+async function shipAction(action){
+ const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+ const data=await response.json();if(!response.ok)throw Error(data.error||'Ship action unavailable');return data;
+}
 const rarities = [
   { color: 'red', rarity: 'Common', weight: 10 },
   { color: 'green', rarity: 'Uncommon', weight: 6 },
@@ -65,8 +61,9 @@ function determineResult(finalShip) {
   slot.innerHTML = `<img src="${finalShip.image}" style="width:80px;height:auto;">`;
 }
 
-function spinSlotMachine() {
-  if (spinButton.disabled) return;
+async function spinSlotMachine() {
+  await profileReady;
+  if (spinButton.disabled||claimedShip||selectedShip) return;
 
   startButton.style.display = 'none';
   spinButton.disabled = true;
@@ -75,6 +72,8 @@ function spinSlotMachine() {
   result.textContent = '';
   resetSlotBorder();
 
+  let rolled;
+  try{rolled=signedIn?findShip((await shipAction('roll')).pendingShip):getRandomShip();if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
   let spinCount = 0;
   const maxSpins = 50;
   const interval = setInterval(() => {
@@ -84,8 +83,8 @@ function spinSlotMachine() {
 
     if (spinCount >= maxSpins) {
       clearInterval(interval);
-      determineResult(getRandomShip());
-      spinButton.disabled = false;
+      determineResult(rolled);
+      spinButton.disabled = true;
       spinButton.style.opacity = 1;
     }
   }, 50);
@@ -107,17 +106,17 @@ claimButton.addEventListener('click', async () => {
   try{
     await profileReady;
     if(signedIn){
-      const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({shipNum:candidate.shipNum,color:candidate.color})});
-      if(!response.ok)throw Error('Save failed');
+      const saved=findShip((await shipAction('confirm')).ship);
+      if(!saved||saved.shipNum!==candidate.shipNum||saved.color!==candidate.color)throw Error('Save failed');
       accountStatus.textContent='Ship saved to your SheeT ID profile.';
     }
     claimedShip=candidate;
-    renderPicker();
+    lockConfirmed();
     claimButton.style.display='none';
     startButton.style.display='inline-block';
   }catch{
     accountStatus.textContent='Ship could not be saved. Retry or sign out to play as a guest.';
-  }finally{saving=false;claimButton.disabled=false;spinButton.disabled=false;}
+  }finally{saving=false;claimButton.disabled=false;spinButton.disabled=Boolean(selectedShip||claimedShip);}
 });
 
 async function loadProfile(){
@@ -131,15 +130,14 @@ async function loadProfile(){
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Retry or play as a guest.';
       return;
     }
-    accountStatus.textContent='Signed in · Select a ship to save it to your profile.';
+    accountStatus.textContent='Signed in · Roll one ship and confirm it. Verified point rewards are coming soon.';
     const saved=ships.find(s=>s.shipNum===data.ship?.shipNum&&s.color===data.ship?.color);
     if(saved&&!spinButton.disabled&&!selectedShip){
       selectedShip=claimedShip=saved;
       const image=document.createElement('img');image.src=saved.image;image.alt='Saved ship';image.style.width='80px';slot.replaceChildren(image);
       result.textContent='Saved ship #'+saved.shipNum+' · '+saved.rarity;
-      startButton.style.display='inline-block';
-    }
-    renderPicker();
+      lockConfirmed();
+    }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}
 }
 logout.addEventListener('click',async()=>{
