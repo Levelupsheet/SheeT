@@ -1,6 +1,6 @@
 // UI.js - handles score display and game over screen
 
-import {updateFlightHud} from './flight-hud.js';
+import {updateFlightHud,updateFlightArmor} from './flight-hud.js';
 import {finishPractice} from './practice-run.js';
 import { getScore } from './meteors.js';
 import { nextCampaignLevel } from './campaign.js';
@@ -90,29 +90,7 @@ export function drawHealthBar(canvas, ctx, player) {
 
 
 
-export function updateHealthBar(player, maxHP = 20, maxBarWidth = 300) {
-  if (!player || typeof player.hp === 'undefined') return;
-  const bar = document.getElementById('healthBar');
-  const container = document.getElementById('healthBarContainer');
-  const percent = Math.max(0, player.hp / (player.maxHP || maxHP));
-
-  // Update fill bar
-  const fillWidth = percent * (maxBarWidth - 10); // subtract padding/margin if needed
-  if (bar.style.width !== fillWidth + "px") bar.style.width = fillWidth + "px";
-
-  // Update border container width
-  const containerWidth = Math.max(percent * maxBarWidth, 50);
-  if (container.style.width !== containerWidth + "px") container.style.width = containerWidth + "px";
-
-  // Color logic
-  let barColor = "#00ff00";
-  if (percent <= 0.35) {
-    const strobe = Math.floor(Date.now() / 100) % 2 === 0;
-    barColor = strobe ? "#ff0000" : "#880000";
-  } else if (percent <= 0.7) {
-    barColor = "#ffa500";
-  }
-
-  const color = barColor === "#00ff00" ? "rgb(0, 255, 0)" : barColor === "#ffa500" ? "rgb(255, 165, 0)" : barColor === "#ff0000" ? "rgb(255, 0, 0)" : "rgb(136, 0, 0)";
-  if (bar.style.backgroundColor !== color) bar.style.backgroundColor = color;
+export function updateHealthBar(player, maxHP = 20) {
+ if (!player || typeof player.hp === 'undefined') return;
+ updateFlightArmor(player.hp,player.maxHP||maxHP);
 }

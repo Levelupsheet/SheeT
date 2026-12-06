@@ -71,16 +71,13 @@
     <footer class="abyss-copyright">© 2026 SheeTy Universe. All rights reserved.</footer>
   </div>
 
-  <div id="scoreDisplay" aria-label="Flight score and stage"><span class="flight-stat flight-score"><span>Score</span><strong id="flight-score-value">0</strong></span><span class="flight-stat flight-stage"><span>Stage</span><strong id="flight-stage-value">1</strong></span></div>
-  <div id="healthBarContainer">
-    <div id="healthIcon">🛡️</div>
-    <div id="healthBar"></div>
-  </div>
+  <section id="flightHud" aria-label="Flight instruments"><div class="flight-hud-row"><div id="scoreDisplay" aria-label="Flight score and stage"><span class="flight-stat flight-score"><span>Score</span><strong id="flight-score-value">0</strong></span><span class="flight-stat flight-stage"><span>Stage</span><strong id="flight-stage-value">1</strong></span></div>
   <div id="timerDisplay">
     <div id="timerIcon">⏱️</div>
     <div id="timerText">Time: 100</div>
   </div>
-  <div id="ammoDisplay">🔫 Ammo: 500</div>
+  <div id="ammoDisplay">🔫 Ammo: 500</div></div>
+  <div id="healthBarContainer"><span id="healthIcon" aria-hidden="true">🛡️</span><div class="armor-track"><div id="healthBar"></div></div><strong id="flight-armor-value">20/20</strong></div></section>
   <nav id="flightControls" hidden aria-label="Flight controls">
     <button type="button" data-flight="Space" aria-label="Fire"><span class="fire-sight" aria-hidden="true"></span><span>FIRE</span></button>
   </nav>

@@ -354,7 +354,7 @@ function checkCollisions() {
     ) {
       meteors.splice(mi, 1);
       player.hp--;
-      setShakeTimer(120);
+      setShakeTimer(9);
       updateHealthBar(player, maxHP, maxBarWidth);
       getSelectedShip();
       audio.playShieldDown();
@@ -517,7 +517,7 @@ function drawEnemyBullets(ctx, canvas, player) {
     ) {
       enemyBullets.splice(i, 1);
       player.hp--;
-      setShakeTimer(120);
+      setShakeTimer(9);
       audio.playShieldDown();
 
       if (player.hp <= 0) {

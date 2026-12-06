@@ -1,7 +1,7 @@
 // Server-verified renderer. The server is authoritative; no scores, hit claims,
 // RNG, elapsed time or coordinates are sent.
-import {motionFrame,createShipMotion} from './render-motion.js';
-import {updateFlightHud} from './flight-hud.js';
+import {motionFrame,createShipMotion,damageShake,damageOffset} from './render-motion.js';
+import {updateFlightHud,updateFlightArmor} from './flight-hud.js';
 import {renderFlightReport,updateFlightReceipt} from './practice-run.js';
 import {rewardFlightsEnabled} from './shipSelector.js';
 import {setLevel,resizePlayfield} from './state.js';
@@ -20,7 +20,7 @@ export async function runAuthority(){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
  const screen=document.getElementById('startScreen'),canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d'),fireButton=document.querySelector('[data-flight="Space"]'),controls=document.getElementById('flightControls');
  let state=await send({action:'start',requestId:crypto.randomUUID()}),sequence=state.sequence,done=false,stage=0,timer,raf,fire=false,target=null,pointer=null,keys=new Set(),ship=state.ship;
- let received=performance.now(),sample=motionFrame(state,state),shipMotion=createShipMotion(state.player,received),firePulse=false;
+ let received=performance.now(),sample=motionFrame(state,state),shipMotion=createShipMotion(state.player,received),firePulse=false,shakeUntil=0;
  const timerText=document.getElementById('timerText'),ammoDisplay=document.getElementById('ammoDisplay'),healthBar=document.getElementById('healthBar');
  const listeners=[];function listen(el,event,fn,options){el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));}
  function abandon(){
@@ -53,7 +53,7 @@ export async function runAuthority(){
    restart.disabled=false;
   }
  };
- function moveTarget(event){const r=canvas.getBoundingClientRect();target={x:(event.clientX-r.left)*W/r.width,y:(event.clientY-r.top)*H/r.height};}
+ function moveTarget(event){const r=canvas.getBoundingClientRect();target={x:Math.max(0,Math.min(W,(event.clientX-r.left)*W/r.width)),y:Math.max(0,Math.min(H,(event.clientY-r.top)*H/r.height))};}
  function capture(event){event.preventDefault();event.stopImmediatePropagation();}
  listen(window,'keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))return;capture(e);keys.add(e.code);if(e.code==='Space')firePulse=true;else target=null;},true);
  listen(window,'keyup',e=>{if(!keys.has(e.code))return;capture(e);keys.delete(e.code);},true);
@@ -65,15 +65,15 @@ export async function runAuthority(){
  listen(window,'blur',()=>{keys.clear();target=null;fire=false;firePulse=false;fireButton.classList.remove('is-firing');});
  listen(document,'visibilitychange',()=>{if(document.hidden)finish('Flight ended');});
  listen(window,'pagehide',()=>finish('Flight ended'));
- function input(visualPlayer=state.player,deadzone=35){
+ function input(){
   let dx=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA')),dy=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW')),shoot=fire||firePulse||keys.has('Space');
-  if(target){const x=target.x-visualPlayer.x-visualPlayer.width/2,y=target.y-visualPlayer.y-visualPlayer.height/2;dx=Math.abs(x)>deadzone?Math.sign(x):0;dy=Math.abs(y)>deadzone?Math.sign(y):0;}
-  try{const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);if(pad){if(Math.abs(pad.axes[0])>.3)dx=Math.sign(pad.axes[0]);if(Math.abs(pad.axes[1])>.3)dy=Math.sign(pad.axes[1]);shoot=shoot||Boolean(pad.buttons[0]?.pressed||pad.buttons[7]?.pressed);}}catch{}
-  return {dx,dy,fire:shoot};
+  let aim=target;
+  try{const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);if(pad){if(Math.abs(pad.axes[0])>.3){dx=Math.sign(pad.axes[0]);aim=null;}if(Math.abs(pad.axes[1])>.3){dy=Math.sign(pad.axes[1]);aim=null;}shoot=shoot||Boolean(pad.buttons[0]?.pressed||pad.buttons[7]?.pressed);}}catch{}
+  return aim?{dx:0,dy:0,fire:shoot,target:aim}:{dx,dy,fire:shoot};
  }
  function render(now=performance.now()){
   if(done)return;
-  const visual=sample(now-received),pilot=shipMotion.step(input(shipMotion.position(),12),now);
+  const visual=sample(now-received),pilot=shipMotion.step(input(),now);
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
   if(stage!==state.stage){stage=state.stage;setLevel(stage);updateBackground();}
@@ -82,26 +82,26 @@ export async function runAuthority(){
   for(const b of visual.enemyBullets)picture(ctx,'laserGreen12.png',b);
   for(const u of visual.powerups)picture(ctx,u.kind==='ammo'?'powerupBlue_bolt.png':'powerupGreen_star.png',u);
   if(visual.boss){const b=visual.boss;picture(ctx,b.hp>=300?'enemyGreen5.png':b.hp>=200?'enemyBlue5.png':b.hp>=100?'enemyRed5.png':'enemyBlack5.png',b);ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-15,b.width,10);ctx.fillStyle='#f80';ctx.fillRect(b.x,b.y-15,b.width*b.hp/300,10);}
-  picture(ctx,'playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png'),pilot);
+  picture(ctx,'playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png'),{...pilot,x:pilot.x+damageOffset(now,shakeUntil)});
   raf=requestAnimationFrame(render);
  }
  function updateHud(){
   updateFlightHud(state.score,state.stage);
-  const time='Time: '+state.seconds,ammo='🔫 Ammo: '+state.ammo,hp=(state.player.hp/state.player.maxHP*290)+'px';
+  const time='Time: '+state.seconds,ammo='🔫 Ammo: '+state.ammo;
   if(timerText.textContent!==time)timerText.textContent=time;
   if(ammoDisplay.textContent!==ammo)ammoDisplay.textContent=ammo;
-  if(healthBar.style.width!==hp)healthBar.style.width=hp;
+  updateFlightArmor(state.player.hp,state.player.maxHP);
 
  }
  async function poll(){
   if(done)return;const sentAt=performance.now();const payload={action:'input',runId:state.runId,sequence:sequence+1,input:input()};firePulse=false;
   try{let next;try{next=await send(payload);}catch(e){if(e.status===429)await new Promise(r=>setTimeout(r,80));next=await send(payload);}
-   if(done)return;const arrived=performance.now();sample=motionFrame(state,next,arrived-received);received=arrived;state=next;sequence=state.sequence;shipMotion.accept(state.player,arrived);updateHud();
+   if(done)return;const arrived=performance.now();shakeUntil=damageShake(state.player.hp,next.player.hp,arrived,shakeUntil);sample=motionFrame(state,next,arrived-received,sample(arrived-received));received=arrived;state=next;sequence=state.sequence;shipMotion.accept(state.player,arrived);updateHud();
    if(state.status!=='active'){finish(state.status==='completed'?'Boss defeated!':state.status==='death'?'Game over':state.status==='timeout'?'Time expired':'Flight abandoned');return;}
-   timer=setTimeout(poll,Math.max(0,100-(performance.now()-sentAt)));
+   timer=setTimeout(poll,Math.max(0,75-(performance.now()-sentAt)));
   }catch{finish('Flight connection interrupted');}
  }
  if(!ship||state.status!=='active')throw Error('No active confirmed ship');
  if(document.hidden){finish('Flight ended');return;}
- document.body.classList.add('playing');screen.style.display='none';controls.hidden=false;resizePlayfield();render();timer=setTimeout(poll,100);
+ document.body.classList.add('playing');screen.style.display='none';controls.hidden=false;resizePlayfield();render();timer=setTimeout(poll,0);
 }

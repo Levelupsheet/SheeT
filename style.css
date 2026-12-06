@@ -653,3 +653,22 @@ body.playing #flightControls button[data-flight="Space"]:active,body.playing #fl
  body.playing #flightControls button[data-flight="Space"]{width:min(100%,260px);font-size:18px}
 }
 @media(prefers-reduced-motion:reduce){body.playing #flightControls button[data-flight="Space"]{transition:none}}
+
+/* Compact two-line overlay: maximize visible flight area, no extra canvas reservation. */
+#flightHud{display:none}
+body.playing #flightHud{display:grid;position:absolute;top:max(5px,env(safe-area-inset-top));left:8px;right:8px;width:min(calc(100% - 16px),560px);z-index:10;gap:4px;pointer-events:none;padding:5px 6px;box-sizing:border-box;border:1px solid #d38a4e7a;border-radius:9px;background:#0d0c13e0;color:#f9dfbd;font:600 12px/1 system-ui,sans-serif;box-shadow:0 2px 7px #0008}
+.flight-hud-row{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+body.playing #flightHud #scoreDisplay{position:static;display:flex;gap:4px;flex:1;min-width:0}
+body.playing #flightHud .flight-stat{gap:4px;min-height:23px;padding:3px 5px;border:0;background:none;box-shadow:none;white-space:nowrap}
+body.playing #flightHud .flight-stat>span{font-size:9px;letter-spacing:.03em;color:#bda995}
+body.playing #flightHud .flight-stat strong{font-size:15px}
+body.playing #flightHud :is(#timerDisplay,#ammoDisplay){position:static;display:flex;align-items:center;gap:2px;min-width:0;width:auto;height:auto;padding:3px 4px;border:0;box-shadow:none;text-shadow:none;background:none;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;animation:none}
+#flightHud #timerIcon{margin:0;font-size:11px}
+body.playing #flightHud #healthBarContainer{position:static;display:flex;align-items:center;gap:6px;width:100%;max-width:none;height:14px;padding:0;border:0;background:none;box-shadow:none;overflow:visible}
+#flightHud #healthIcon{margin:0;font-size:11px;line-height:1}
+.armor-track{height:6px;flex:1;min-width:0;background:#38251b;border-radius:99px;overflow:hidden}
+#flightHud #healthBar{height:100%;border-radius:99px;box-shadow:none;background:#d9a760;transition:width .12s linear}
+#flight-armor-value{min-width:4ch;text-align:right;font:700 10px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#f7ce9a}
+@media(max-width:350px){body.playing #flightHud .flight-stat{padding:2px 3px;gap:3px}body.playing #flightHud .flight-stat>span{font-size:8px}body.playing #flightHud :is(#timerDisplay,#ammoDisplay){font-size:10px;padding:2px}}
+@media(prefers-reduced-motion:reduce){#flightHud #healthBar{transition:none}}
+#startScreen #claim-button.respin-claim{background:linear-gradient(110deg,#e56c24,#ffc477);border:1px solid #ffd49b;color:#28140c;font-weight:800;min-height:44px;box-shadow:0 0 12px #f19b4750}

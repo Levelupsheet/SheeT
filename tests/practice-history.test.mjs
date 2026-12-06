@@ -27,7 +27,7 @@ test('game exit requests abandonment and rarity config applies to practice, HUD 
  assert.match(engine,/player.maxHP=loadout.armor;player.hp=loadout.armor;configureAmmo\(loadout.ammo\)/);
  assert.doesNotMatch(practice,/sendBeacon|action:'abandon'|action:'heartbeat'/);
  assert.match(client,/action:'abandon'/);assert.match(client,/action:'claim',runId:state.runId/);
- assert.match(client,/sendBeacon/);assert.match(client,/listen\(window,'pagehide'/);assert.match(client,/state.player.hp\/state.player.maxHP/);
+ assert.match(client,/sendBeacon/);assert.match(client,/listen\(window,'pagehide'/);assert.match(client,/updateFlightArmor\(state.player.hp,state.player.maxHP\)/);
  assert.match(state,/maxAmmo=capacity;ammo=capacity/);
  assert.match(powerups,/Math.min\(player.hp \+ 4, player.maxHP\)/);
  const {SHIP_LOADOUTS}=await import('../src/abyss-loadout.js');

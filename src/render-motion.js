@@ -2,7 +2,7 @@
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const keys=['enemies','bullets','enemyBullets','powerups'];
 const identity=e=>[e.asset||'',e.kind||'',e.width,e.height].join('|');
-export function motionFrame(previous,next,interval=100){
+export function motionFrame(previous,next,interval=100,displayed=previous){
  const duration=clamp(interval,55,250), ticks=Math.max(1,(next.tick||0)-(previous.tick||0));
  const tracks={};
  for(const key of keys){
@@ -15,8 +15,9 @@ export function motionFrame(previous,next,interval=100){
     if(d<dist&&d<=ticks*(key==='bullets'?10:6)+12){best=i;dist=d;}
    }
    if(best<0)return {item,from:item,vx:0,vy:0};
-   used.add(best);const from=prior[best];
-   return {item,from,vx:(item.x-from.x)/duration,vy:(item.y-from.y)/duration};
+   used.add(best);const old=prior[best],from=displayed[key]?.[best]||old;
+   const vx=(item.x-old.x)/duration,vy=(item.y-old.y)/duration;
+   return {item,from,vx:(item.x+vx*45-from.x)/duration,vy:(item.y+vy*45-from.y)/duration};
   });
  }
  function sample(track,age){
@@ -30,23 +31,31 @@ export function motionFrame(previous,next,interval=100){
   return result;
  };
 }
+// The same bounded steering law as the server. Never steer back and forth around a deadzone.
+function move(player,input,ms){
+ const step=.6*ms,dx=input.target?clamp(input.target.x-player.width/2-player.x,-step,step):input.dx*step;
+ const dy=input.target?clamp(input.target.y-player.height/2-player.y,-step,step):input.dy*step;
+ return {...player,x:clamp(player.x+dx,0,720-player.width),y:clamp(player.y+dy,0,1000-player.height-28)};
+}
 export function createShipMotion(initial,now){
- let x=initial.x,y=initial.y,last=now,anchor=initial,received=now;
+ let visual={...initial},last=now,anchor=initial,received=now;
  return {
-  position(){return {...anchor,x,y};},
+  position(){return {...visual};},
   accept(player,time){anchor=player;received=time;},
   step(input,time){
    const dt=clamp(time-last,0,50);last=time;
-   const age=clamp(time-received,0,140);
-   // immediate local steering, reconciled toward the server with a bounded visual lead
-   const speed=.6, maxLead=84;
-   x+=input.dx*speed*dt;y+=input.dy*speed*dt;
-   const idealX=anchor.x+input.dx*speed*age,idealY=anchor.y+input.dy*speed*age;
-   const correction=1-Math.exp(-dt/100);
-   x+=(idealX-x)*correction;y+=(idealY-y)*correction;
-   x=clamp(x,Math.max(0,anchor.x-maxLead),Math.min(720-anchor.width,anchor.x+maxLead));
-   y=clamp(y,Math.max(0,anchor.y-maxLead),Math.min(1000-anchor.height-28,anchor.y+maxLead));
-   return {...anchor,x,y};
+   const ideal=move(anchor,input,clamp(time-received,0,140));
+   visual=move(visual,input,dt);
+   const correction=1-Math.exp(-dt/140);
+   const dx=ideal.x-visual.x,dy=ideal.y-visual.y;
+   // Tiny reconciliation differences are invisible rather than oscillating every poll.
+   if(Math.abs(dx)>1)visual.x+=dx*correction;
+   if(Math.abs(dy)>1)visual.y+=dy*correction;
+   visual.x=clamp(visual.x,Math.max(0,anchor.x-110),Math.min(720-anchor.width,anchor.x+110));
+   visual.y=clamp(visual.y,Math.max(0,anchor.y-110),Math.min(1000-anchor.height-28,anchor.y+110));
+   return {...anchor,x:visual.x,y:visual.y};
   }
  };
 }
+export function damageShake(previousHP,nextHP,now,until=0){return nextHP<previousHP?now+150:until;}
+export function damageOffset(now,until){const left=until-now;if(left<=0)return 0;return Math.sin(left*.22)*4*Math.min(1,left/150);}

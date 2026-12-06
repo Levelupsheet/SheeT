@@ -14,13 +14,14 @@ let signedIn=false;
 let rewardFlights=false;
 export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
-let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null;
+let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,pendingRespin=null;
 function lockConfirmed(){
- spinButton.disabled=!signedIn||!rerollsEnabled||pointsBalance===null||pointsBalance<500||ownedCount>=15||saving;
- spinButton.textContent=signedIn?'Respin · 500 SP':'Ship confirmed';
+ if(pendingRespin){spinButton.disabled=true;spinButton.textContent='Respin · 500 SP';claimButton.textContent='Claim Ship';claimButton.classList.add('respin-claim');claimButton.style.display='inline-block';startButton.style.display='none';return;}
+ spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>=15))||saving;
+ spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 500 SP'):'Ship confirmed';
  spinButton.title=!signedIn?'':ownedCount>=15?'All ships collected':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<500?'Earn more SP to respin':'Unlock another ship for 500 SP';
  if(!signedIn)spinButton.hidden=true;
- claimButton.style.display='none';startButton.style.display='inline-block';
+ claimButton.style.display='none';claimButton.classList.remove('respin-claim');startButton.style.display='inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
 async function shipAction(action,ship,requestId){
@@ -104,7 +105,7 @@ function setBalance(balance){
  pointsBalance=balance;document.getElementById('sheet-points-value').textContent=balance.toLocaleString()+' SP';
 }
 async function respinShip(){
- if(!rerollsEnabled||pointsBalance===null||pointsBalance<500||ownedCount>=15||saving)return;
+ if(!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>=15))||saving||pendingRespin)return;
  if(!respinRequest&&!window.confirm('Spend 500 SP to unlock another ship? Your existing ships stay in your collection.'))return;
  respinRequest??=crypto.randomUUID();
  saving=true;spinButton.disabled=true;startButton.disabled=true;
@@ -112,12 +113,14 @@ async function respinShip(){
  try{
   const data=await shipAction('respin',null,respinRequest);
   const saved=findShip(data.ship);if(!saved)throw Error('Ship unavailable');
-  selectedShip=claimedShip=saved;
+  pendingRespin=saved;selectedShip=saved;
   const preview=document.createElement('img');preview.src=saved.image;preview.alt='Newly unlocked ship';slot.replaceChildren(preview);
   const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
   slot.style.borderColor='gold';displayUserClaims(data.ownedShips||[saved]);setBalance(data.pointsBalance);
-  if(!Number.isSafeInteger(data.pointsBalance))await loadProfile();
-  accountStatus.textContent='New ship unlocked';respinRequest=null;
+  if(!Number.isSafeInteger(data.pointsBalance)){
+   const profile=await fetch('/api/sheet/profile',{cache:'no-store'}).then(r=>r.json());setBalance(profile.pointsBalance);if(Array.isArray(profile.ownedShips))displayUserClaims(profile.ownedShips);
+  }
+  accountStatus.textContent='Ship unlocked — tap Claim Ship';respinRequest=null;
  }catch(e){
   setBalance(e.data?.pointsBalance);
   if(e.status&&e.status<500)respinRequest=null;
@@ -140,12 +143,12 @@ claimButton.addEventListener('click', async () => {
   try{
     await profileReady;
     if(signedIn){
-      const saved=findShip((await shipAction('confirm')).ship);
+      const saved=findShip((await (pendingRespin?shipAction('select',{shipNum:candidate.shipNum,color:candidate.color}):shipAction('confirm'))).ship);
       if(!saved||saved.shipNum!==candidate.shipNum||saved.color!==candidate.color)throw Error('Save failed');
       accountStatus.textContent=displayName;
     }
-    claimedShip=candidate;
-    if(signedIn)displayUserClaims([candidate]);
+    claimedShip=candidate;pendingRespin=null;
+    if(signedIn)await loadProfile();
     lockConfirmed();
     claimButton.style.display='none';
     startButton.style.display='inline-block';
@@ -223,7 +226,7 @@ export function displayUserClaims(claims) {
     button.append(image,label);
     button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
     button.addEventListener('click',async()=>{
-      if(saving)return;
+      if(saving||pendingRespin)return;
       saving=true;startButton.disabled=true;
       try{
         const saved=findShip((await shipAction('select',{shipNum:ship.shipNum,color:ship.color})).ship);
