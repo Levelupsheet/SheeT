@@ -21,8 +21,8 @@ function lockConfirmed(){
  claimButton.style.display='none';startButton.style.display='inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
-async function shipAction(action){
- const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+async function shipAction(action,ship){
+ const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ship?{action,ship}:{action})});
  const data=await response.json();if(!response.ok)throw Error(data.error||'Ship action unavailable');return data;
 }
 const rarities = [
@@ -116,6 +116,7 @@ claimButton.addEventListener('click', async () => {
       accountStatus.textContent=displayName;
     }
     claimedShip=candidate;
+    if(signedIn)displayUserClaims([candidate]);
     lockConfirmed();
     claimButton.style.display='none';
     startButton.style.display='inline-block';
@@ -149,6 +150,7 @@ async function loadProfile(){
       const image=document.createElement('img');image.src=saved.image;image.alt='Saved ship';image.style.width='80px';slot.replaceChildren(image);
       const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
       lockConfirmed();
+      displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}
 }
@@ -177,43 +179,37 @@ export function setClaimedShip(ship) {
 
 
 export function displayUserClaims(claims) {
-  const box = document.getElementById('previousClaimsBox');
-  const list = document.getElementById('previousClaimsList');
-
-  list.innerHTML = ''; // Clear previous content
-  box.style.display = claims.length ? 'block' : 'none';
-
-  if (claims.length === 0) {
-    list.textContent = 'No previous claims found.';
-    return;
+  const box=document.getElementById('previousClaimsBox'),list=document.getElementById('previousClaimsList');
+  const owned=claims.map(findShip).filter(Boolean);
+  box.hidden=!signedIn||!owned.length;
+  if(box.hidden)return;
+  document.getElementById('ownedShipCount').textContent='('+owned.length+')';
+  list.replaceChildren();
+  for(const ship of owned){
+    const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
+    button.type='button';image.src=ship.image;image.alt='';
+    label.textContent='#'+ship.shipNum+' · '+ship.rarity;
+    button.append(image,label);
+    button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
+    button.addEventListener('click',async()=>{
+      if(saving)return;
+      saving=true;startButton.disabled=true;
+      try{
+        const saved=findShip((await shipAction('select',{shipNum:ship.shipNum,color:ship.color})).ship);
+        if(!saved)throw Error('Selection unavailable');
+        selectedShip=claimedShip=saved;
+        const preview=document.createElement('img');preview.src=saved.image;preview.alt='Selected ship';slot.replaceChildren(preview);
+        const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
+        lockConfirmed();displayUserClaims(owned);box.open=false;accountStatus.textContent=displayName;
+      }catch{accountStatus.textContent='Could not select ship. Try again.';}
+      finally{saving=false;startButton.disabled=false;}
+    });
+    list.append(button);
   }
-
-  claims.slice(0, 3).forEach((claim, index) => {
-    const claimDiv = document.createElement('div');
-    claimDiv.style.marginBottom = '0.5rem';
-    claimDiv.style.cursor = 'pointer';  // Show pointer on hover
-
-    claimDiv.innerHTML = `
-      <img src="${claim.image_url}" alt="Ship" style="width: 60px; height: 60px; border: 2px solid #00c8ff; border-radius: 8px;"><br>
-      <strong>Ship #${claim.ship_number}</strong> | ${claim.rarity} (${claim.color})
-    `;
-
-    // Click image or div to select this ship
-    claimDiv.onclick = () => {
-      claimedShip = {
-        shipNum: claim.ship_number,
-        rarity: claim.rarity,
-        color: claim.color,
-        image: claim.image_url,
-      };
-
-      // Show start button, hide claim button if visible
-      document.getElementById('claim-button').style.display = 'none';
-      document.getElementById('startButton').style.display = 'inline-block';
-
-      console.log('✅ Selected previous claimed ship:', claimedShip);
-    };
-
-    list.appendChild(claimDiv);
-  });
+}
+const compactMenu=matchMedia('(max-width:650px), (any-pointer:coarse)');
+if(compactMenu.matches)document.getElementById('legend').open=false;
+for(const id of ['legend','previousClaimsBox']){
+ const panel=document.getElementById(id);
+ panel.addEventListener('toggle',()=>{if(panel.open&&compactMenu.matches)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
 }

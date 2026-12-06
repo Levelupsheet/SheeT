@@ -9,10 +9,10 @@ test('saved ship starts the real gameplay module and draws the first frame',asyn
  function element(id){
   if(elements.has(id))return elements.get(id);
   const flags=new Set(),events=new Map();
-  const e={id,style:{},hidden:false,disabled:false,width:390,height:700,complete:true,naturalWidth:80,textContent:'',innerHTML:'',
+  const e={id,style:{},paused:false,readyState:4,hidden:false,disabled:false,width:390,height:700,complete:true,naturalWidth:80,textContent:'',innerHTML:'',
    classList:{add:(...x)=>x.forEach(v=>flags.add(v)),remove:(...x)=>x.forEach(v=>flags.delete(v)),contains:v=>flags.has(v),toggle(v,on){on?flags.add(v):flags.delete(v);}},
    addEventListener:(n,fn)=>events.set(n,fn),removeEventListener:noop,events,replaceChildren:noop,append:noop,
-   getAttribute:()=>null,setAttribute:noop,removeAttribute:noop,querySelector:()=>null,querySelectorAll:()=>[],
+   getAttribute:name=>name==='src'?e.src??null:null,setAttribute:noop,removeAttribute:noop,querySelector:()=>null,querySelectorAll:()=>[],
    getBoundingClientRect:()=>({width:390,height:700,left:0,top:0}),getContext:()=>context,play:async()=>{},pause:noop,
    setPointerCapture:noop,closest:()=>null};
   elements.set(id,e);return e;
@@ -35,6 +35,8 @@ test('saved ship starts the real gameplay module and draws the first frame',asyn
   await click();
   assert.equal(doc.body.classList.contains('playing'),true,element('ship-account-status').textContent);
   assert.equal(element('startScreen').style.display,'none');
+  assert.equal(element('levelVideo').classList.contains('active'),true,'stage 1 remains visible during menu-to-game transition');
   assert.match(element('ammoDisplay').textContent,/400/);
  }finally{globalThis.setInterval=previousInterval;}
 });
+

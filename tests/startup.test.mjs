@@ -28,3 +28,15 @@ test('startup awaits image and bounds practice API wait; signed-in menu does not
  assert.doesNotMatch(menu,/Wallet coming soon/);
  assert.match(selector,/accountStatus.textContent=displayName/);
 });
+
+
+test('stage one reuses a playing video without hiding it and mobile hangar uses owned selection',async()=>{
+ const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+ const levels=await read('src/levels.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js'),css=await read('style.css');
+ assert.match(levels,/if\(video.getAttribute\('src'\)!==/);
+ assert.match(levels,/video.play\(\).then\(reveal\)/);
+ assert.match(menu,/<details id="previousClaimsBox" hidden>/);
+ assert.match(selector,/shipAction\('select',\{shipNum:ship.shipNum,color:ship.color\}\)/);
+ assert.match(selector,/data.ownedShips/);
+ assert.match(css,/height:100dvh;overflow:hidden;justify-content:center/);
+});

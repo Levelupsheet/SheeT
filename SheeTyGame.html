@@ -54,6 +54,7 @@
 
   <button id="startButton" style="display:none;">Start Game</button>
 
+    <details id="previousClaimsBox" hidden><summary>My ships <span id="ownedShipCount"></span></summary><div id="previousClaimsList"></div></details>
     <details id="legend" open>
       <summary>Legend</summary>
       <p class="touchInstructions">Drag to steer · Fire to shoot.</p>
@@ -80,11 +81,6 @@
     <div id="timerText">Time: 100</div>
   </div>
   <div id="ammoDisplay">🔫 Ammo: 500</div>
-<div id="previousClaimsBox">
-  <h3>Previous Claims</h3>
-  <div id="previousClaimsList"></div>
-  <button id="selectPreviousShipButton" style="display: none;">Select This Ship</button>
-</div>
   <nav id="flightControls" hidden aria-label="Flight controls">
     <button type="button" data-flight="Space" aria-label="Fire">Fire</button>
   </nav>
@@ -94,3 +90,4 @@
   <script type="module" src="/src/engine.js"></script>
   </body>
 </html>
+

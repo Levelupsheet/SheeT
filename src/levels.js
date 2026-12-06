@@ -17,12 +17,20 @@ function syncPlayback() {
   const source = '/Levels/stage' + stage + '.mp4';
   if (video.getAttribute('src') !== source) video.src = source;
   video.muted = true;
-  video.play().catch(() => video.classList.remove('active'));
+  video.defaultMuted = true;
+  video.playsInline = true;
+  // Re-entering stage 1 reuses the already-playing menu video. 'playing'
+  // need not fire again, so reveal its decoded frame explicitly.
+  const reveal=()=>{if(!video.paused&&video.readyState>=2&&!document.hidden&&!reducedMotion.matches&&!navigator.connection?.saveData)video.classList.add('active');};
+  reveal();
+  video.play().then(reveal).catch(() => video.classList.remove('active'));
 }
 video.addEventListener('playing', () => {
   if (!document.hidden && !reducedMotion.matches && !navigator.connection?.saveData) video.classList.add('active');
   else stopVideo();
 });
+for(const event of ['loadeddata','canplay','timeupdate'])video.addEventListener(event,()=>{if(!video.paused&&video.readyState>=2&&!document.hidden&&!reducedMotion.matches&&!navigator.connection?.saveData)video.classList.add('active');});
+document.addEventListener('pointerdown',syncPlayback,{passive:true});
 for (const event of ['error','emptied']) video.addEventListener(event, () => video.classList.remove('active'));
 document.addEventListener('visibilitychange', syncPlayback);
 window.addEventListener('pagehide', stopVideo);
@@ -35,7 +43,8 @@ syncPlayback();
 export function updateBackground() {
   const level = getLevel();
   stage = level >= 6 ? 3 : Math.max(1,Math.min(5,level));
-  video.classList.remove('active');
+  if(video.getAttribute('src')!=='/Levels/stage'+stage+'.mp4')video.classList.remove('active');
   backdrop.style.backgroundImage = "url('/Levels/stage" + stage + ".jpg')";
   syncPlayback();
 }
+
