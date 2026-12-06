@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadShipImage} from '../src/ship-image.js';
+import {readFile} from 'node:fs/promises';
+test('ship loader catches synchronous, cached and delayed loads without hanging',async()=>{
+ const sync={naturalWidth:80,complete:false,set src(v){this.onload();}};
+ assert.equal(await loadShipImage(sync,'/ship.png',50),sync);
+ const cached={naturalWidth:80,complete:true,set src(v){}};
+ assert.equal(await loadShipImage(cached,'/ship.png',50),cached);
+ const delayed={naturalWidth:0,complete:false,set src(v){setTimeout(()=>{this.naturalWidth=80;this.onload?.();},5);}};
+ assert.equal(await loadShipImage(delayed,'/ship.png',50),delayed);
+ const failed={naturalWidth:0,complete:false,set src(v){this.onerror();}};
+ await assert.rejects(loadShipImage(failed,'/bad.png',50));
+ const hung={naturalWidth:0,complete:false,set src(v){}};
+ await assert.rejects(loadShipImage(hung,'/slow.png',5));
+});
+test('startup awaits image and bounds practice API wait; signed-in menu does not fabricate balance',async()=>{
+ const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+ const engine=await read('src/engine.js'),practice=await read('src/practice-run.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js');
+ assert.match(engine,/await setPlayerShipImage\(ship.image\)/);
+ assert.doesNotMatch(engine,/playerImg.onload\s*=/);
+ assert.match(engine,/finally\{if\(!gameStarted\)\{startButton.disabled=false/);
+ assert.match(practice,/payload.action==='start'\?2500:6000/);
+ assert.match(menu,/id="sheet-points" hidden/);
+ assert.match(menu,/— SP/);
+ assert.match(selector,/Number.isSafeInteger\(data.pointsBalance\)/);
+ assert.match(menu,/<details id="legend">/);
+});

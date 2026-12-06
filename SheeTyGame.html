@@ -38,11 +38,12 @@
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
   <div id="startScreen">
   <h1>SheeTy Abyss</h1>
-  <p>Guest play · Local scores. Signed-in practice history is saved to your account. Verified rankings and SheeT Points are not enabled.</p>
+  <p id="play-mode">Guest play</p>
   <div class="ship-account" aria-label="Ship profile">
-    <p id="ship-account-status" role="status">Sign in to save your selected ship across devices.</p>
-    <a id="ship-login" href="/api/sheet/login">Continue with Google · SheeT ID ↗</a>
-    <button id="ship-logout" type="button" hidden>Sign out of Abyss</button>
+    <p id="ship-account-status" role="status">Sign in to save your ship.</p>
+    <a id="ship-login" href="/api/sheet/login">Sign in with Google ↗</a>
+    <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong><small id="sheet-points-note">Wallet coming soon</small></div>
+    <button id="ship-logout" type="button" hidden>Sign out</button>
   </div>
   <div id="userInfo" style="margin-top: 0.5rem;"></div>
 
@@ -53,9 +54,9 @@
 
   <button id="startButton" style="display:none;">Start Game</button>
 
-    <div id="legend">
-      <h3>Legend</h3>
-      <p class="touchInstructions">Tap or drag on the playfield to steer. Use Fire to shoot. A connected keyboard (Space) or compatible gamepad (A/Cross or right trigger) can also fire.</p>
+    <details id="legend">
+      <summary>Controls &amp; powerups</summary>
+      <p class="touchInstructions">Drag to steer · Fire to shoot.</p>
       <div class="legend-item"><span class="icon">🛡️</span> = Player Life</div>
       <div class="legend-item"><span class="icon">⏱️</span> = Time Left</div>
       <div class="legend-item"><span class="icon">🔫</span> = Ammo</div>
@@ -65,7 +66,7 @@
       <div class="legend-item">
         <img src="/Sprites/powerupGreen_star.png" class="powerup-icon" /> +25 Seconds Time & +4 Health
       </div>
-    </div>
+    </details>
     <footer class="abyss-copyright">© 2026 SheeTy Universe. All rights reserved.</footer>
   </div>
 

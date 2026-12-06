@@ -11,7 +11,7 @@ test('signed-in practice never reads or writes browser high score and all termin
  assert.match(ui,/finishPractice\(score,currentLevel,'completed'\)/);
  assert.match(practice,/data.verified!==false\|\|data.rewardPoints!==0/);
  assert.match(practice,/if\(!signedIn\)/);
- assert.match(practice,/No SheeT Points awarded/);
+ assert.match(practice,/Practice score saved \(unverified\)/);
 });
 test('practice proxy refuses unauthenticated or cross-origin writes',async()=>{
  const {abyssIdentity}=await import('../sheet-auth.js');

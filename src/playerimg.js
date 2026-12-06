@@ -1,3 +1,4 @@
+import {loadShipImage} from './ship-image.js';
 import { canvas, ctx } from './state.js';
 
 let shakeTimer = 0;
@@ -16,14 +17,7 @@ export let playerImg = new Image();
 
 // Set this when the player selects their ship
 export function setPlayerShipImage(src) {
-  console.log("Setting player ship image to:", src);
-  playerImg.onload = () => {
-    console.log("Player ship image loaded successfully.");
-  };
-  playerImg.onerror = () => {
-    console.error("Failed to load player ship image:", src);
-  };
-  playerImg.src = src;
+  return loadShipImage(playerImg,src);
 }
 
 // Example: call this when claiming the ship

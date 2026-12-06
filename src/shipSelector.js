@@ -14,7 +14,9 @@ let signedIn=false;
 let saving=false;
 function lockConfirmed(){
  spinButton.disabled=true;
- spinButton.textContent=signedIn?'Spin again · 500 SP (coming soon)':'Ship confirmed';
+ spinButton.textContent=signedIn?'Respin · 500 SP':'Ship confirmed';
+ spinButton.title=signedIn?'Respin coming soon':'';
+ if(!signedIn)spinButton.hidden=true;
  claimButton.style.display='none';startButton.style.display='inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
@@ -56,7 +58,7 @@ function resetSlotBorder() {
 
 function determineResult(finalShip) {
   const stats=shipLoadout(finalShip.color);
-  result.innerHTML = `🎉 You got a <strong style="color:${finalShip.color}">${finalShip.rarity}</strong> Ship <strong>#${finalShip.shipNum}</strong>! · Armor ${stats.armor} · Ammo ${stats.ammo}`;
+  result.textContent='#'+finalShip.shipNum+' · '+finalShip.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
   slot.style.borderColor = 'gold';
   claimButton.style.display = 'inline-block';
   selectedShip = finalShip;
@@ -110,7 +112,7 @@ claimButton.addEventListener('click', async () => {
     if(signedIn){
       const saved=findShip((await shipAction('confirm')).ship);
       if(!saved||saved.shipNum!==candidate.shipNum||saved.color!==candidate.color)throw Error('Save failed');
-      accountStatus.textContent='Ship saved to your SheeT ID profile.';
+      accountStatus.textContent='Signed in';
     }
     claimedShip=candidate;
     lockConfirmed();
@@ -132,12 +134,19 @@ async function loadProfile(){
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Retry or play as a guest.';
       return;
     }
-    accountStatus.textContent='Signed in · Roll one ship and confirm it. Verified point rewards are coming soon.';
+    accountStatus.textContent='Signed in';
+    document.getElementById('play-mode').hidden=true;
+    document.getElementById('sheet-points').hidden=false;
+    // Only a verified server-provided balance may be displayed; null is unavailable.
+    if(Number.isSafeInteger(data.pointsBalance)&&data.pointsBalance>=0){
+      document.getElementById('sheet-points-value').textContent=data.pointsBalance.toLocaleString()+' SP';
+      document.getElementById('sheet-points-note').hidden=true;
+    }
     const saved=ships.find(s=>s.shipNum===data.ship?.shipNum&&s.color===data.ship?.color);
     if(saved&&!spinButton.disabled&&!selectedShip){
       selectedShip=claimedShip=saved;
       const image=document.createElement('img');image.src=saved.image;image.alt='Saved ship';image.style.width='80px';slot.replaceChildren(image);
-      const stats=shipLoadout(saved.color);result.textContent='Saved ship #'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
+      const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}

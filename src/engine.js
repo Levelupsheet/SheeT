@@ -257,53 +257,37 @@ setInterval(() => {
 startButton.addEventListener('click', async () => {
   if(startButton.disabled||gameStarted)return;
   leaving=false;
-  if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Authoritative staging is unavailable. Return to the normal game URL for practice.';}return;}
+  if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Staging unavailable.';}return;}
   audio.prepareSoundEffects();
-  const ship = getSelectedShip();  // ✅ Gets the *claimed* ship
-
-  if (ship) {
-    startButton.disabled=true;
-    const signedIn=isShipAccountSignedIn();
-    const best=await beginPractice(signedIn);
-    if(document.hidden||leaving){abandonPractice();startButton.disabled=false;return;}
+  const ship=getSelectedShip();
+  if(!ship){document.getElementById('result').textContent='Confirm a ship first.';return;}
+  startButton.disabled=true;startButton.textContent='Starting…';
+  const signedIn=isShipAccountSignedIn();
+  try{
     const loadout=shipLoadout(ship.color);player.maxHP=loadout.armor;player.hp=loadout.armor;configureAmmo(loadout.ammo);
-    setPlayerShipImage(ship.image);
-
-    playerImg.onload = () => {
-      if(document.hidden||leaving){abandonPractice();startButton.disabled=false;return;}
-      document.getElementById("startScreen").style.display = "none";
-      document.getElementById('previousClaimsBox').style.display = 'none';
-      setMeteorState(level, true, 0, best, !signedIn);
-      gameStarted = true;
-      document.body.classList.add('playing');
-      document.getElementById('flightControls').hidden = false;
-      resizePlayfield();
-      player.x = (canvas.width - player.width) / 2;
-      player.y = canvas.height - player.height - 40;
-      clampPlayer(canvas, player);
-      playBackgroundMusic();
-
-      updateBackground(level);
-      refreshScore();
-
-      getLevel();
-      startTimer();
-      updateAmmoDisplay();
-      gameLoop();
-    };
-
-    playerImg.onerror = () => {
-      startButton.disabled=false;
-      alert("Error loading selected ship image. Please refresh and try again.");
-    };
-
-  } else {
-    alert("No ship selected. Please spin and claim a ship first.");
-  }
+    // Decode first so a failed image cannot create a dangling database session.
+    await setPlayerShipImage(ship.image);
+    if(document.hidden||leaving)return;
+    const best=await beginPractice(signedIn);
+    if(document.hidden||leaving){abandonPractice();return;}
+    document.getElementById("startScreen").style.display="none";
+    document.getElementById('previousClaimsBox').style.display='none';
+    setMeteorState(level, true, 0, best, !signedIn);
+    gameOver=false;gameStarted=true;
+    document.body.classList.add('playing');
+    document.getElementById('flightControls').hidden=false;
+    resizePlayfield();
+    player.x=(canvas.width-player.width)/2;player.y=canvas.height-player.height-40;
+    clampPlayer(canvas,player);
+    playBackgroundMusic();updateBackground(level);refreshScore();getLevel();startTimer();updateAmmoDisplay();gameLoop();
+  }catch(e){
+    console.error('Abyss startup failed',e);
+    gameOver=true;gameStarted=false;clearInterval(timerInterval);abandonPractice();
+    document.body.classList.remove('playing');document.getElementById('flightControls').hidden=true;
+    document.getElementById('startScreen').style.display='flex';
+    document.getElementById('ship-account-status').textContent='Could not start. Tap Start Game to retry.';
+  }finally{if(!gameStarted){startButton.disabled=false;startButton.textContent='Start Game';}}
 });
-
-
-  
 
 // Explicitly terminate the current run on navigation or backgrounding.
 function leavePractice(){
@@ -313,7 +297,7 @@ function leavePractice(){
  gameOver=true;clearInterval(timerInterval);abandonPractice();stopBackgroundMusic();
  document.body.classList.remove('playing');document.getElementById('flightControls').hidden=true;
  const screen=document.getElementById('startScreen');screen.style.display='flex';
- screen.innerHTML='<h1>Session ended</h1><p>Leaving the game ends the run. No SheeT Points awarded.</p><button data-restart>Restart</button>';
+ screen.innerHTML='<h1>Session ended</h1><p>Start a new run.</p><button data-restart>Restart</button>';
 }
 window.addEventListener('pagehide',leavePractice);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)leavePractice();});
