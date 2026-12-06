@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// Execute the actual ESM graph and click handler, not just source assertions.
+// The fake DOM provides a minimal canvas/media surface; no browser FPS claims.
+test('saved ship starts the real gameplay module and draws the first frame',async()=>{
+ const elements=new Map(), noop=()=>{};
+ const context=new Proxy({}, {get:(t,p)=>t[p]??noop});
+ function element(id){
+  if(elements.has(id))return elements.get(id);
+  const flags=new Set(),events=new Map();
+  const e={id,style:{},hidden:false,disabled:false,width:390,height:700,complete:true,naturalWidth:80,textContent:'',innerHTML:'',
+   classList:{add:(...x)=>x.forEach(v=>flags.add(v)),remove:(...x)=>x.forEach(v=>flags.delete(v)),contains:v=>flags.has(v),toggle(v,on){on?flags.add(v):flags.delete(v);}},
+   addEventListener:(n,fn)=>events.set(n,fn),removeEventListener:noop,events,replaceChildren:noop,append:noop,
+   getAttribute:()=>null,setAttribute:noop,removeAttribute:noop,querySelector:()=>null,querySelectorAll:()=>[],
+   getBoundingClientRect:()=>({width:390,height:700,left:0,top:0}),getContext:()=>context,play:async()=>{},pause:noop,
+   setPointerCapture:noop,closest:()=>null};
+  elements.set(id,e);return e;
+ }
+ const doc={hidden:false,body:element('body'),getElementById:element,querySelectorAll:()=>[],querySelector:()=>null,createElement:()=>element('new'+elements.size),addEventListener:noop};
+ globalThis.document=doc;globalThis.window={addEventListener:noop,visualViewport:{addEventListener:noop}};
+ globalThis.location={hostname:'abyss.sheethole.net',search:''};globalThis.matchMedia=()=>({matches:false,addEventListener:noop});
+ globalThis.MutationObserver=class{observe(){}};
+ globalThis.Image=class{constructor(){this.complete=true;this.naturalWidth=80;}set src(v){this._src=v;}get src(){return this._src;}};
+ Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[],connection:{}},configurable:true});
+ globalThis.localStorage={getItem:()=>null,setItem:noop};
+ globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=noop;
+ const previousInterval=globalThis.setInterval;globalThis.setInterval=()=>1;
+ globalThis.fetch=async path=>({ok:true,json:async()=>path==='/api/sheet/profile'?{signedIn:true,displayName:'Pilot',ship:{shipNum:3,color:'green'}}:{verified:false,rewardPoints:0,status:'active',runId:'test-run',practiceBest:0}});
+ try{
+  await import('../src/engine.js');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(element('startButton').style.display,'inline-block');
+  const click=element('startButton').events.get('click');assert.equal(typeof click,'function');
+  await click();
+  assert.equal(doc.body.classList.contains('playing'),true,element('ship-account-status').textContent);
+  assert.equal(element('startScreen').style.display,'none');
+  assert.match(element('ammoDisplay').textContent,/400/);
+ }finally{globalThis.setInterval=previousInterval;}
+});

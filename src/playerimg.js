@@ -1,11 +1,11 @@
 import {loadShipImage} from './ship-image.js';
-import { canvas, ctx } from './state.js';
 
 let shakeTimer = 0;
 
 export const player = {
-  x: canvas.width / 2 - 25,
-  y: canvas.height - 100,
+  // The engine positions the ship after the canvas is initialized.
+  x: 0,
+  y: 0,
   width: 80,
   height: 80,
   speed: 10,

@@ -2,7 +2,7 @@ import {createHash,randomBytes} from 'node:crypto';
 const random=()=>randomBytes(32).toString('base64url');
 const hash=value=>createHash('sha256').update(value).digest('base64url');
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
-const flowName='__Host-abyss-flow',sessionName='__Host-abyss-session';
+const flowName='__Host-abyss-flow',sessionName='__Host-abyss-session',selectName='__Host-abyss-select-account';
 const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
 const read=(req,name)=>(req.headers.cookie??'').split(/;\s*/).find(item=>item.startsWith(name+'='))?.slice(name.length+1);
 const reply=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -31,7 +31,10 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
     try{
       if(path==='/api/sheet/login'&&req.method==='GET'){
         const state=random(),verifier=random(),challenge=hash(verifier);
-        return redirect(res,config.broker+'/api/auth/sheet/authorize?'+new URLSearchParams({app:'abyss',state,challenge}),[cookie(flowName,state+'.'+verifier,600)]);
+        const selectAccount=url.searchParams.get('select_account')==='1'||read(req,selectName)==='1';
+        const params=new URLSearchParams({app:'abyss',state,challenge});
+        if(selectAccount)params.set('select_account','1');
+        return redirect(res,config.broker+'/api/auth/sheet/authorize?'+params,[cookie(flowName,state+'.'+verifier,600),cookie(selectName,'',0)]);
       }
       if(path==='/api/sheet/callback'&&req.method==='GET'){
         const [state,verifier]=(read(req,flowName)||'').split('.');
@@ -78,7 +81,7 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
           const upstream=await exchange('abyss-profile','DELETE',null,session);
           if(!upstream.ok)return reply(res,503,{error:'Could not sign out; retry'});
         }
-        return redirect(res,'/',[cookie(sessionName,'',0),cookie(flowName,'',0)]);
+        return redirect(res,'/',[cookie(sessionName,'',0),cookie(flowName,'',0),cookie(selectName,'1',28800)]);
       }
       return reply(res,404,{error:'Unavailable'});
     }catch{return path==='/api/sheet/callback'?redirect(res,'/?signin=failed',[cookie(flowName,'',0)]):reply(res,503,{error:'Account service unavailable; guest play is available'});}
