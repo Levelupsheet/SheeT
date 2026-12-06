@@ -14,6 +14,9 @@
     return {x:(x-rect.left)*canvas.width/Math.max(1,rect.width),y:(y-rect.top)*canvas.height/Math.max(1,rect.height),
       radius:Math.min(level===6?160:140,Math.max(24,Math.min(canvas.width,canvas.height)*.16))};
    }
+   export function inRightBurnZone(canvasWidth,player) {
+    return player.x+player.width/2>=canvasWidth*.82;
+   }
    export function applyGravityPull(canvas, player) {
     const level = getLevel();
 
@@ -84,19 +87,19 @@
   const dx = targetX - (player.x + player.width / 2);
   const distance = Math.abs(dx); // distance to the right
 
-  const gravityStrength = .06; // Base strength
-  const pull = Math.min(gravityStrength * distance, 1.5); // Cap pull strength
+  const gravityStrength = .035; // Base strength
+  const pull = Math.min(gravityStrength * distance, 1.0); // Cap pull strength
 
   if (player.xVelocity === undefined) player.xVelocity = 0;
 
   // Direction is always rightward, so no need to normalize
-  player.xVelocity += pull * 0.02; // scaled down for smoother motion
+  player.xVelocity += pull * 0.012; // scaled down for smoother motion
 
   // Optional damping
-  player.xVelocity *= 0.99;
+  player.xVelocity *= 0.96;
 
   // Clamp max speed
-  const maxSpeed = 7;
+  const maxSpeed = 1.2;
   player.xVelocity = Math.min(player.xVelocity, maxSpeed);
 
   // Apply movement
@@ -109,14 +112,10 @@
   }
 
   // === Right-side Burn Zone ===
-  const burnZoneStartX = canvas.width / 2; // Starts at the middle
-  const burnZoneWidth = canvas.width / 2; // Covers the right half
-  const burnDamageRate = 2000; // 2 seconds
+  const burnDamageRate = 3000; // Three seconds continuously in the outer 18%.
   const now = Date.now();
 
-  const playerRight = player.x + player.width;
-
-  if (playerRight > burnZoneStartX) {
+  if (inRightBurnZone(canvas.width,player)) {
     // Shake effect
     setShakeTimer(100);
 
