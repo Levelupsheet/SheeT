@@ -14,7 +14,7 @@ async function readJson(req){
   try{return JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return null;}
 }
 export function managedIdentity(env=process.env){
-  if(env.PORT==='4323')return {origin:'https://abyss.sheethole.net',broker:'https://onda.sheethole.net',internal:'http://127.0.0.1:4321'};
+  if(env.PORT==='4323')return {origin:'https://abyss.sheethole.net',broker:'https://onda.sheethole.net',internal:'http://127.0.0.1:4321',earning:env.ABYSS_SP_EARNING==='1'};
   if(env.PORT==='4313')return {origin:'https://abyss-staging.sheethole.net',broker:'https://onda-staging.sheethole.net',internal:'http://127.0.0.1:4311'};
   return null;
 }
@@ -59,7 +59,7 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         return reply(res,response.status,await response.json());
       }
       if(path==='/api/sheet/authority'&&req.method==='POST'){
-        if(config.origin!=='https://abyss-staging.sheethole.net')return reply(res,404,{error:'Unavailable'});
+        if(config.origin!=='https://abyss-staging.sheethole.net'&&!config.earning)return reply(res,404,{error:'Unavailable'});
         if(!valid(session))return reply(res,401,{error:'Sign in first'});
         if(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return reply(res,403,{error:'Same-origin request required'});
         const body=await readJson(req);
@@ -67,14 +67,7 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         const response=await exchange('abyss-authority','POST',body,session);
         return reply(res,response.status,await response.json());
       }
-      if(path==='/api/sheet/practice'&&req.method==='POST'){
-        if(!valid(session))return reply(res,401,{error:'Sign in first'});
-        if(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return reply(res,403,{error:'Same-origin request required'});
-        const body=await readJson(req);
-        if(!body)return reply(res,400,{error:'Invalid practice request'});
-        const response=await exchange('abyss-practice','POST',body,session);
-        return reply(res,response.status,await response.json());
-      }
+      if(path==='/api/sheet/practice')return reply(res,410,{error:'Score submission retired'});
       if(path==='/api/sheet/logout'&&req.method==='POST'){
         if(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return reply(res,403,{error:'Same-origin request required'});
         if(valid(session)){

@@ -1,19 +1,21 @@
 // Explicit staging-only renderer. The server is authoritative; no scores, hit claims,
 // RNG, elapsed time or coordinates are sent.
+import {renderFlightReport,updateFlightReceipt} from './practice-run.js';
+import {rewardFlightsEnabled} from './shipSelector.js';
 import {setLevel,resizePlayfield} from './state.js';
 import {updateBackground} from './levels.js';
 const W=720,H=1000;
 const assets=new Map();
 function sprite(name){if(!assets.has(name)){const img=new Image();img.src='/Sprites/'+name;assets.set(name,img);}return assets.get(name);}
 function picture(ctx,name,o){const img=sprite(name);if(img.complete&&img.naturalWidth)ctx.drawImage(img,o.x,o.y,o.width,o.height);}
-export const authorityPreviewAllowed=()=>location.hostname==='abyss-staging.sheethole.net'&&new URLSearchParams(location.search).get('authoritative')==='1';
+export const authorityPreviewAllowed=()=>rewardFlightsEnabled()||(location.hostname==='abyss-staging.sheethole.net'&&new URLSearchParams(location.search).get('authoritative')==='1');
 async function send(input){
- const res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(1500)});
+ const res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(input.action==='claim'?6500:5000)});
  if(!res.ok){const error=new Error('Staging server unavailable ('+res.status+')');error.status=res.status;throw error;}
  return res.json();
 }
 export async function runAuthority(){
- if(!authorityPreviewAllowed())throw Error('Staging only');
+ if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
  const screen=document.getElementById('startScreen'),canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d'),fireButton=document.querySelector('[data-flight="Space"]'),controls=document.getElementById('flightControls');
  let state=await send({action:'start',requestId:crypto.randomUUID()}),sequence=state.sequence,done=false,stage=0,timer,raf,fire=false,target=null,pointer=null,keys=new Set(),ship=state.ship;
  const listeners=[];function listen(el,event,fn,options){el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));}
@@ -25,9 +27,27 @@ export async function runAuthority(){
  }
  const finish=message=>{
   if(done)return;abandon();done=true;clearTimeout(timer);cancelAnimationFrame(raf);listeners.forEach(fn=>fn());document.body.classList.remove('playing');controls.hidden=true;
-  screen.style.display='flex';screen.replaceChildren();const title=document.createElement('h1');title.textContent=message;
-  const p=document.createElement('p');p.textContent='Server score: '+state.score+' · Stage '+state.stage+' · Staging only, no SheeT Points.';
-  const restart=document.createElement('button');restart.textContent='Return to staging menu';restart.addEventListener('click',()=>location.reload());screen.append(title,p,restart);
+  const terminal=['completed','death','timeout'].includes(state.status);
+  const report=renderFlightReport({level:state.stage,outcome:terminal?state.status:'interrupted',runId:state.runId,receipt:state.reward});
+  const restart=report.querySelector('[data-restart]');
+  if(terminal&&state.reward?.status==='pending'){
+   restart.disabled=true;
+   const retry=async()=>{
+    restart.disabled=true;
+    try{
+     const next=await send({action:'claim',runId:state.runId});
+     updateFlightReceipt(next.reward,state.runId);
+     if(next.reward?.status!=='saved')throw Error('Pending');
+     location.reload();
+    }catch{
+     report.querySelector('#run-save-status').textContent='SP saved for retry. Tap Restart to finish crediting.';
+     restart.disabled=false;
+    }
+   };
+   restart.textContent='Save SP & restart ↻';
+   restart.addEventListener('click',e=>{e.stopPropagation();void retry();});
+   restart.disabled=false;
+  }
  };
  function moveTarget(event){const r=canvas.getBoundingClientRect();target={x:(event.clientX-r.left)*W/r.width,y:(event.clientY-r.top)*H/r.height};}
  function capture(event){event.preventDefault();event.stopImmediatePropagation();}
@@ -58,7 +78,7 @@ export async function runAuthority(){
   for(const u of state.powerups)picture(ctx,u.kind==='ammo'?'powerupBlue_bolt.png':'powerupGreen_star.png',u);
   if(state.boss){const b=state.boss;picture(ctx,b.hp>=300?'enemyGreen5.png':b.hp>=200?'enemyBlue5.png':b.hp>=100?'enemyRed5.png':'enemyBlack5.png',b);ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-15,b.width,10);ctx.fillStyle='#f80';ctx.fillRect(b.x,b.y-15,b.width*b.hp/300,10);}
   picture(ctx,'playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png'),state.player);
-  document.getElementById('scoreDisplay').textContent='Server score: '+state.score+' | Stage: '+state.stage;
+  document.getElementById('scoreDisplay').textContent='Score: '+state.score+' | Stage: '+state.stage;
   document.getElementById('timerText').textContent='Time: '+state.seconds;
   document.getElementById('ammoDisplay').textContent='🔫 Ammo: '+state.ammo;
   document.getElementById('healthBar').style.width=(state.player.hp/state.player.maxHP*290)+'px';

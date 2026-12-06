@@ -260,7 +260,7 @@ setInterval(() => {
 startButton.addEventListener('click', async () => {
   if(startButton.disabled||gameStarted)return;
   leaving=false;
-  if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Staging unavailable.';}return;}
+  if(authorityPreviewAllowed()){startButton.disabled=true;try{await runAuthority();}catch(e){startButton.disabled=false;document.getElementById('ship-account-status').textContent='Verified flight unavailable. Retry.';}return;}
   audio.prepareSoundEffects();
   const ship=getSelectedShip();
   if(!ship){document.getElementById('result').textContent='Confirm a ship first.';return;}

@@ -264,6 +264,6 @@ export function addScore(points) {
   score += points;
   if (score > highScore) {
     highScore = score;
-    if(persistGuestScore){try{localStorage.setItem('highScore',String(highScore));}catch{}}
+    
   }
 }

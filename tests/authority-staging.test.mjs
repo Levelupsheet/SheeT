@@ -12,6 +12,7 @@ test('staging client sends only input commands, not score or positions',async()=
  const js=await readFile(new URL('../src/authority-client.js',import.meta.url),'utf8');
  assert.match(js,/location.hostname==='abyss-staging.sheethole.net'/);
  assert.match(js,/action:'input',runId:state.runId,sequence:sequence\+1,input:input\(\)/);
- assert.match(js,/Staging only, no SheeT Points/);
+ assert.match(js,/action:'claim',runId:state.runId/);
+ assert.match(js,/updateFlightReceipt/);
  assert.match(await readFile(new URL('../src/engine.js',import.meta.url),'utf8'),/if\(authorityPreviewAllowed\(\)\)/);
 });

@@ -11,6 +11,8 @@ const accountStatus=document.getElementById('ship-account-status');
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let signedIn=false;
+let rewardFlights=false;
+export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
 let saving=false;
 function lockConfirmed(){
@@ -131,6 +133,7 @@ async function loadProfile(){
     if(!response.ok)throw Error('Unavailable');
     const data=await response.json();
     signedIn=data.signedIn===true;
+    rewardFlights=signedIn&&data.rewardsEnabled===true;
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
@@ -140,8 +143,6 @@ async function loadProfile(){
     accountStatus.textContent=displayName;
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
-    const best=document.getElementById('saved-practice-best');
-    if(Number.isSafeInteger(data.practiceBest)){best.hidden=false;best.textContent='Practice best: '+data.practiceBest.toLocaleString();}
     // Only a verified server-provided balance may be displayed; null is unavailable.
     if(Number.isSafeInteger(data.pointsBalance)&&data.pointsBalance>=0){
       document.getElementById('sheet-points-value').textContent=data.pointsBalance.toLocaleString()+' SP';

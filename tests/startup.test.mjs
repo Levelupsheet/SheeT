@@ -14,13 +14,14 @@ test('ship loader catches synchronous, cached and delayed loads without hanging'
  const hung={naturalWidth:0,complete:false,set src(v){}};
  await assert.rejects(loadShipImage(hung,'/slow.png',5));
 });
-test('startup awaits image and bounds practice API wait; signed-in menu does not fabricate balance',async()=>{
+test('startup awaits image and never submits local scores; signed-in menu does not fabricate balance',async()=>{
  const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
  const engine=await read('src/engine.js'),practice=await read('src/practice-run.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js');
  assert.match(engine,/await setPlayerShipImage\(ship.image\)/);
  assert.doesNotMatch(engine,/playerImg.onload\s*=/);
  assert.match(engine,/finally\{if\(!gameStarted\)\{startButton.disabled=false/);
- assert.match(practice,/payload.action==='start'\?2500:6000/);
+ assert.doesNotMatch(practice,/fetch\(/);
+ assert.doesNotMatch(menu,/Practice best/i);
  assert.match(menu,/id="sheet-points" hidden/);
  assert.match(menu,/— SP/);
  assert.match(selector,/Number.isSafeInteger\(data.pointsBalance\)/);

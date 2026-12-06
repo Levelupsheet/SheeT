@@ -608,7 +608,6 @@ body.playing #gameCanvas { max-width: 100vw; }
  #startScreen #slot{height:80px;width:80px}
  #startScreen #legend[open],#startScreen #previousClaimsBox[open]{grid-column:1/-1}
 }
-#saved-practice-best{font-size:12px;color:#ffd7a6;font-weight:700}
 .run-results{width:min(100%,440px);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:clamp(16px,5vw,30px);border:1px solid #ff9b5377;border-radius:22px;background:linear-gradient(150deg,#261710ef,#0b0809f5);box-shadow:0 12px 50px #000b;text-align:center;color:#f6e5d5}
 .run-kicker{font:700 10px/1.4 system-ui,sans-serif;letter-spacing:.18em;color:#ffa969}
 #startScreen .run-results h1{font-size:clamp(25px,6vw,36px);margin:12px 0 20px;line-height:1.1;animation:none}
@@ -621,3 +620,16 @@ body.playing #gameCanvas { max-width: 100vw; }
 #run-save-status{font-size:14px;color:#f9d3ad;margin:8px 0}
 .run-ledger small{font-size:11px;color:#c2ad9c}
 #startScreen .run-results button{width:100%;margin:12px 0 0;min-height:44px;border-radius:10px;box-sizing:border-box}
+
+/* Cinematic flight report: restrained motion, safe-area and reduced-motion support. */
+.run-results{position:relative;isolation:isolate;border-color:#f6a158aa;background:radial-gradient(ellipse at 50% 0,#74302066,transparent 54%),linear-gradient(145deg,#20151e,#090b16 75%);box-shadow:0 0 36px #f06c2344,0 20px 70px #000c;animation:flightReveal .45s ease-out}
+.run-results[data-outcome="completed"]{border-color:#61d9ad;background:radial-gradient(ellipse at 50% 0,#23694b77,transparent 55%),#09151b}
+.run-emblem{font-size:34px;color:#ffc77c;text-shadow:0 0 22px #ff8b36;line-height:1;margin:10px auto 0;animation:flightPulse 2.4s ease-in-out 2}
+.run-score{letter-spacing:-.04em;text-shadow:0 0 24px #ff8a3e55;font-size:clamp(30px,8vw,54px)}
+#startScreen .run-results button{background:linear-gradient(115deg,#d35e21,#ffb651);color:#19100d;font-weight:800;border:1px solid #ffcf82;box-shadow:0 4px 24px #ff8b3633;transition:filter .2s}
+#startScreen .run-results button:disabled{opacity:.55;cursor:wait}
+#startScreen .run-results button:focus-visible{outline:2px solid white;outline-offset:3px}
+@keyframes flightReveal{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes flightPulse{50%{opacity:.65;transform:scale(.92)}}
+@media(prefers-reduced-motion:reduce){.run-results,.run-emblem{animation:none}}
+@media(max-height:480px) and (orientation:landscape){.run-results{padding:12px;max-height:calc(100dvh - 16px)}.run-emblem{display:none}#startScreen .run-results h1{margin:4px}.run-metrics{margin:6px 0}}

@@ -1,7 +1,7 @@
 // UI.js - handles score display and game over screen
 
-import {finishPractice,practiceLabel} from './practice-run.js';
-import { getScore, getHighScore } from './meteors.js';
+import {finishPractice} from './practice-run.js';
+import { getScore } from './meteors.js';
 import { nextCampaignLevel } from './campaign.js';
 
 
@@ -21,7 +21,7 @@ export function updateScore(
   bossImage
 ) {
   const score = getScore();                // ✅ NOW INSIDE FUNCTION
-  const highScore = getHighScore();
+  
   let currentLevel = levelRef.value;
 
   const next = nextCampaignLevel(currentLevel, score, maxLevel);
@@ -45,7 +45,7 @@ export function updateScore(
   }
 
   const display = document.getElementById("scoreDisplay");
-  const text = `Score: ${score} | ${practiceLabel()}: ${highScore} | Level: ${currentLevel}`;
+  const text = `Score: ${score} | Level: ${currentLevel}`;
   if (display.textContent !== text) display.textContent = text;
 }
 
