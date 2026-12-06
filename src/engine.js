@@ -167,8 +167,7 @@ ctx.strokeRect(barX, barY, barWidth, barHeight);
         gameOver = true;
         document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML =
-          `<h1>You Defeated the SheeTy Boss! Good Jeb SheeTy!</h1><p>Score: ${getScore()}</p><p>${practiceLabel()}: ${getHighScore()}</p><button data-restart>Restart</button>`;
+        
         void finishPractice(getScore(),Math.max(1,Math.min(6,Number(getLevel())||1)),'completed');
         return;
       }
@@ -211,6 +210,10 @@ refreshScore();
 }
       drawBoss();
       applyGravityPull(canvas, player, levelRef, updateHealthBar, audio.playShieldDown, val => shakeTimer = val);
+      if(player.hp<=0){
+        gameOver=true;clearInterval(timerInterval);stopBackgroundMusic();
+        void finishPractice(getScore(),Math.max(1,Math.min(6,Number(getLevel())||1)),'death');return;
+      }
       clampPlayer(canvas, player);
       drawEnemyBullets(ctx, canvas, player);
 requestAnimationFrame(gameLoop);
@@ -326,7 +329,7 @@ if (getTimeLeft() <= 15) {
       document.getElementById("timerText").classList.remove("pulsing");
       document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
-      document.getElementById("startScreen").innerHTML = `<h1>Time's Up Piece of SHeeT! Game Over!</h1><p>Score: ${getScore()}</p><p>${practiceLabel()}: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
+      
         void finishPractice(getScore(),Math.max(1,Math.min(6,Number(getLevel())||1)),'timeout');
     }
   }, 1000);
@@ -360,7 +363,7 @@ function checkCollisions() {
         document.getElementById("timerText").classList.remove("pulsing");
         document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>${practiceLabel()}: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
+        
         void finishPractice(getScore(),Math.max(1,Math.min(6,Number(getLevel())||1)),'death');
       }
     }
@@ -523,7 +526,7 @@ function drawEnemyBullets(ctx, canvas, player) {
         document.getElementById("timerText").classList.remove("pulsing");
         document.body.classList.remove("playing");
       document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${getScore()}</p><p>${practiceLabel()}: ${getHighScore()}</p><p>Level: ${getLevel()}</p><button data-restart>Restart</button>`;
+        
         void finishPractice(getScore(),Math.max(1,Math.min(6,Number(getLevel())||1)),'death');
       }
     }
@@ -542,3 +545,4 @@ function drawEnemyBullets(ctx, canvas, player) {
 document.getElementById('startScreen').addEventListener('click', event => {
   if (event.target.closest('button[data-restart]')) location.reload();
 });
+

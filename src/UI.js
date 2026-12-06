@@ -40,7 +40,7 @@ export function updateScore(
     gameOverCallback();
     document.body.classList.remove("playing");
     document.getElementById("startScreen").style.display = "flex";
-    document.getElementById("startScreen").innerHTML = `<h1>You WON! Good Jeb SheeTy!</h1><p>Score: ${score}</p><p>${practiceLabel()}: ${highScore}</p><p>Level: ${currentLevel}</p><button data-restart>Restart</button>`;
+    
     void finishPractice(score,currentLevel,'completed');
   }
 

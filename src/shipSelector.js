@@ -140,6 +140,8 @@ async function loadProfile(){
     accountStatus.textContent=displayName;
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
+    const best=document.getElementById('saved-practice-best');
+    if(Number.isSafeInteger(data.practiceBest)){best.hidden=false;best.textContent='Practice best: '+data.practiceBest.toLocaleString();}
     // Only a verified server-provided balance may be displayed; null is unavailable.
     if(Number.isSafeInteger(data.pointsBalance)&&data.pointsBalance>=0){
       document.getElementById('sheet-points-value').textContent=data.pointsBalance.toLocaleString()+' SP';

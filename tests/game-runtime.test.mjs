@@ -37,6 +37,10 @@ test('saved ship starts the real gameplay module and draws the first frame',asyn
   assert.equal(element('startScreen').style.display,'none');
   assert.equal(element('levelVideo').classList.contains('active'),true,'stage 1 remains visible during menu-to-game transition');
   assert.match(element('ammoDisplay').textContent,/400/);
+  const {gravityCore}=await import('../src/gravity.js');
+  const core=gravityCore({width:390,height:630,getBoundingClientRect:()=>({left:0,top:0,width:390,height:630})},{getBoundingClientRect:()=>({left:0,top:0,width:390,height:700})},{videoWidth:1920,videoHeight:1080},3);
+  assert.ok(core.x<195&&core.x>170);assert.equal(core.y,350);assert.ok(core.radius<140);
+
  }finally{globalThis.setInterval=previousInterval;}
 });
 

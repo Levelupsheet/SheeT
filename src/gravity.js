@@ -3,22 +3,33 @@
    import { getLevel, setShakeTimer } from './state.js';
    import { updateHealthBar, maxHP, maxBarWidth } from './UI.js';
    
+   // The orb sits slightly left of center in the stage-3 source. Map the
+   // source point through object-fit:cover into the actual canvas (not the HUD dock).
+   export function gravityCore(canvas, backdrop, video, level) {
+    const rect=canvas.getBoundingClientRect(),bg=backdrop.getBoundingClientRect();
+    const w=video.videoWidth||1920,h=video.videoHeight||1080;
+    const scale=Math.max(bg.width/w,bg.height/h);
+    const x=bg.left+(bg.width-w*scale)/2+w*scale*.485;
+    const y=bg.top+(bg.height-h*scale)/2+h*scale*.5;
+    return {x:(x-rect.left)*canvas.width/Math.max(1,rect.width),y:(y-rect.top)*canvas.height/Math.max(1,rect.height),
+      radius:Math.min(level===6?160:140,Math.max(24,Math.min(canvas.width,canvas.height)*.16))};
+   }
    export function applyGravityPull(canvas, player) {
     const level = getLevel();
-    const centerX = canvas.width / 2;
-    const centerY = canvas.height / 2;
+
 
   if (level === 3 || level === 6) {
-  const dx = centerX - (player.x + player.width / 2);
-  const dy = centerY - (player.y + player.height / 2);
+  const core=gravityCore(canvas,document.getElementById('levelBackdrop'),document.getElementById('levelVideo'),level);
+  const dx = core.x - (player.x + player.width / 2);
+  const dy = core.y - (player.y + player.height / 2);
   const distance = Math.sqrt(dx * dx + dy * dy);
 
   // Avoid divide-by-zero
-  if (distance === 0) return;
+  // A ship at the exact center still takes burn damage.
 
   const gravityStrength = (level === 6) ? 0.00045 : 0.00025; // MUCH stronger
-  const dirX = dx / distance;
-  const dirY = dy / distance;
+  const dirX = distance ? dx / distance : 0;
+  const dirY = distance ? dy / distance : 0;
 
   if (player.xVelocity === undefined) player.xVelocity = 0;
   if (player.yVelocity === undefined) player.yVelocity = 0;
@@ -40,7 +51,7 @@
   player.y += player.yVelocity;
 
     // === Burn zone logic ===
-    const deathRadius = (level === 6) ? 160 : 140;
+    const deathRadius = core.radius;
     const now = Date.now();
 
     if (distance < deathRadius) {

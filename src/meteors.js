@@ -238,7 +238,7 @@ export function checkMeteorCollisions({
       if (player.hp <= 0) {
         setGameOverCallback();
         document.getElementById("startScreen").style.display = "flex";
-        document.getElementById("startScreen").innerHTML = `<h1>Game Over! You Died SheeTy!!</h1><p>Score: ${score}</p><p>${practiceLabel()}: ${highScore}</p><p>Level: ${levelRef.value}</p><button data-restart>Restart</button>`;
+        
         void finishPractice(score,Math.max(1,Math.min(6,levelRef.value)),'death');
       }
     }
