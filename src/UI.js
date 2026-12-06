@@ -1,5 +1,6 @@
 // UI.js - handles score display and game over screen
 
+import {updateFlightHud} from './flight-hud.js';
 import {finishPractice} from './practice-run.js';
 import { getScore } from './meteors.js';
 import { nextCampaignLevel } from './campaign.js';
@@ -44,9 +45,7 @@ export function updateScore(
     void finishPractice(score,currentLevel,'completed');
   }
 
-  const display = document.getElementById("scoreDisplay");
-  const text = `Score: ${score} | Level: ${currentLevel}`;
-  if (display.textContent !== text) display.textContent = text;
+  updateFlightHud(score,currentLevel);
 }
 
 

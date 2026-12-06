@@ -633,3 +633,23 @@ body.playing #gameCanvas { max-width: 100vw; }
 @keyframes flightPulse{50%{opacity:.65;transform:scale(.92)}}
 @media(prefers-reduced-motion:reduce){.run-results,.run-emblem{animation:none}}
 @media(max-height:480px) and (orientation:landscape){.run-results{padding:12px;max-height:calc(100dvh - 16px)}.run-emblem{display:none}#startScreen .run-results h1{margin:4px}.run-metrics{margin:6px 0}}
+
+/* Low-cost, fixed gameplay HUD; no continuously animated shadows. */
+body.playing #scoreDisplay{display:flex;align-items:center;gap:6px;top:10px;left:10px;right:auto;font:600 12px/1 system-ui,sans-serif;text-shadow:none;animation:none;pointer-events:none}
+.flight-stat{display:flex;align-items:center;gap:8px;min-height:28px;box-sizing:border-box;padding:5px 10px;border:1px solid #ec964d99;border-radius:7px;background:linear-gradient(125deg,#21130eeb,#090b13ed);color:#f4c08c;box-shadow:0 2px 8px #0008}
+.flight-stat>span{font-size:10px;letter-spacing:.09em;text-transform:uppercase}
+.flight-stat strong{font-size:17px;color:#ffd198;font-variant-numeric:tabular-nums}
+.flight-stage{border-color:#a96b38;background:#160e0fee}
+body.playing #healthBarContainer{top:48px}
+body.playing #flightControls button[data-flight="Space"]{display:flex;align-items:center;justify-content:center;gap:12px;position:relative;overflow:hidden;border:1px solid #ffc579;border-radius:10px;background:linear-gradient(180deg,#f9b367 0%,#d96a22 49%,#a6400f 52%,#e98638 100%);color:#210f09;font:900 18px/1 system-ui,sans-serif;letter-spacing:.15em;text-shadow:0 1px #ffd19b;box-shadow:0 0 12px #e77b3450,inset 0 1px #ffe2bc;transition:transform .08s ease,box-shadow .08s ease}
+.fire-sight{width:20px;height:20px;border:2px solid currentColor;border-radius:50%;position:relative;box-sizing:border-box}
+.fire-sight:before,.fire-sight:after{content:"";position:absolute;background:currentColor;left:50%;top:50%;transform:translate(-50%,-50%)}
+.fire-sight:before{width:10px;height:2px}.fire-sight:after{width:2px;height:10px}
+body.playing #flightControls button[data-flight="Space"]:active,body.playing #flightControls button.is-firing{transform:scale(.98);box-shadow:inset 0 2px 8px #542400aa}
+@media(max-width:650px),(any-pointer:coarse){
+ body.playing #scoreDisplay{top:max(6px,env(safe-area-inset-top));left:8px}
+ body.playing #healthBarContainer{top:calc(max(6px,env(safe-area-inset-top)) + 34px)}
+ body.playing #timerDisplay,body.playing #ammoDisplay{top:calc(max(6px,env(safe-area-inset-top)) + 62px)}
+ body.playing #flightControls button[data-flight="Space"]{width:min(100%,260px);font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){body.playing #flightControls button[data-flight="Space"]{transition:none}}

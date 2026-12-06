@@ -14,18 +14,18 @@ let signedIn=false;
 let rewardFlights=false;
 export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
-let saving=false;
+let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null;
 function lockConfirmed(){
- spinButton.disabled=true;
+ spinButton.disabled=!signedIn||!rerollsEnabled||pointsBalance===null||pointsBalance<500||ownedCount>=15||saving;
  spinButton.textContent=signedIn?'Respin · 500 SP':'Ship confirmed';
- spinButton.title=signedIn?'Respin coming soon':'';
+ spinButton.title=!signedIn?'':ownedCount>=15?'All ships collected':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<500?'Earn more SP to respin':'Unlock another ship for 500 SP';
  if(!signedIn)spinButton.hidden=true;
  claimButton.style.display='none';startButton.style.display='inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
-async function shipAction(action,ship){
- const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ship?{action,ship}:{action})});
- const data=await response.json();if(!response.ok)throw Error(data.error||'Ship action unavailable');return data;
+async function shipAction(action,ship,requestId){
+ const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestId?{action,requestId}:ship?{action,ship}:{action})});
+ const data=await response.json();if(!response.ok){const error=Error(data.error||'Ship action unavailable');error.status=response.status;error.data=data;throw error;}return data;
 }
 const rarities = [
   { color: 'red', rarity: 'Common', weight: 10 },
@@ -70,7 +70,9 @@ function determineResult(finalShip) {
 
 async function spinSlotMachine() {
   await profileReady;
-  if (spinButton.disabled||claimedShip||selectedShip) return;
+  if (spinButton.disabled||saving)return;
+  if(claimedShip){await respinShip();return;}
+  if(selectedShip)return;
 
   startButton.style.display = 'none';
   spinButton.disabled = true;
@@ -97,6 +99,31 @@ async function spinSlotMachine() {
   }, 50);
 }
 
+function setBalance(balance){
+ if(!Number.isSafeInteger(balance)||balance<0)return;
+ pointsBalance=balance;document.getElementById('sheet-points-value').textContent=balance.toLocaleString()+' SP';
+}
+async function respinShip(){
+ if(!rerollsEnabled||pointsBalance===null||pointsBalance<500||ownedCount>=15||saving)return;
+ if(!respinRequest&&!window.confirm('Spend 500 SP to unlock another ship? Your existing ships stay in your collection.'))return;
+ respinRequest??=crypto.randomUUID();
+ saving=true;spinButton.disabled=true;startButton.disabled=true;
+ spinButton.textContent='Unlocking…';
+ try{
+  const data=await shipAction('respin',null,respinRequest);
+  const saved=findShip(data.ship);if(!saved)throw Error('Ship unavailable');
+  selectedShip=claimedShip=saved;
+  const preview=document.createElement('img');preview.src=saved.image;preview.alt='Newly unlocked ship';slot.replaceChildren(preview);
+  const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
+  slot.style.borderColor='gold';displayUserClaims(data.ownedShips||[saved]);setBalance(data.pointsBalance);
+  if(!Number.isSafeInteger(data.pointsBalance))await loadProfile();
+  accountStatus.textContent='New ship unlocked';respinRequest=null;
+ }catch(e){
+  setBalance(e.data?.pointsBalance);
+  if(e.status&&e.status<500)respinRequest=null;
+  accountStatus.textContent=e.message||'Respin pending. Retry to recover.';
+ }finally{saving=false;startButton.disabled=false;lockConfirmed();}
+}
 function setStartingImage() {
   slot.style.backgroundColor = 'transparent';
   slot.innerHTML = '';
@@ -124,7 +151,7 @@ claimButton.addEventListener('click', async () => {
     startButton.style.display='inline-block';
   }catch{
     accountStatus.textContent='Ship could not be saved. Retry or sign out to play as a guest.';
-  }finally{saving=false;claimButton.disabled=false;spinButton.disabled=Boolean(selectedShip||claimedShip);}
+  }finally{saving=false;claimButton.disabled=false;if(claimedShip)lockConfirmed();else spinButton.disabled=Boolean(selectedShip);}
 });
 
 async function loadProfile(){
@@ -134,6 +161,7 @@ async function loadProfile(){
     const data=await response.json();
     signedIn=data.signedIn===true;
     rewardFlights=signedIn&&data.rewardsEnabled===true;
+    rerollsEnabled=signedIn&&data.rerollsEnabled===true;
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
@@ -145,15 +173,15 @@ async function loadProfile(){
     document.getElementById('sheet-points').hidden=false;
     // Only a verified server-provided balance may be displayed; null is unavailable.
     if(Number.isSafeInteger(data.pointsBalance)&&data.pointsBalance>=0){
-      document.getElementById('sheet-points-value').textContent=data.pointsBalance.toLocaleString()+' SP';
+      setBalance(data.pointsBalance);
     }
     const saved=ships.find(s=>s.shipNum===data.ship?.shipNum&&s.color===data.ship?.color);
-    if(saved&&!spinButton.disabled&&!selectedShip){
+    if(saved){
       selectedShip=claimedShip=saved;
       const image=document.createElement('img');image.src=saved.image;image.alt='Saved ship';image.style.width='80px';slot.replaceChildren(image);
       const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
-      lockConfirmed();
       displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
+      lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}
 }
@@ -183,7 +211,7 @@ export function setClaimedShip(ship) {
 
 export function displayUserClaims(claims) {
   const box=document.getElementById('previousClaimsBox'),list=document.getElementById('previousClaimsList');
-  const owned=claims.map(findShip).filter(Boolean);
+  const owned=claims.map(findShip).filter(Boolean);ownedCount=owned.length;
   box.hidden=!signedIn||!owned.length;
   if(box.hidden)return;
   document.getElementById('ownedShipCount').textContent='('+owned.length+')';
@@ -205,7 +233,7 @@ export function displayUserClaims(claims) {
         const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
         lockConfirmed();displayUserClaims(owned);box.open=false;accountStatus.textContent=displayName;
       }catch{accountStatus.textContent='Could not select ship. Try again.';}
-      finally{saving=false;startButton.disabled=false;}
+      finally{saving=false;startButton.disabled=false;if(claimedShip)lockConfirmed();}
     });
     list.append(button);
   }
