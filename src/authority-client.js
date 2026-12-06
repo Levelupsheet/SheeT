@@ -1,6 +1,6 @@
 // Server-verified renderer. The server is authoritative; no scores, hit claims,
 // RNG, elapsed time or coordinates are sent.
-import {motionFrame,createShipMotion,damageShake,damageOffset} from './render-motion.js';
+import {motionFrame,createShipMotion,damageShake,damageOffset,fitFlightViewport,flightTarget} from './render-motion.js';
 import {updateFlightHud,updateFlightArmor} from './flight-hud.js';
 import {renderFlightReport,updateFlightReceipt} from './practice-run.js';
 import {rewardFlightsEnabled} from './shipSelector.js';
@@ -20,6 +20,8 @@ export async function runAuthority(){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
  const screen=document.getElementById('startScreen'),canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d'),fireButton=document.querySelector('[data-flight="Space"]'),controls=document.getElementById('flightControls');
  let state=await send({action:'start',requestId:crypto.randomUUID()}),sequence=state.sequence,done=false,stage=0,timer,raf,fire=false,target=null,pointer=null,keys=new Set(),ship=state.ship;
+ // Decode commonly used sprites before the first enemy arrives. No game state is generated locally.
+ for(const name of ['meteorBrown_small2.png','meteorBrown_big2.png','meteorGrey_med2.png','meteorGrey_small2.png','meteorGrey_big1.png','meteorBrown_med3.png','enemyGreen2.png','enemyBlack3.png','enemyBlack4.png','rogue-optimized.gif','laserRed01.png','laserGreen12.png','powerupBlue_bolt.png','powerupGreen_star.png'])sprite(name);
  let received=performance.now(),sample=motionFrame(state,state),shipMotion=createShipMotion(state.player,received),firePulse=false,shakeUntil=0;
  const timerText=document.getElementById('timerText'),ammoDisplay=document.getElementById('ammoDisplay'),healthBar=document.getElementById('healthBar');
  const listeners=[];function listen(el,event,fn,options){el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));}
@@ -53,7 +55,7 @@ export async function runAuthority(){
    restart.disabled=false;
   }
  };
- function moveTarget(event){const r=canvas.getBoundingClientRect();target={x:Math.max(0,Math.min(W,(event.clientX-r.left)*W/r.width)),y:Math.max(0,Math.min(H,(event.clientY-r.top)*H/r.height))};}
+ function moveTarget(event){const r=canvas.getBoundingClientRect();target=flightTarget(event.clientX-r.left,event.clientY-r.top,r.width,r.height);}
  function capture(event){event.preventDefault();event.stopImmediatePropagation();}
  listen(window,'keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))return;capture(e);keys.add(e.code);if(e.code==='Space')firePulse=true;else target=null;},true);
  listen(window,'keyup',e=>{if(!keys.has(e.code))return;capture(e);keys.delete(e.code);},true);
@@ -75,7 +77,9 @@ export async function runAuthority(){
   if(done)return;
   const visual=sample(now-received),pilot=shipMotion.step(input(),now);
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+  const view=fitFlightViewport(canvas.width,canvas.height);
+  if(view.x>2){ctx.fillStyle='#0b090c24';ctx.fillRect(0,0,view.x,canvas.height);ctx.fillRect(canvas.width-view.x,0,view.x,canvas.height);ctx.strokeStyle='#eeb87845';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(view.x,0);ctx.lineTo(view.x,canvas.height);ctx.moveTo(canvas.width-view.x,0);ctx.lineTo(canvas.width-view.x,canvas.height);ctx.stroke();}
+  ctx.save();ctx.setTransform(view.scale,0,0,view.scale,view.x,view.y);ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
   if(stage!==state.stage){stage=state.stage;setLevel(stage);updateBackground();}
   for(const e of visual.enemies)picture(ctx,e.asset,e);
   for(const b of visual.bullets)picture(ctx,state.upgraded?'laserGreen12.png':'laserRed01.png',b);
@@ -83,7 +87,7 @@ export async function runAuthority(){
   for(const u of visual.powerups)picture(ctx,u.kind==='ammo'?'powerupBlue_bolt.png':'powerupGreen_star.png',u);
   if(visual.boss){const b=visual.boss;picture(ctx,b.hp>=300?'enemyGreen5.png':b.hp>=200?'enemyBlue5.png':b.hp>=100?'enemyRed5.png':'enemyBlack5.png',b);ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-15,b.width,10);ctx.fillStyle='#f80';ctx.fillRect(b.x,b.y-15,b.width*b.hp/300,10);}
   picture(ctx,'playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png'),{...pilot,x:pilot.x+damageOffset(now,shakeUntil)});
-  raf=requestAnimationFrame(render);
+  ctx.restore();raf=requestAnimationFrame(render);
  }
  function updateHud(){
   updateFlightHud(state.score,state.stage);

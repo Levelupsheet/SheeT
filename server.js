@@ -10,7 +10,7 @@ const identity=abyssIdentity();
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'dist-guest');
 await stat(join(root, 'SheeTyGame.html'));
-const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4' };
+const types = { '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4' };
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -21,9 +21,9 @@ const server = createServer(async (req, res) => {
   if (!['HEAD','GET'].includes(req.method)) { res.writeHead(405, {Allow:'GET, HEAD'}).end(); return; }
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
   const game = path === '/' || path === '/SheeTyGame.html';
-  const asset = /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif)$/.test(path);
+  const asset = /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg)$/.test(path);
   if (/^\/Sounds\/Sonic(?:-audio)?\./i.test(path)) { res.writeHead(404).end(); return; }
-  const media = /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
+  const media = path==='/Sprites/sheet-icon.svg' || /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
   if (!(game || asset || media)) { res.writeHead(404).end(); return; }
   const file = join(root, game ? 'SheeTyGame.html' : path);
   try {

@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {motionFrame,createShipMotion,damageShake,damageOffset} from '../src/render-motion.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {motionFrame,createShipMotion,damageShake,damageOffset,fitFlightViewport,flightTarget} from '../src/render-motion.js';
 test('verified objects interpolate between snapshots without mutating scores or source state',()=>{
  const a={tick:10,score:14,enemies:[{asset:'rock',x:20,y:10,width:40,height:40}],bullets:[],enemyBullets:[],powerups:[]};
  const b={...a,tick:16,score:18,enemies:[{...a.enemies[0],y:40}]};
@@ -29,4 +29,16 @@ test('touch stops at its target and only actual damage triggers brief shake',()=
  assert.equal(result.x,120);assert.equal(result.y,100);
  assert.equal(damageShake(16,16,50),0);assert.equal(damageShake(16,15,50),200);
  assert.equal(damageShake(15,15,100,200),200);assert.equal(damageShake(15,16,100,200),200);assert.equal(damageOffset(201,200),0);
+});
+
+test('desktop playfield uses one uniform scale, centers the world and maps touch correctly',()=>{
+ const v=fitFlightViewport(1920,1000);assert.deepEqual(v,{scale:1,x:600,y:0});
+ assert.deepEqual(flightTarget(960,500,1920,1000),{x:360,y:500});
+ assert.deepEqual(flightTarget(0,100,1920,1000),{x:0,y:100});
+ const mobile=fitFlightViewport(390,700);assert.equal(mobile.scale,390/720);
+});
+test('stable object IDs are not guessed from overlapping objects and new entities move immediately',()=>{
+ const a={tick:10,enemies:[{id:1,asset:'rock',x:20,y:10,width:40,height:40,vx:0,vy:2},{id:2,asset:'rock',x:20,y:10,width:40,height:40,vx:0,vy:3}],bullets:[],enemyBullets:[],powerups:[]};
+ const b={...a,tick:16,enemies:[{...a.enemies[1],y:28},{...a.enemies[0],y:22},{id:3,x:50,y:5,width:40,height:40,vx:0,vy:2}]};
+ const f=motionFrame(a,b,100,a);const result=f(40);assert.equal(result.enemies[0].id,2);assert.ok(result.enemies[2].y>5);assert.equal(a.enemies[0].y,10);
 });

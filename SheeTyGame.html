@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SheeTy Abyss</title>
+  <link rel="icon" type="image/svg+xml" href="/Sprites/sheet-icon.svg" />
   <link rel="stylesheet" href="/style.css" />
   <style>
     #slot {
@@ -36,6 +37,7 @@
 </head>
 <body>
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
+  <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
   <h1>SheeTy Abyss</h1>
   <p id="play-mode">Guest play</p>
@@ -85,6 +87,7 @@
 
   <script type="module" src="/src/shipSelector.js"></script>
   <script type="module" src="/src/engine.js"></script>
+  <script type="module" src="/src/flight-exit.js"></script>
   </body>
 </html>
 

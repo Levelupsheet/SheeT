@@ -672,3 +672,19 @@ body.playing #flightHud #healthBarContainer{position:static;display:flex;align-i
 @media(max-width:350px){body.playing #flightHud .flight-stat{padding:2px 3px;gap:3px}body.playing #flightHud .flight-stat>span{font-size:8px}body.playing #flightHud :is(#timerDisplay,#ammoDisplay){font-size:10px;padding:2px}}
 @media(prefers-reduced-motion:reduce){#flightHud #healthBar{transition:none}}
 #startScreen #claim-button.respin-claim{background:linear-gradient(110deg,#e56c24,#ffc477);border:1px solid #ffd49b;color:#28140c;font-weight:800;min-height:44px;box-shadow:0 0 12px #f19b4750}
+
+/* Full-bleed backdrop and consistent flight navigation. */
+#universe-return{position:fixed;z-index:30;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:1px solid #d89a6288;border-radius:8px;background:#0e0d15b8;color:#ffe1ba;font:700 12px/1 system-ui;text-decoration:none;box-shadow:0 2px 8px #0006}
+#universe-return:hover{border-color:#ffcf8c}
+#startScreen:not(:has(.run-results)){box-sizing:border-box;overflow-y:auto;justify-content:safe center;padding:52px 16px 14px;gap:6px;background:rgba(0,0,0,.38)}
+#startScreen>*{flex-shrink:0}
+#startScreen .ship-account{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px}
+#startScreen #legend,#startScreen #previousClaimsBox{box-shadow:none}
+body.playing #flightHud{width:min(calc(100% - 166px),560px);background:linear-gradient(125deg,#1c141bd9,#09090fa8);border:1px solid #dd9b597f;border-left:3px solid #f8ac60;gap:5px;padding:7px 9px;box-shadow:0 3px 12px #0009}
+body.playing #flightHud .flight-stat{border-right:1px solid #d89a6245;border-radius:0;padding:4px 7px}
+body.playing #flightHud .flight-stat strong{color:#ffd4a2;font-weight:900}
+body.playing #flightHud :is(#timerDisplay,#ammoDisplay){color:#ffdbb6;font-weight:750}
+#flightHud .armor-track{height:7px;background:#342520;box-shadow:inset 0 1px 3px #0009}
+#flightHud #healthBar{background-image:repeating-linear-gradient(90deg,transparent 0 17px,#20141155 17px 19px)}
+@media(max-width:650px),(any-pointer:coarse){#universe-return{top:max(6px,env(safe-area-inset-top));min-height:30px;padding:5px 8px;font-size:11px}body.playing #universe-return span:last-child{display:none}body.playing #universe-return{width:30px;justify-content:center}body.playing #flightHud{width:calc(100% - 48px);padding:5px 4px;gap:3px}body.playing #flightHud .flight-stat{padding:2px 3px;gap:3px}body.playing #flightHud .flight-stat strong{font-size:13px}body.playing #flightHud :is(#timerDisplay,#ammoDisplay){font-size:10px;padding:2px 3px}#startScreen:not(:has(.run-results)){padding-top:max(40px,calc(env(safe-area-inset-top) + 36px));overflow-y:auto;justify-content:safe center}}
+@media(min-width:651px) and (pointer:fine){#startScreen #slot{height:132px!important;width:132px!important}#startScreen #slot img{max-height:90%}#startScreen h1{margin:2px 0;font-size:clamp(28px,4vw,46px)}#startScreen button{margin:3px 0;min-height:40px;padding:8px 14px;font-size:16px}#startScreen #previousClaimsBox,#startScreen #legend{margin:2px 0;padding:5px 10px}}

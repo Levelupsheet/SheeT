@@ -4,11 +4,16 @@ const keys=['enemies','bullets','enemyBullets','powerups'];
 const identity=e=>[e.asset||'',e.kind||'',e.width,e.height].join('|');
 export function motionFrame(previous,next,interval=100,displayed=previous){
  const duration=clamp(interval,55,250), ticks=Math.max(1,(next.tick||0)-(previous.tick||0));
- const tracks={};
+ const tracks={},result={...next};
  for(const key of keys){
-  const prior=previous[key]||[],used=new Set();
+  const prior=previous[key]||[],used=new Set(),byId=new Map(prior.map((e,i)=>[e.id,i]).filter(([id])=>Number.isSafeInteger(id)));
   tracks[key]=(next[key]||[]).map(item=>{
    let best=-1,dist=Infinity;
+   if(Number.isSafeInteger(item.id)){
+    const oldIndex=byId.get(item.id),shown=oldIndex===undefined?item:displayed[key]?.[oldIndex]||item;
+    const vx=(item.vx||0)*.06,vy=(item.vy||0)*.06;
+    return {item,from:{x:shown.x,y:shown.y},vx,vy,server:true};
+   }
    for(let i=0;i<prior.length;i++){
     if(used.has(i)||identity(prior[i])!==identity(item))continue;
     const d=Math.hypot(item.x-prior[i].x,item.y-prior[i].y);
@@ -20,13 +25,13 @@ export function motionFrame(previous,next,interval=100,displayed=previous){
    return {item,from,vx:(item.x+vx*45-from.x)/duration,vy:(item.y+vy*45-from.y)/duration};
   });
  }
- function sample(track,age){
-  const t=clamp(age,0,duration+65);
-  return {...track.item,x:track.from.x+track.vx*t,y:track.from.y+track.vy*t};
+ for(const key of keys)result[key]=tracks[key].map(t=>({...t.item}));
+ function sample(track,out,age){
+  if(track.server){const t=clamp(age,0,250),blend=1-Math.exp(-t/85);out.x=track.from.x+track.vx*t+(track.item.x+track.vx*45-track.from.x)*blend;out.y=track.from.y+track.vy*t+(track.item.y+track.vy*45-track.from.y)*blend;return;}
+  const t=clamp(age,0,duration+65);out.x=track.from.x+track.vx*t;out.y=track.from.y+track.vy*t;
  }
  return age=>{
-  const result={...next};
-  for(const key of keys)result[key]=tracks[key].map(t=>sample(t,age));
+  for(const key of keys)for(let i=0;i<tracks[key].length;i++)sample(tracks[key][i],result[key][i],age);
   if(next.boss&&previous.boss){const t=clamp(age/duration,0,1);result.boss={...next.boss,x:previous.boss.x+(next.boss.x-previous.boss.x)*t,y:previous.boss.y+(next.boss.y-previous.boss.y)*t};}
   return result;
  };
@@ -59,3 +64,6 @@ export function createShipMotion(initial,now){
 }
 export function damageShake(previousHP,nextHP,now,until=0){return nextHP<previousHP?now+150:until;}
 export function damageOffset(now,until){const left=until-now;if(left<=0)return 0;return Math.sin(left*.22)*4*Math.min(1,left/150);}
+
+export function fitFlightViewport(width,height){const scale=Math.min(width/720,height/1000);return {scale,x:(width-720*scale)/2,y:(height-1000*scale)/2};}
+export function flightTarget(x,y,width,height){const v=fitFlightViewport(width,height);return {x:clamp((x-v.x)/v.scale,0,720),y:clamp((y-v.y)/v.scale,0,1000)};}

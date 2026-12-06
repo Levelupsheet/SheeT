@@ -12,7 +12,7 @@ export default defineConfig({
         const base = resolve('public', folder);
         for (const item of await readdir(base, { withFileTypes: true })) {
           if (folder === 'Sounds' && /^Sonic(?:-audio)?\./i.test(item.name)) continue;
-          if (item.isFile() && /\.(png|jpe?g|gif|ogg|mp4)$/i.test(item.name)) {
+          if (item.isFile() && (/\.(png|jpe?g|gif|ogg|mp4)$/i.test(item.name)||folder==='Sprites'&&item.name==='sheet-icon.svg')) {
             await cp(resolve(base, item.name), resolve(dir, folder, item.name));
           }
         }
