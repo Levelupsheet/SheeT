@@ -24,5 +24,7 @@ test('startup awaits image and bounds practice API wait; signed-in menu does not
  assert.match(menu,/id="sheet-points" hidden/);
  assert.match(menu,/— SP/);
  assert.match(selector,/Number.isSafeInteger\(data.pointsBalance\)/);
- assert.match(menu,/<details id="legend">/);
+ assert.match(menu,/<details id="legend" open>/);
+ assert.doesNotMatch(menu,/Wallet coming soon/);
+ assert.match(selector,/accountStatus.textContent=displayName/);
 });

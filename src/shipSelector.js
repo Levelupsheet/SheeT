@@ -11,6 +11,7 @@ const accountStatus=document.getElementById('ship-account-status');
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let signedIn=false;
+let displayName="Player";
 let saving=false;
 function lockConfirmed(){
  spinButton.disabled=true;
@@ -112,7 +113,7 @@ claimButton.addEventListener('click', async () => {
     if(signedIn){
       const saved=findShip((await shipAction('confirm')).ship);
       if(!saved||saved.shipNum!==candidate.shipNum||saved.color!==candidate.color)throw Error('Save failed');
-      accountStatus.textContent='Signed in';
+      accountStatus.textContent=displayName;
     }
     claimedShip=candidate;
     lockConfirmed();
@@ -129,18 +130,18 @@ async function loadProfile(){
     if(!response.ok)throw Error('Unavailable');
     const data=await response.json();
     signedIn=data.signedIn===true;
+    displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Retry or play as a guest.';
       return;
     }
-    accountStatus.textContent='Signed in';
+    accountStatus.textContent=displayName;
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
     // Only a verified server-provided balance may be displayed; null is unavailable.
     if(Number.isSafeInteger(data.pointsBalance)&&data.pointsBalance>=0){
       document.getElementById('sheet-points-value').textContent=data.pointsBalance.toLocaleString()+' SP';
-      document.getElementById('sheet-points-note').hidden=true;
     }
     const saved=ships.find(s=>s.shipNum===data.ship?.shipNum&&s.color===data.ship?.color);
     if(saved&&!spinButton.disabled&&!selectedShip){
