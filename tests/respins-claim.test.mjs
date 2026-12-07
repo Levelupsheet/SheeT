@@ -22,9 +22,9 @@ test('paid respin shows Claim Ship and preserves the complete collection without
  await new Promise(resolve=>setImmediate(resolve));
  await element('spin-button').events.get('click')();
  assert.equal(element('claim-button').style.display,'inline-block');assert.equal(element('startButton').style.display,'none');
- assert.equal(element('ownedShipCount').textContent,'(2)');assert.equal(balance,196);assert.equal(respinCalls,1);
+ assert.equal(element('ownedShipCount').textContent,'(2/3)');assert.equal(balance,196);assert.equal(respinCalls,1);
  await element('claim-button').events.get('click')();
  assert.equal(selectCalls,1);assert.equal(respinCalls,1);assert.equal(balance,196);
- assert.equal(element('ownedShipCount').textContent,'(2)');assert.equal(module.getSelectedShip().shipNum,2);
+ assert.equal(element('ownedShipCount').textContent,'(2/3)');assert.equal(module.getSelectedShip().shipNum,2);
  assert.equal(element('startButton').style.display,'inline-block');assert.equal(element('claim-button').style.display,'none');
 });

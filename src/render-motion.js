@@ -27,7 +27,7 @@ export function motionFrame(previous,next,interval=100,displayed=previous){
  }
  for(const key of keys)result[key]=tracks[key].map(t=>({...t.item}));
  function sample(track,out,age){
-  if(track.server){const t=clamp(age,0,250),blend=1-Math.exp(-t/85);out.x=track.from.x+track.vx*t+(track.item.x+track.vx*45-track.from.x)*blend;out.y=track.from.y+track.vy*t+(track.item.y+track.vy*45-track.from.y)*blend;return;}
+  if(track.server){const t=clamp(age,0,320),decay=Math.exp(-t/85);out.x=track.item.x+track.vx*(t+45)+(track.from.x-track.item.x-track.vx*45)*decay;out.y=track.item.y+track.vy*(t+45)+(track.from.y-track.item.y-track.vy*45)*decay;return;}
   const t=clamp(age,0,duration+65);out.x=track.from.x+track.vx*t;out.y=track.from.y+track.vy*t;
  }
  return age=>{
@@ -62,8 +62,9 @@ export function createShipMotion(initial,now){
   }
  };
 }
-export function damageShake(previousHP,nextHP,now,until=0){return nextHP<previousHP?now+150:until;}
-export function damageOffset(now,until){const left=until-now;if(left<=0)return 0;return Math.sin(left*.22)*4*Math.min(1,left/150);}
+export function damageShake(previousHP,nextHP,now,until=0){return nextHP<previousHP?now+240:until;}
+export function damageOffset(now,until){const left=until-now;if(left<=0)return 0;return Math.sin(left*.11)*15*Math.min(1,left/240);}
 
 export function fitFlightViewport(width,height){const scale=Math.min(width/720,height/1000);return {scale,x:(width-720*scale)/2,y:(height-1000*scale)/2};}
 export function flightTarget(x,y,width,height){const v=fitFlightViewport(width,height);return {x:clamp((x-v.x)/v.scale,0,720),y:clamp((y-v.y)/v.scale,0,1000)};}
+

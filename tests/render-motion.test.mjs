@@ -27,7 +27,7 @@ test('touch stops at its target and only actual damage triggers brief shake',()=
  let result;
  for(let t=16;t<400;t+=16)result=motion.step(input,t);
  assert.equal(result.x,120);assert.equal(result.y,100);
- assert.equal(damageShake(16,16,50),0);assert.equal(damageShake(16,15,50),200);
+ assert.equal(damageShake(16,16,50),0);assert.equal(damageShake(16,15,50),290);
  assert.equal(damageShake(15,15,100,200),200);assert.equal(damageShake(15,16,100,200),200);assert.equal(damageOffset(201,200),0);
 });
 

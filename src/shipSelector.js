@@ -14,18 +14,18 @@ let signedIn=false;
 let rewardFlights=false;
 export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
-let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,pendingRespin=null;
+let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,pendingRespin=null,ownedShips=[],removeShip=null;
 function lockConfirmed(){
  if(pendingRespin){spinButton.disabled=true;spinButton.textContent='Respin · 500 SP';claimButton.textContent='Claim Ship';claimButton.classList.add('respin-claim');claimButton.style.display='inline-block';startButton.style.display='none';return;}
- spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>=15))||saving;
+ spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>3))||saving;
  spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 500 SP'):'Ship confirmed';
- spinButton.title=!signedIn?'':ownedCount>=15?'All ships collected':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<500?'Earn more SP to respin':'Unlock another ship for 500 SP';
+ spinButton.title=!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<500?'Earn more SP to respin':'Unlock another ship for 500 SP';
  if(!signedIn)spinButton.hidden=true;
  claimButton.style.display='none';claimButton.classList.remove('respin-claim');startButton.style.display='inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
 async function shipAction(action,ship,requestId){
- const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestId?{action,requestId}:ship?{action,ship}:{action})});
+ const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestId?{action,requestId,...(removeShip?{removeShip}:{})}:ship?{action,ship}:{action})});
  const data=await response.json();if(!response.ok){const error=Error(data.error||'Ship action unavailable');error.status=response.status;error.data=data;throw error;}return data;
 }
 const rarities = [
@@ -105,8 +105,11 @@ function setBalance(balance){
  pointsBalance=balance;document.getElementById('sheet-points-value').textContent=balance.toLocaleString()+' SP';
 }
 async function respinShip(){
- if(!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>=15))||saving||pendingRespin)return;
- if(!respinRequest&&!window.confirm('Spend 500 SP to unlock another ship? Your existing ships stay in your collection.'))return;
+ if(!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>3))||saving||pendingRespin)return;
+ if(!respinRequest){
+  if(ownedCount===3){removeShip=await chooseRemoval();if(!removeShip)return;}
+  else {removeShip=null;if(!window.confirm('Spend 500 SP to unlock another ship?'))return;}
+ }
  respinRequest??=crypto.randomUUID();
  saving=true;spinButton.disabled=true;startButton.disabled=true;
  spinButton.textContent='Unlocking…';
@@ -126,6 +129,21 @@ async function respinShip(){
   if(e.status&&e.status<500)respinRequest=null;
   accountStatus.textContent=e.message||'Respin pending. Retry to recover.';
  }finally{saving=false;startButton.disabled=false;lockConfirmed();}
+}
+function chooseRemoval(){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.className='ship-replace-dialog';
+  const heading=document.createElement('h2');heading.textContent='Hangar full · 3 / 3';
+  const desc=document.createElement('p');desc.textContent='Choose a ship to permanently replace. 500 SP will be charged only if the roll succeeds.';
+  const select=document.createElement('select');select.append(new Option('Select ship to remove',''));
+  ownedShips.forEach((s,i)=>select.append(new Option('#'+s.shipNum+' · '+s.rarity,String(i))));
+  const confirm=document.createElement('button');confirm.textContent='Remove and respin · 500 SP';confirm.disabled=true;
+  const cancel=document.createElement('button');cancel.textContent='Cancel';
+  let picked=null;select.onchange=()=>{confirm.disabled=select.value==='';};
+  confirm.onclick=()=>{const s=ownedShips[Number(select.value)];picked={shipNum:s.shipNum,color:s.color};dialog.close();};
+  cancel.onclick=()=>dialog.close();dialog.onclose=()=>{dialog.remove();resolve(picked);};
+  dialog.append(heading,desc,select,confirm,cancel);document.body.append(dialog);dialog.showModal();
+ });
 }
 function setStartingImage() {
   slot.style.backgroundColor = 'transparent';
@@ -214,10 +232,10 @@ export function setClaimedShip(ship) {
 
 export function displayUserClaims(claims) {
   const box=document.getElementById('previousClaimsBox'),list=document.getElementById('previousClaimsList');
-  const owned=claims.map(findShip).filter(Boolean);ownedCount=owned.length;
+  const owned=claims.map(findShip).filter(Boolean);ownedCount=owned.length;ownedShips=owned;
   box.hidden=!signedIn||!owned.length;
   if(box.hidden)return;
-  document.getElementById('ownedShipCount').textContent='('+owned.length+')';
+  document.getElementById('ownedShipCount').textContent='('+owned.length+'/3)';
   list.replaceChildren();
   for(const ship of owned){
     const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
@@ -247,3 +265,4 @@ for(const id of ['legend','previousClaimsBox']){
  const panel=document.getElementById(id);
  panel.addEventListener('toggle',()=>{if(panel.open&&compactMenu.matches)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
 }
+
