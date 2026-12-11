@@ -14,3 +14,29 @@ if (stage3d.active) {
   };
   requestAnimationFrame(follow);
 }
+
+// Ship readout: rarity badge and stat bars built from the confirmed ship line.
+const result = document.getElementById('result');
+if (result) {
+  const panel = document.createElement('div');
+  panel.className = 'ship-readout'; panel.setAttribute('aria-hidden', 'true'); panel.hidden = true;
+  result.after(panel);
+  const RARITY = { Common: 'common', Uncommon: 'uncommon', Rare: 'rare', Epic: 'epic', SHEET: 'sheet' };
+  const render = () => {
+    const m = /#(\d+)\s*·\s*(\w+)\s*·\s*Armor\s*(\d+)\s*·\s*Ammo\s*(\d+)/.exec(result.textContent || '');
+    document.body.classList.toggle('has-readout', Boolean(m));
+    if (!m) { panel.hidden = true; return; }
+    const [, num, rarity, armor, ammo] = m;
+    panel.hidden = false;
+    panel.dataset.rarity = RARITY[rarity] || 'common';
+    panel.innerHTML = '<div class="readout-head"><span class="readout-badge"></span><span class="readout-hull"></span></div>' +
+      '<div class="readout-stat"><span>Armor</span><i><b style="width:' + Math.min(100, armor / 32 * 100) + '%"></b></i><strong></strong></div>' +
+      '<div class="readout-stat"><span>Ammo</span><i><b style="width:' + Math.min(100, ammo / 800 * 100) + '%"></b></i><strong></strong></div>';
+    panel.querySelector('.readout-badge').textContent = rarity;
+    panel.querySelector('.readout-hull').textContent = 'Hull #' + num;
+    const values = panel.querySelectorAll('.readout-stat strong');
+    values[0].textContent = armor; values[1].textContent = ammo;
+  };
+  new MutationObserver(render).observe(result, { childList: true, characterData: true, subtree: true });
+  render();
+}

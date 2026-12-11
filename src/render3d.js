@@ -6,17 +6,28 @@
 import * as THREE from 'three';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, launch: noop };
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, LAYERS = 7;
 const STAGES = [
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
   { streak: 0xcfe4ff, rim: 0x8fc4ff, speed: .7, dim: .12 },
   { streak: 0xffc890, rim: 0xff7a3a, speed: .9, dim: .74 },
-  { streak: 0xfff2d8, rim: 0xffe2b0, speed: 1.1, dim: .7 },
-  { streak: 0xffd080, rim: 0xffb050, speed: 1.4, dim: .5 },
-  { streak: 0xff9a70, rim: 0xff4a2a, speed: 1.7, dim: .36 },
+  { streak: 0xfff2d8, rim: 0xffe2b0, speed: 1.1, dim: .8 },
+  { streak: 0xffd080, rim: 0xffb050, speed: 1.4, dim: .66 },
+  { streak: 0xff9a70, rim: 0xff4a2a, speed: 1.7, dim: .46 },
 ];
+
+// Per-stage grade for the backdrop: colour, contrast, and how far bright gas lifts.
+const LOOKS = {
+  1: { grade: [1, 1, 1], contrast: 1, relief: 0 },
+  2: { grade: [1, 1, 1.05], contrast: 1.1, relief: 140 },
+  3: { grade: [1.08, .95, .82], contrast: 1.5, relief: 220 },
+  4: { grade: [1.15, .78, .55], contrast: 2.4, relief: 170 },
+  5: { grade: [1.2, .72, .45], contrast: 2.1, relief: 200 },
+  6: { grade: [1.3, .62, .5], contrast: 1.6, relief: 240 },
+};
 
 export const stage3d = create();
 
@@ -43,7 +54,8 @@ function build(renderer, canvas, host) {
   host.parentNode.insertBefore(canvas, host);
   renderer.setClearColor(0x000000, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const api = { active: true, frame, idle, toGame, showcase };
+  let launchAt = 0;
+  const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); } };
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; });
 
   const scene = new THREE.Scene();
@@ -371,9 +383,37 @@ function build(renderer, canvas, host) {
   }));
   const streaks = new THREE.LineSegments(streakGeometry, streakMaterial);
   streaks.frustumCulled = false; depth.add(streaks);
+  // Tileable dust sheets at three depths between the flight plane and the backdrop.
+  function tileNoise(size, layer) {
+    const surface = document.createElement('canvas'); surface.width = surface.height = size;
+    const c = surface.getContext('2d'), img = c.createImageData(size, size), lattice = new Float32Array(64 * 64);
+    for (let i = 0; i < lattice.length; i++) lattice[i] = random();
+    const at = (x, y, period) => lattice[((y % period + period) % period) * 64 + ((x % period + period) % period)];
+    const smooth = t => t * t * (3 - 2 * t);
+    const noise = (u, v, period) => {
+      const x = u * period, y = v * period, ix = Math.floor(x), iy = Math.floor(y), fx = smooth(x - ix), fy = smooth(y - iy);
+      const a = at(ix, iy, period), b = at(ix + 1, iy, period), d = at(ix, iy + 1, period), e = at(ix + 1, iy + 1, period);
+      return a + (b - a) * fx + (d - a) * fy + (a - b - d + e) * fx * fy;
+    };
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const f = noise(u, v, 4) * .5 + noise(u, v, 8) * .27 + noise(u, v, 16) * .15 + noise(u, v, 32) * .08;
+      const a = Math.max(0, Math.min(1, (f - .5 - layer * .02) * 3.2));
+      const i = (y * size + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = a * a * 255;
+    }
+    c.putImageData(img, 0, 0);
+    const texture = new THREE.CanvasTexture(surface); texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  }
+  const dustSheets = [0, 1, 2].map(i => {
+    const map = tileNoise(256, i); map.repeat.set(1.4 + i * .5, 1.4 + i * .5);
+    const mesh = new THREE.Mesh(quad, additive(new THREE.MeshBasicMaterial({ map, color: 0xffffff, opacity: .16 - i * .03 })));
+    mesh.userData = { z: -240 - i * 210, speed: .035 - i * .009 }; mesh.frustumCulled = false; mesh.renderOrder = -5 + i; depth.add(mesh);
+    return mesh;
+  });
   // Soft clouds of lit dust drift far below the flight plane.
   const clouds = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 6; i++) {
     const mesh = new THREE.Mesh(quad, additive(new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffffff, opacity: .1 })));
     mesh.userData = { x: random() * 2 - 1, y: random(), z: -380 - random() * 450, size: 320 + random() * 420, speed: .03 + random() * .03, shade: .05 + random() * .07 };
     mesh.frustumCulled = false; depth.add(mesh); clouds.push(mesh);
@@ -395,9 +435,18 @@ function build(renderer, canvas, host) {
   const backVideo = document.getElementById('levelVideo');
   const backMaterial = new THREE.ShaderMaterial({
     depthWrite: false,
-    uniforms: { map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 } },
-    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform sampler2D map;uniform float dim,ready,clock,mode,aspect;varying vec2 vUv;
+    uniforms: { map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 }, relief: { value: 0 }, grade: { value: new THREE.Vector3(1, 1, 1) }, contrast: { value: 1.6 } },
+    // Bright gas lifts out of the surface toward the camera, so the footage has
+    // real relief that shifts in parallax as the camera sways.
+    vertexShader: `uniform sampler2D map;uniform float relief,ready;varying vec2 vUv;varying float vLift;
+      float lum(vec2 p){return dot(texture2D(map,p).rgb,vec3(.3,.55,.15));}
+      void main(){vUv=uv;
+        vec2 e=vec2(.012,0.);
+        float l=(lum(uv)*2.+lum(uv+e.xy)+lum(uv-e.xy)+lum(uv+e.yx)+lum(uv-e.yx))/6.;
+        vLift=l;
+        vec3 p=position;p.z+=l*l*relief*ready;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform sampler2D map;uniform float dim,ready,clock,mode,aspect,contrast;uniform vec3 grade;varying vec2 vUv;varying float vLift;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){return n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08;}
@@ -421,14 +470,27 @@ function build(renderer, canvas, host) {
           float streak=smoothstep(.0,.05,run)*smoothstep(.55,.05,run)*step(.5,seed)*thin;
           vec3 tint=mix(vec3(1.,.5,.16),vec3(1.,.88,.66),h(vec2(lane,3.)));
           c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.3,.12,.04)*exp(-r*7.)*.22+vec3(.012,.01,.014);
-        }else c=pow(texture2D(map,vUv).rgb,vec3(1.6))*ready*1.15;
+        }else c=pow(texture2D(map,vUv).rgb,vec3(contrast))*grade*ready*(1.05+vLift*.35);
         float edge=smoothstep(0.,.12,vUv.x)*smoothstep(1.,.88,vUv.x)*smoothstep(0.,.1,vUv.y)*smoothstep(1.,.9,vUv.y);
         gl_FragColor=vec4(c*pow(1.-dim,2.2)*mix(.2,1.,edge),1.);
         #include <colorspace_fragment>
       }`,
   });
-  const backPlane = new THREE.Mesh(quad, backMaterial);
+  const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 120, 120), backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
+  // The stage 2 nebula is drawn once into a texture instead of every frame.
+  let nebulaTarget = null;
+  function bakeNebula() {
+    if (nebulaTarget) return nebulaTarget.texture;
+    nebulaTarget = new THREE.WebGLRenderTarget(1024, 576, { colorSpace: THREE.SRGBColorSpace });
+    const bakeCamera = new THREE.OrthographicCamera(-.5, .5, .5, -.5, 0, 2), bake = new THREE.Scene();
+    const u = backMaterial.uniforms, saved = { mode: u.mode.value, aspect: u.aspect.value, dim: u.dim.value, relief: u.relief.value };
+    u.mode.value = 2; u.aspect.value = 16 / 9; u.dim.value = 0; u.relief.value = 0;
+    const sheet = new THREE.Mesh(quad, backMaterial); sheet.position.z = -1; bake.add(sheet);
+    renderer.setRenderTarget(nebulaTarget); renderer.render(bake, bakeCamera); renderer.setRenderTarget(null);
+    for (const [k, v] of Object.entries(saved)) u[k].value = v;
+    return nebulaTarget.texture;
+  }
   const stills = new Map();
   let videoTexture = null, backAspect = 16 / 9;
   function stageStill(n) {
@@ -439,9 +501,14 @@ function build(renderer, canvas, host) {
   function placeBackdrop(core) {
     const n = stage >= 6 ? 3 : Math.max(1, Math.min(5, stage || 1));
     backMaterial.uniforms.clock.value = clock;
-    backMaterial.uniforms.mode.value = n === 1 ? 1 : n === 2 ? 2 : 0;
+    backMaterial.uniforms.mode.value = n === 1 ? 1 : 0;
+    const look = LOOKS[stage >= 6 ? 6 : n] || LOOKS[3];
+    backMaterial.uniforms.grade.value.set(...look.grade); backMaterial.uniforms.contrast.value = look.contrast;
+    backMaterial.uniforms.relief.value = reduced.matches ? 0 : look.relief;
     const playing = backVideo && backVideo.readyState >= 2 && !backVideo.paused && backVideo.videoWidth > 0 && (backVideo.currentSrc || backVideo.src || '').includes('stage' + n + '.');
-    if (playing) {
+    if (n === 2) {
+      backMaterial.uniforms.map.value = bakeNebula(); backAspect = 16 / 9; backMaterial.uniforms.ready.value = 1;
+    } else if (playing) {
       if (!videoTexture) { videoTexture = new THREE.VideoTexture(backVideo); videoTexture.colorSpace = THREE.SRGBColorSpace; }
       backMaterial.uniforms.map.value = videoTexture; backAspect = backVideo.videoWidth / backVideo.videoHeight; backMaterial.uniforms.ready.value = 1;
     } else {
@@ -554,7 +621,7 @@ function build(renderer, canvas, host) {
     const jolt = reduced.matches ? 0 : shake * shake * 9;
     camera.fov = FOV + warp * 5; camera.updateProjectionMatrix();
     target.set(sway * PW * .03 + (random() - .5) * jolt, base.targetY + (random() - .5) * jolt, 0);
-    camera.position.set(target.x + sway * PW * .02, base.targetY - Math.sin(TILT) * base.distance, Math.cos(TILT) * base.distance);
+    camera.position.set(target.x + sway * PW * .07, base.targetY - Math.sin(TILT) * base.distance, Math.cos(TILT) * base.distance);
     camera.up.set(reduced.matches ? 0 : sway * .035, 1, 0); camera.lookAt(target); camera.updateMatrixWorld(true);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   }
@@ -568,7 +635,7 @@ function build(renderer, canvas, host) {
     }
     if (changed) {
       cssW = rect.width; cssH = rect.height; PW = width; PH = height;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2));
       renderer.setSize(rect.width, rect.height, false);
       fitCamera(rect.width, rect.height);
       streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
@@ -683,6 +750,12 @@ function build(renderer, canvas, host) {
       const wide = 1 - u.z / 900;
       mesh.position.set(u.x * PW * .6 * wide, (1 - u.y * 2) * PH * .75 * wide, u.z); mesh.scale.setScalar(u.size); mesh.rotateOnAxis(u.axis, u.spin * dt);
     }
+    for (const sheet of dustSheets) {
+      const u = sheet.userData, wide = 1 - u.z / 700;
+      sheet.position.set(0, 0, u.z); sheet.scale.set(PW * 1.9 * wide, PH * 1.9 * wide, 1);
+      sheet.material.map.offset.y += u.speed * dt * mood.speed * (1 + warp * 5) * (reduced.matches ? .1 : 1);
+      sheet.material.color.set(mood.streak);
+    }
     for (const mesh of clouds) {
       const u = mesh.userData; u.y = (u.y + u.speed * dt * mood.speed * (1 + warp * 4)) % 1;
       const wide = 1 - u.z / 900;
@@ -699,7 +772,7 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { running = true; showcaseShip = null; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
+    if (!running) { running = true; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
     if (state.stage !== stage) {
       // Bright backdrops are dimmed so ships, rocks and shots stay readable.
@@ -752,7 +825,7 @@ function build(renderer, canvas, host) {
       if (r.fresh) { r.fresh = false; burst(gx(r.cx), gy(r.cy + 14), 34, shotColor, .12); }
       r.mesh.material.color.set(shotHeat); r.halo.material.color.set(shotColor);
       r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(26, 62, 1);
-      r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(46, 96, 1);
+      r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(34, 72, 1);
     }, (r, silent) => {
       if (boltLeave(r, silent) && r.cy > 6) { spray(gx(r.cx), gy(r.cy), 7, 190, shotColor, 6, .28); burst(gx(r.cx), gy(r.cy), 44, 0xffffff, .2); }
     });
@@ -857,7 +930,7 @@ function build(renderer, canvas, host) {
       if (cssW !== full.width || cssH !== full.height || cssLeft !== 0 || cssTop !== 0 || PW !== full.width || PH !== full.height) {
         cssLeft = cssTop = 0; cssW = full.width; cssH = full.height; PW = full.width; PH = full.height;
         Object.assign(canvas.style, { left: '0px', top: '0px', width: full.width + 'px', height: full.height + 'px' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(full.width, full.height, false);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2)); renderer.setSize(full.width, full.height, false);
         fitCamera(full.width, full.height);
       }
       canvas.style.zIndex = '30'; canvas.style.backgroundColor = 'transparent'; depth.visible = false;
@@ -871,15 +944,18 @@ function build(renderer, canvas, host) {
       if (a) {
         const center = a.clone(), edge = toWorld(r.left + r.width, r.top + r.height / 2);
         const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, height = span * .78, width = height * Math.min(1.15, Math.max(.45, record.aspect));
-        playerShip.visible = record.ready;
-        playerShip.position.set(center.x, center.y + Math.sin(clock * 1.7) * span * .03, 0);
+        // Launch: the ship straightens, flares its engines and rockets off the top.
+        const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k;
+        playerShip.visible = record.ready && k < 1;
+        playerShip.position.set(center.x, center.y + Math.sin(clock * 1.7) * span * .03 * (1 - k) + boost * span * 9, boost * 260);
         playerShip.scale.set(width, height, width * .2);
-        playerShip.rotation.set(-.25 + .1 * Math.sin(clock * .9), Math.sin(clock * .8) * .85, Math.sin(clock * .8) * -.08);
+        playerShip.rotation.set((-.25 + .1 * Math.sin(clock * .9)) * (1 - k) - k * .5, Math.sin(clock * .8) * .85 * (1 - k), Math.sin(clock * .8) * -.08 * (1 - k));
+        if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(center.x + (random() - .5) * width * .3, playerShip.position.y - height * .5, playerShip.position.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
         aimShip(playerShip, record, rimColor.set(0xff9a4a), 0);
         engines.forEach((glow, i) => {
           const side = (i ? 1 : -1) * width * .16 * Math.cos(playerShip.rotation.y), flick = .85 + .15 * Math.sin(clock * 47 + i);
           glow.visible = record.ready; glow.material.color.set(0x74c8ff);
-          glow.position.set(center.x + side, playerShip.position.y - height * .52, -3); glow.scale.set(width * .4 * flick, width * .75 * flick, 1);
+          glow.visible = playerShip.visible; glow.position.set(center.x + side, playerShip.position.y - height * .52, playerShip.position.z - 3); glow.scale.set(width * .4 * flick * (1 + k * 1.5), width * .75 * flick * (1 + k * 4), 1);
         });
       }
     } else poseCamera(dt);
