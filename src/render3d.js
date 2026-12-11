@@ -12,8 +12,8 @@ const STAGES = [
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
   { streak: 0xcfe4ff, rim: 0x8fc4ff, speed: .7, dim: .12 },
-  { streak: 0xffc890, rim: 0xff7a3a, speed: .9, dim: .34 },
-  { streak: 0xfff2d8, rim: 0xffe2b0, speed: 1.1, dim: .58 },
+  { streak: 0xffc890, rim: 0xff7a3a, speed: .9, dim: .74 },
+  { streak: 0xfff2d8, rim: 0xffe2b0, speed: 1.1, dim: .7 },
   { streak: 0xffd080, rim: 0xffb050, speed: 1.4, dim: .5 },
   { streak: 0xff9a70, rim: 0xff4a2a, speed: 1.7, dim: .36 },
 ];
@@ -350,7 +350,7 @@ function build(renderer, canvas, host) {
     const base = [], speed = [], end = [];
     for (let i = 0; i < STREAKS; i++) {
       const near = i % 9 === 0;   // a few motes pass above the plane
-      const x = random() * 2 - 1, y = random() * 2 - 1, z = near ? 40 + random() * 140 : -60 - random() * random() * 1500, v = (near ? 1.7 : .35 + random() * .9);
+      const x = random() * 2 - 1, y = random() * 2 - 1, z = near ? 40 + random() * 140 : -60 - random() * random() * 780, v = (near ? 1.7 : .35 + random() * .9);
       for (const e of [0, 1]) { base.push(x, y, z); speed.push(v); end.push(e); }
     }
     streakGeometry.setAttribute('position', new THREE.Float32BufferAttribute(base, 3));
@@ -375,7 +375,7 @@ function build(renderer, canvas, host) {
   const clouds = [];
   for (let i = 0; i < 10; i++) {
     const mesh = new THREE.Mesh(quad, additive(new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffffff, opacity: .1 })));
-    mesh.userData = { x: random() * 2 - 1, y: random(), z: -380 - random() * 600, size: 320 + random() * 420, speed: .03 + random() * .03, shade: .05 + random() * .07 };
+    mesh.userData = { x: random() * 2 - 1, y: random(), z: -380 - random() * 450, size: 320 + random() * 420, speed: .03 + random() * .03, shade: .05 + random() * .07 };
     mesh.frustumCulled = false; depth.add(mesh); clouds.push(mesh);
   }
   // Dark drifting boulders far below sell the height of the flight plane.
@@ -383,8 +383,90 @@ function build(renderer, canvas, host) {
   const farMaterial = new THREE.MeshStandardMaterial({ color: 0x1c212c, vertexColors: true, flatShading: true, roughness: 1, transparent: true, opacity: .55 });
   for (let i = 0; i < 7; i++) {
     const mesh = new THREE.Mesh(rockShapes[i % 6], farMaterial);
-    mesh.userData = { x: random() * 2 - 1, y: random(), z: -520 - random() * 700, size: 10 + random() * 22, speed: .02 + random() * .035, axis: new THREE.Vector3(random() - .5, random() - .5, random() - .5).normalize(), spin: .1 + random() * .4 };
+    mesh.userData = { x: random() * 2 - 1, y: random(), z: -420 - random() * 420, size: 10 + random() * 22, speed: .02 + random() * .035, axis: new THREE.Vector3(random() - .5, random() - .5, random() - .5).normalize(), spin: .1 + random() * .4 };
     depth.add(mesh); farRocks.push(mesh);
+  }
+
+  // ---------- stage backdrop, set deep below the flight plane ----------
+  // The stage footage becomes a surface in the scene rather than a flat screen
+  // behind it: it recedes with the camera tilt and shifts against the flight
+  // plane as the camera sways. On gravity stages the orb is kept under the core.
+  const BACK_Z = -900;
+  const backVideo = document.getElementById('levelVideo');
+  const backMaterial = new THREE.ShaderMaterial({
+    depthWrite: false,
+    uniforms: { map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 } },
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform sampler2D map;uniform float dim,ready,clock,mode,aspect;varying vec2 vUv;
+      float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      float fbm(vec2 p){return n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08;}
+      vec3 stars(vec2 p,float cell){vec2 g=floor(p/cell),f=fract(p/cell)-.5;float k=h(g);if(k<.86)return vec3(0.);
+        vec2 o=vec2(h(g+1.7),h(g+3.1))-.5;float d=length(f-o*.6);return mix(vec3(1.,.85,.7),vec3(.7,.85,1.),h(g+5.))*smoothstep(.09,0.,d)*(.6+.4*sin(clock*2.+k*40.));}
+      void main(){
+        vec3 c;
+        vec2 q=(vUv-vec2(.5,.62))*vec2(aspect,1.);
+        if(mode>1.5){
+          // Deep field: drifting nebula with two layers of stars.
+          vec2 p=vUv*vec2(aspect,1.)*3.+vec2(0.,clock*.02);
+          float neb=fbm(p*1.2+fbm(p*.7+clock*.01)*1.5);
+          c=mix(vec3(.01,.015,.04),vec3(.12,.16,.36),smoothstep(.35,.85,neb))+vec3(.32,.14,.36)*smoothstep(.62,.95,fbm(p*2.3-3.))*.6;
+          c+=stars(vUv*vec2(aspect,1.)*900.+vec2(0.,clock*14.),14.)+stars(vUv*vec2(aspect,1.)*600.+vec2(0.,clock*6.),20.)*.6;
+        }else if(mode>.5){
+          // Hyperspace: streaks rushing out of the vanishing point in depth.
+          float a=atan(q.y,q.x),r=length(q);
+          float al=(a+3.1416)/6.2832*240.,lane=floor(al),seed=h(vec2(lane,7.));
+          float thin=smoothstep(.42,.0,abs(fract(al)-.5));
+          float run=fract(.32/max(r,.02)*(.5+seed*.5)-clock*(.7+seed*1.1)+seed*9.);
+          float streak=smoothstep(.0,.05,run)*smoothstep(.55,.05,run)*step(.5,seed)*thin;
+          vec3 tint=mix(vec3(1.,.5,.16),vec3(1.,.88,.66),h(vec2(lane,3.)));
+          c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.3,.12,.04)*exp(-r*7.)*.22+vec3(.012,.01,.014);
+        }else c=pow(texture2D(map,vUv).rgb,vec3(1.6))*ready*1.15;
+        float edge=smoothstep(0.,.12,vUv.x)*smoothstep(1.,.88,vUv.x)*smoothstep(0.,.1,vUv.y)*smoothstep(1.,.9,vUv.y);
+        gl_FragColor=vec4(c*pow(1.-dim,2.2)*mix(.2,1.,edge),1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const backPlane = new THREE.Mesh(quad, backMaterial);
+  backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
+  const stills = new Map();
+  let videoTexture = null, backAspect = 16 / 9;
+  function stageStill(n) {
+    if (!stills.has(n)) stills.set(n, sprite('/Levels/stage' + n + '.jpg', 1024));
+    return stills.get(n);
+  }
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]], cornerHit = new THREE.Vector3(), backPlaneMath = new THREE.Plane(new THREE.Vector3(0, 0, 1), -BACK_Z);
+  function placeBackdrop(core) {
+    const n = stage >= 6 ? 3 : Math.max(1, Math.min(5, stage || 1));
+    backMaterial.uniforms.clock.value = clock;
+    backMaterial.uniforms.mode.value = n === 1 ? 1 : n === 2 ? 2 : 0;
+    const playing = backVideo && backVideo.readyState >= 2 && !backVideo.paused && backVideo.videoWidth > 0 && (backVideo.currentSrc || backVideo.src || '').includes('stage' + n + '.');
+    if (playing) {
+      if (!videoTexture) { videoTexture = new THREE.VideoTexture(backVideo); videoTexture.colorSpace = THREE.SRGBColorSpace; }
+      backMaterial.uniforms.map.value = videoTexture; backAspect = backVideo.videoWidth / backVideo.videoHeight; backMaterial.uniforms.ready.value = 1;
+    } else {
+      const still = stageStill(n);
+      backMaterial.uniforms.map.value = still.texture; backAspect = still.aspect; backMaterial.uniforms.ready.value = still.ready ? 1 : 0;
+    }
+    // Where the anchor of the footage should appear on screen.
+    let anchorU = .5, anchorV = .5;
+    ndc.set(0, 0);
+    if (core) { anchorU = .485; anchorV = .5; const p = new THREE.Vector3(gx(core.x), gy(core.y), 0).project(camera); ndc.set(p.x, p.y); }
+    ray.setFromCamera(ndc, camera);
+    const anchor = ray.ray.intersectPlane(backPlaneMath, new THREE.Vector3());
+    if (!anchor) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of corners) {
+      ray.setFromCamera(ndc.set(x * 1.04, y * 1.04), camera);
+      if (!ray.ray.intersectPlane(backPlaneMath, cornerHit)) continue;
+      minX = Math.min(minX, cornerHit.x); maxX = Math.max(maxX, cornerHit.x); minY = Math.min(minY, cornerHit.y); maxY = Math.max(maxY, cornerHit.y);
+    }
+    let width = Math.max((anchor.x - minX) / anchorU, (maxX - anchor.x) / (1 - anchorU));
+    width = Math.max(width, backAspect * Math.max((anchor.y - minY) / anchorV, (maxY - anchor.y) / (1 - anchorV))) * 1.06;
+    const height = width / backAspect;
+    backMaterial.uniforms.aspect.value = backAspect;
+    backPlane.scale.set(width, height, 1);
+    backPlane.position.set(anchor.x + (.5 - anchorU) * width, anchor.y + (.5 - anchorV) * height, BACK_Z);
   }
 
   // ---------- hazards and instruments on the plane ----------
@@ -617,11 +699,11 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { running = true; showcaseShip = null; depth.visible = true; canvas.style.zIndex = '1'; last = 0; }
+    if (!running) { running = true; showcaseShip = null; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
     if (state.stage !== stage) {
       // Bright backdrops are dimmed so ships, rocks and shots stay readable.
-      canvas.style.backgroundColor = 'rgba(4,5,12,' + STAGES[Math.max(0, Math.min(6, state.stage))].dim + ')';
+      backMaterial.uniforms.dim.value = STAGES[Math.max(0, Math.min(6, state.stage))].dim;
       if (stage) { warp = 1; wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.2, STAGES[Math.max(0, Math.min(6, state.stage))].rim, 1.1); }
       stage = state.stage;
     }
@@ -733,6 +815,7 @@ function build(renderer, canvas, host) {
     } else burnWall.visible = false;
 
     poseCamera(dt);
+    placeBackdrop(state.core);
     renderer.render(scene, camera);
     if (!loop) loop = requestAnimationFrame(idleLoop);
   }
@@ -744,7 +827,7 @@ function build(renderer, canvas, host) {
       for (let i = 0; i < 4; i++) burst(x + (random() - .5) * 50, y + (random() - .5) * 50, 130 + random() * 90, 0xffffff, .5 + random() * .3);
       ring(x, y, 20, 320, 0xffb070, .8); spray(x, y, 60, 380, 0xff9a4a, 9, .9); shards(x, y, 90, 0x55606e, 9);
     }
-    running = false; pilot.seen = false; pilot.hp = null; stage = 0;
+    running = false; pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
     clear(enemies, enemyLeave); clear(shots, boltLeave); clear(hostile, boltLeave);
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
