@@ -18,6 +18,7 @@ export default defineConfig({
         }
       }
       await copyFile("node_modules/vite/LICENSE.md", resolve(dir, "VITE-LICENSE.txt"));
+      await copyFile("node_modules/three/LICENSE", resolve(dir, "THREE-LICENSE.txt"));
     }
   }]
 });

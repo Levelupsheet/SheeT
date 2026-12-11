@@ -3,7 +3,8 @@ import {shipLoadout} from './abyss-loadout.js';
 
 import {authorityPreviewAllowed,runAuthority} from './authority-client.js';
 import {beginPractice,finishPractice,practiceLabel,abandonPractice} from './practice-run.js';
-import { applyGravityPull } from './gravity.js';
+import { applyGravityPull, gravityCore } from './gravity.js';
+import { stage3d } from './render3d.js';
 import { updateBackground } from './levels.js';
 import { getSelectedShip, selectedShip, isShipAccountSignedIn } from './shipSelector.js';
 import { updateScore, updateHealthBar, maxBarWidth, maxHP } from './UI.js';
@@ -497,7 +498,23 @@ gameLoop = function () {
 
     updateAmmoDisplay();
     checkUpgradeTimeout();
+    present();
 };
+
+// Hand the finished frame to the 3D stage. Presentation only.
+powerup.kind = 'ammo'; timePowerup.kind = 'time';
+function present() {
+  if (!stage3d.active) return;
+  const stage = levelRef.value;
+  stage3d.frame({
+    width: canvas.width, height: canvas.height, stage, upgraded,
+    player: { x: player.x, y: player.y, width: player.width, height: player.height, image: playerImg.src, hp: player.hp, maxHP: player.maxHP, time: getTimeLeft(), bars: true },
+    enemies: meteors, bullets, enemyBullets, boss,
+    powerups: [powerup, timePowerup].filter(item => item.active),
+    core: stage === 3 || stage === 6 ? gravityCore(canvas, document.getElementById('levelBackdrop'), document.getElementById('levelVideo'), stage) : null,
+    burnX: stage === 4 ? canvas.width * .82 : undefined
+  });
+}
 
 
 

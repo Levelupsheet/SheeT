@@ -6,6 +6,7 @@ import {renderFlightReport,updateFlightReceipt} from './practice-run.js';
 import {rewardFlightsEnabled} from './shipSelector.js';
 import {setLevel,resizePlayfield} from './state.js';
 import {updateBackground} from './levels.js';
+import {stage3d} from './render3d.js';
 const W=720,H=1000;
 const assets=new Map();
 function sprite(name){if(!assets.has(name)){const img=new Image();img.src='/Sprites/'+name;assets.set(name,img);}return assets.get(name);}
@@ -55,7 +56,7 @@ export async function runAuthority(){
    restart.disabled=false;
   }
  };
- function moveTarget(event){const r=canvas.getBoundingClientRect();target=flightTarget(event.clientX-r.left,event.clientY-r.top,r.width,r.height);}
+ function moveTarget(event){const r=canvas.getBoundingClientRect();target=stage3d.toGame(event.clientX,event.clientY)||flightTarget(event.clientX-r.left,event.clientY-r.top,r.width,r.height);}
  function capture(event){event.preventDefault();event.stopImmediatePropagation();}
  listen(window,'keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))return;capture(e);keys.add(e.code);if(e.code==='Space')firePulse=true;else target=null;},true);
  listen(window,'keyup',e=>{if(!keys.has(e.code))return;capture(e);keys.delete(e.code);},true);
@@ -77,6 +78,14 @@ export async function runAuthority(){
   if(done)return;
   const visual=sample(now-received),pilot=shipMotion.step(input(),now);
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(stage3d.active){
+   // Same verified snapshot, drawn by the 3D stage. No state is produced here.
+   if(stage!==state.stage){stage=state.stage;setLevel(stage);updateBackground();}
+   stage3d.frame({width:W,height:H,stage:state.stage,upgraded:state.upgraded,
+    player:{x:pilot.x,y:pilot.y,width:pilot.width,height:pilot.height,hp:state.player.hp,maxHP:state.player.maxHP,image:'/Sprites/playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png')},
+    enemies:visual.enemies,bullets:visual.bullets,enemyBullets:visual.enemyBullets,powerups:visual.powerups,boss:visual.boss||null});
+   raf=requestAnimationFrame(render);return;
+  }
   const view=fitFlightViewport(canvas.width,canvas.height);
   if(view.x>2){ctx.fillStyle='#0b090c24';ctx.fillRect(0,0,view.x,canvas.height);ctx.fillRect(canvas.width-view.x,0,view.x,canvas.height);ctx.strokeStyle='#eeb87845';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(view.x,0);ctx.lineTo(view.x,canvas.height);ctx.moveTo(canvas.width-view.x,0);ctx.lineTo(canvas.width-view.x,canvas.height);ctx.stroke();}
   ctx.save();ctx.setTransform(view.scale,0,0,view.scale,view.x,view.y);ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();

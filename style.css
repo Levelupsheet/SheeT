@@ -694,3 +694,9 @@ body.playing #universe-return{z-index:999;pointer-events:auto;box-sizing:border-
 @media(max-width:650px),(any-pointer:coarse){body.playing #universe-return{width:44px;height:44px;min-height:44px;padding:0;right:6px}body.playing #flightHud{box-sizing:border-box;width:calc(100% - 64px);right:auto;left:6px}body.playing #flightHud :is(#timerDisplay,#ammoDisplay){font-size:9px;padding:2px}}
 .ship-replace-dialog{background:#171217;color:#ffe0bd;border:1px solid #b87943;border-radius:18px;padding:20px;width:min(90vw,400px);box-sizing:border-box;max-height:85dvh;overflow:auto;font-family:system-ui}
 .ship-replace-dialog::backdrop{background:#000a}.ship-replace-dialog select,.ship-replace-dialog button{display:block;width:100%;min-height:44px;margin:12px 0;padding:8px;border:1px solid #b87943;border-radius:8px;background:#352319;color:#ffe0bd;font:inherit}.ship-replace-dialog button:disabled{opacity:.45}
+
+/* 3D stage: the WebGL layer sits under the input canvas; the menu ship turns in its frame. */
+#gameCanvas3d{background:radial-gradient(ellipse at 50% 55%,transparent 45%,rgba(3,4,10,.5) 100%)}
+body.hangar-3d #slot img{opacity:0}
+body.hangar-3d #slot{box-shadow:inset 0 0 26px #ffb36a33,0 0 18px #ff8a3a22}
+body.hangar-3d #gameCanvas3d{background:none}

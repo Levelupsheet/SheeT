@@ -37,3 +37,11 @@ Short effects are converted from their original OGG files to AAC MP4, predecoded
 
 ## SheeT ID and saved ship (2026-12-04)
 When launched under the managed production/staging service port, Abyss may redirect through the OndaSheeT Google identity broker. The browser holds an opaque secure host-only session cookie, not Google tokens. Short-lived code redemption uses a state cookie and PKCE verifier, with the ship profile saved server-side by the verified identity subject. Only the fixed 15 cosmetic ship selections can be saved; no reward, claim, or score API is restored. Guest gameplay remains available if the identity service is unavailable. Sign-out revokes the scoped Abyss session only. Handler fixture test passed; real Google login and database-backed restoration on another device await EC2 deployment.
+
+## 2.5D stage (2026-12-11)
+- Gameplay is drawn by `src/render3d.js` (three.js) on a WebGL canvas placed under the existing input canvas. Rules, hit tests, scoring, timers, audio and inputs are unchanged: local play (`engine.js`) and verified flights (`authority-client.js`) both hand their finished frame to `stage3d.frame()`.
+- Everything that matters to play sits on one flat plane seen through a tilted perspective camera, and touches are mapped back on to that plane through the same camera (`stage3d.toGame`), so the ship still goes where the finger is.
+- Ships and pickups are the original sprites extruded into banking slabs; meteors are low-poly 3D rocks; rogue meteors are molten; shots are glowing bolts; hits, kills, pickups, stage changes and the boss have particle, ring and debris effects; a parallax starfield, dust clouds and edge rails give depth. Stage backdrops are dimmed where they are bright.
+- The menu ship turns in 3D inside its frame (`src/hangar3d.js`).
+- Fallback: without WebGL, after a lost context, or with `?render=2d`, the original 2D canvas drawing runs unchanged.
+- Verified here in headless Chromium at 390x844 and desktop sizes for guest play (stages 1-6, boss, death) and for verified flights against the Onda simulation. Real iPhone Safari frame rate is not yet checked.

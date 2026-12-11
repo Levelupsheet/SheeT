@@ -6,8 +6,21 @@ import { upgraded } from './powerups.js';
 import { player } from './playerimg.js';
 import { createGamepadFire } from './gamepad-fire.js';
 
+import { stage3d } from './render3d.js';
+
 export const canvas = document.getElementById("gameCanvas");
-export const ctx = canvas.getContext("2d");
+const surface = canvas.getContext("2d");
+const silent = () => {};
+// While the 3D stage is drawing, the engine's 2D draw calls are ignored. If WebGL
+// is unavailable or lost, the same calls reach the original canvas unchanged.
+export const ctx = stage3d.active ? new Proxy(surface, {
+  get(target, name) {
+    if (stage3d.active) return silent;
+    const value = target[name];
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+  set(target, name, value) { if (!stage3d.active) target[name] = value; return true; }
+}) : surface;
 export function resizePlayfield() {
   const rect = canvas.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
@@ -132,7 +145,8 @@ document.addEventListener('keydown', e => {
 
 function pointAt(event) {
   const rect = canvas.getBoundingClientRect();
-  touchTarget = {
+  // The 3D stage maps the touch through its camera on to the flight plane.
+  touchTarget = stage3d.toGame(event.clientX, event.clientY) || {
     x: (event.clientX - rect.left) * canvas.width / rect.width,
     y: (event.clientY - rect.top) * canvas.height / rect.height
   };
