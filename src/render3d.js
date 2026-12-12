@@ -4,9 +4,10 @@
 // sees and what the engine tests line up exactly, and touches are mapped back on
 // to that plane through the same camera.
 import * as THREE from 'three';
+import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, launch: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, launch: noop, setQuality: noop };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, LAYERS = 7;
 const STAGES = [
@@ -55,7 +56,10 @@ function build(renderer, canvas, host) {
   renderer.setClearColor(0x000000, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let launchAt = 0;
-  const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); } };
+  let saver = false;
+  const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
+    setQuality(mode) { saver = mode === 'saver' || (mode === 'auto' && COARSE && (navigator.hardwareConcurrency || 8) <= 4); cssW = 0; } };
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE ? 1.5 : 2);
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; });
 
   const scene = new THREE.Scene();
@@ -328,6 +332,7 @@ function build(renderer, canvas, host) {
   particles.frustumCulled = false; particles.renderOrder = 5; world.add(particles);
   const tintScratch = new THREE.Color();
   function spark(x, y, z, vx, vy, vz, span, size, color, drag = 1.5) {
+    if (saver && random() < .5) return;
     const i = P.next; P.next = (i + 1) % MAXP;
     P.p[i * 3] = x; P.p[i * 3 + 1] = y; P.p[i * 3 + 2] = z;
     P.v[i * 3] = vx; P.v[i * 3 + 1] = vy; P.v[i * 3 + 2] = vz;
@@ -580,6 +585,26 @@ function build(renderer, canvas, host) {
   const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
   const bossShip = ships.take(); bossShip.visible = false;
   const bossGlow = glows.take(); bossGlow.visible = false;
+  // Laser beam: a hot core with a coloured sheath that crawls upward.
+  const beamMaterial = () => additive(new THREE.ShaderMaterial({
+    uniforms: { core: { value: new THREE.Color(0xffffff) }, tint: { value: new THREE.Color(0xff3a9a) }, clock: { value: 0 }, power: { value: 1 } },
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform vec3 core,tint;uniform float clock,power;varying vec2 vUv;
+      void main(){float x=abs(vUv.x-.5)*2.;float ripple=.75+.25*sin(vUv.y*60.-clock*40.)*sin(vUv.y*13.+clock*9.);
+        float hot=smoothstep(.34,0.,x);float sheath=smoothstep(1.,.1,x)*ripple;float tip=smoothstep(1.,.97,vUv.y);
+        vec3 c=(core*hot*1.6+tint*sheath)*power*(1.-tip*.8)*smoothstep(0.,.03,vUv.y);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*.6);}`,
+  }));
+  const beam = new THREE.Mesh(quad, beamMaterial()); beam.visible = false; beam.frustumCulled = false; beam.renderOrder = 4; world.add(beam);
+  const beamGlow = glows.take(); beamGlow.visible = false;
+  // Extraction: a tractor column over the ship.
+  const tractor = new THREE.Mesh(quad, beamMaterial()); tractor.visible = false; tractor.frustumCulled = false; world.add(tractor);
+  tractor.material.uniforms.core.value.set(0xd8fff6); tractor.material.uniforms.tint.value.set(0x3affd0);
+  const magnetRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64, 1, 0, Math.PI * 1.6), additive(new THREE.MeshBasicMaterial({ color: 0xffc94a, side: THREE.DoubleSide })));
+  magnetRing.visible = false; world.add(magnetRing);
+  // Loot shards: small spinning crystals.
+  const crystalGeometry = new THREE.OctahedronGeometry(1, 0);
+  const crystals = pool(() => { const mesh = new THREE.Mesh(crystalGeometry, new THREE.MeshStandardMaterial({ color: 0x7ff3ff, emissive: 0x1bb8d8, emissiveIntensity: .9, roughness: .2, metalness: .3, flatShading: true })); world.add(mesh); return mesh; });
+  const SHARD_TINTS = [0x7ff3ff, 0x7ff3ff, 0x8ab8ff, 0xb48aff, 0xff8ae0, 0xffb06a, 0xffe06a, 0x8aff9a, 0x6affe8, 0xff6a6a, 0xffffff];
 
   // ---------- state ----------
   let PW = 390, PH = 700, cssW = 0, cssH = 0, cssLeft = -1, cssTop = -1;
@@ -587,7 +612,8 @@ function build(renderer, canvas, host) {
   const base = { distance: 1000, targetY: 0 };
   const target = new THREE.Vector3(), rimColor = new THREE.Color(0xff9a4a);
   let last = 0, clock = 0, travel = 0, shake = 0, warp = 0, stage = 0, lastFrame = 0, running = false, loop = 0;
-  const enemies = new Map(), shots = new Map(), hostile = new Map(), pickups = new Map();
+  const enemies = new Map(), shots = new Map(), hostile = new Map(), pickups = new Map(), loot = new Map(), rockets = new Map();
+  let level = 0, novaSeq = 0, finalStatus = null;
   const pilot = { x: 0, y: 0, bank: 0, pitch: 0, hp: null, seen: false };
   let bossState = null, showcaseShip = null;
 
@@ -635,7 +661,7 @@ function build(renderer, canvas, host) {
     }
     if (changed) {
       cssW = rect.width; cssH = rect.height; PW = width; PH = height;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2));
+      renderer.setPixelRatio(pixelRatio());
       renderer.setSize(rect.width, rect.height, false);
       fitCamera(rect.width, rect.height);
       streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
@@ -774,11 +800,16 @@ function build(renderer, canvas, host) {
     if (!resize(state.width, state.height)) return;
     if (!running) { running = true; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
-    if (state.stage !== stage) {
+    const lvl = state.level || state.stage;
+    if (state.stage !== stage || lvl !== level) {
       // Bright backdrops are dimmed so ships, rocks and shots stay readable.
       backMaterial.uniforms.dim.value = STAGES[Math.max(0, Math.min(6, state.stage))].dim;
-      if (stage) { warp = 1; wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.2, STAGES[Math.max(0, Math.min(6, state.stage))].rim, 1.1); }
-      stage = state.stage;
+      if (level) { warp = 1; wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.2, STAGES[Math.max(0, Math.min(6, state.stage))].rim, 1.1); }
+      stage = state.stage; level = lvl;
+    }
+    if (Number.isFinite(state.novaSeq) && state.novaSeq !== novaSeq) {
+      if (novaSeq || state.novaSeq === 1) { wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.6, 0xffe27a, 1); ring(gx(pilot.x), gy(pilot.y), 30, 600, 0xfff2c0, .8); burst(gx(pilot.x), gy(pilot.y), 500, 0xffe9a0, .6); shake = 1; }
+      novaSeq = state.novaSeq;
     }
     const dt = step(lastFrame);
 
@@ -791,8 +822,9 @@ function build(renderer, canvas, host) {
       pilot.bank += (Math.max(-1, Math.min(1, vx / 9)) - pilot.bank) * .16;
       pilot.pitch += (Math.max(-1, Math.min(1, vy / 9)) - pilot.pitch) * .16;
       const record = sprite(p.image, 512);
-      playerShip.visible = true;
-      playerShip.position.set(gx(cx), gy(cy), 0);
+      playerShip.visible = !(p.hurt && Math.floor(clock * 14) % 2);
+      const lift = state.extract ? state.extract.progress ** 3 * 40 : 0;
+      playerShip.position.set(gx(cx), gy(cy), lift);
       playerShip.scale.set(p.width, p.height, p.width * .17);
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
       if (Number.isFinite(p.hp)) {
@@ -801,33 +833,93 @@ function build(renderer, canvas, host) {
         pilot.hp = p.hp;
       }
       aimShip(playerShip, record, rimColor, Math.max(0, shield.material.uniforms.power.value - .9) * .6);
-      const power = shield.material.uniforms.power.value = Math.max(0, shield.material.uniforms.power.value - dt * 2.2);
+      const buffShield = state.buffs?.shield > 0;
+      let power = shield.material.uniforms.power.value = Math.max(buffShield ? .55 + .12 * Math.sin(clock * 5) : 0, shield.material.uniforms.power.value - dt * 2.2);
+      if (buffShield && power < .9 && shield.material.uniforms.tint.value.getHex() !== 0x6fd8ff) shield.material.uniforms.tint.value.set(0x6fd8ff);
       shield.visible = power > .01; shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
       const thrust = 1 - pilot.pitch * .35, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
         const side = (i ? 1 : -1) * p.width * .16 * Math.cos(pilot.bank * .75);
-        glow.visible = true; glow.material.color.set(state.upgraded ? 0x7dffb0 : 0x74c8ff);
+        glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : 0x74c8ff);
         glow.position.set(gx(cx) + side, gy(cy + p.height * .52), -3); glow.scale.set(p.width * .42 * flick, p.width * .8 * thrust * flick, 1);
-        if (!reduced.matches) spark(gx(cx) + side + (random() - .5) * 4, gy(cy + p.height * .5), -2, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.upgraded ? 0x58ff9a : 0x4aa8ff, .4);
+        if (!reduced.matches) spark(gx(cx) + side + (random() - .5) * 4, gy(cy + p.height * .5), -2, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
         const ratio = p.hp / Math.max(1, p.maxHP), blink = Math.floor(clock * 10) % 2;
         placeBar(armorBar, p.x + 12, p.y + p.height + 6, p.width - 24, 5, ratio, ratio <= .35 ? (blink ? 0xff3a2a : 0x8a1408) : ratio <= .7 ? 0xffa02a : 0x35e06a);
         placeBar(timeBar, p.x + 12, p.y + p.height + 14, p.width - 24, 3, Math.min(1, p.time / 100), p.time <= 15 ? (Math.floor(clock * 4) % 2 ? 0xff3a2a : 0xaa1408) : 0xffcc00);
       } else { armorBar.group.visible = false; timeBar.group.visible = false; }
+      // Magnet field and extraction column.
+      magnetRing.visible = state.buffs?.magnet > 0;
+      if (magnetRing.visible) { magnetRing.position.set(gx(cx), gy(cy), -1); magnetRing.scale.setScalar(p.width * (1.05 + .06 * Math.sin(clock * 6))); magnetRing.rotation.z = clock * 2.4; magnetRing.material.opacity = .5; }
+      tractor.visible = Boolean(state.extract);
+      if (state.extract) {
+        const k = state.extract.progress;
+        tractor.position.set(gx(cx), gy(cy) + PH * .5, -2); tractor.scale.set(p.width * (1.4 - k * .6), PH, 1);
+        tractor.material.uniforms.clock.value = clock; tractor.material.uniforms.power.value = .35 + k * .9;
+        if (random() < .7) spark(gx(cx) + (random() - .5) * p.width * 1.2, gy(cy) - p.height * .4, 4, 0, 420 + random() * 300, 0, .5, 9 + random() * 6, 0x7fffe0, .3);
+        if (Math.floor(clock * 3) !== Math.floor((clock - dt) * 3)) ring(gx(cx), gy(cy), p.width * 1.6, p.width * .5, 0x7fffe0, .33);
+      }
+      if (state.status === 'extracted' && finalStatus !== 'extracted') {
+        finalStatus = 'extracted'; playerShip.visible = false; engines.forEach(m => { m.visible = false; }); tractor.visible = false;
+        wave(gx(cx), gy(cy), PW * 1.4, 0x7fffe0, .9); ring(gx(cx), gy(cy), 10, 260, 0xd8fff6, .6); burst(gx(cx), gy(cy), 300, 0xd8fff6, .5);
+        for (let i = 0; i < 40; i++) spark(gx(cx) + (random() - .5) * 30, gy(cy), 6, (random() - .5) * 80, 900 + random() * 900, 0, .6, 14, 0x9ffff0, .2);
+      }
     }
 
     // Enemies, shots and pickups
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
-    const shotColor = state.upgraded ? 0x39ff7a : 0xff3b2e, shotHeat = state.upgraded ? 0xdfffe6 : 0xffe9d6;
-    sync(state.bullets, shots, boltEnter(shotColor, shotHeat), (r, b) => {
+    sync(state.bullets, shots, b => {
+      const [heat, color] = weaponColor(b.kind || 'blaster', b.level || 1), r = boltEnter(color, heat)();
+      r.plasma = b.kind === 'plasma'; if (r.plasma) r.mesh.material.map = glowMap;
+      return r;
+    }, (r, b) => {
       r.cx = b.x + b.width / 2; r.cy = b.y + b.height / 2;
-      if (r.fresh) { r.fresh = false; burst(gx(r.cx), gy(r.cy + 14), 34, shotColor, .12); }
-      r.mesh.material.color.set(shotHeat); r.halo.material.color.set(shotColor);
-      r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(26, 62, 1);
-      r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(34, 72, 1);
+      if (r.fresh) { r.fresh = false; burst(gx(r.cx), gy(r.cy + 14), r.plasma ? 70 : 34, r.color, .12); }
+      const angle = Math.atan2(b.vx || 0, -(b.vy || -1));
+      if (r.plasma) {
+        const size = b.width * 1.6 * (1 + .12 * Math.sin(clock * 30 + r.cx));
+        r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(size, size, 1);
+        r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.setScalar(size * 2.4);
+        if (random() < .6) spark(gx(r.cx), gy(r.cy), 1, (random() - .5) * 60, -60, 0, .25, b.width * .5, r.color, .5);
+      } else {
+        r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(26, 62, 1); r.mesh.rotation.z = -angle;
+        r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(34, 72, 1); r.halo.rotation.z = -angle;
+      }
     }, (r, silent) => {
-      if (boltLeave(r, silent) && r.cy > 6) { spray(gx(r.cx), gy(r.cy), 7, 190, shotColor, 6, .28); burst(gx(r.cx), gy(r.cy), 44, 0xffffff, .2); }
+      r.mesh.material.map = boltMap; r.mesh.rotation.z = r.halo.rotation.z = 0;
+      if (boltLeave(r, silent) && r.cy > 6) { spray(gx(r.cx), gy(r.cy), r.plasma ? 16 : 7, r.plasma ? 260 : 190, r.color, r.plasma ? 9 : 6, .28); burst(gx(r.cx), gy(r.cy), r.plasma ? 90 : 44, 0xffffff, .2); }
+    });
+    // Homing missiles leave a smoke and flame trail.
+    sync(state.missiles, rockets, boltEnter(0xffb02a, 0xfff2c0), (r, m) => {
+      const cx = m.x + m.width / 2, cy = m.y + m.height / 2, angle = Math.atan2(m.vx || 0, -(m.vy || -1));
+      r.cx = cx; r.cy = cy; r.fresh = false;
+      r.mesh.position.set(gx(cx), gy(cy), 2); r.mesh.scale.set(16, 34, 1); r.mesh.rotation.z = -angle;
+      r.halo.position.set(gx(cx), gy(cy), 1); r.halo.scale.setScalar(40);
+      if (!reduced.matches) { spark(gx(cx) - Math.sin(angle) * 14, gy(cy) - Math.cos(angle) * 14, 1, (random() - .5) * 30, (random() - .5) * 30, 0, .45, 9, random() < .5 ? 0xffa03a : 0x8a8a96, .8); }
+    }, (r, silent) => { if (boltLeave(r, silent)) { burst(gx(r.cx), gy(r.cy), 90, 0xffd27a, .3); spray(gx(r.cx), gy(r.cy), 12, 220, 0xffb04a, 7, .4); } });
+    // Laser beam
+    if (state.beam && p) {
+      const [heat, color] = weaponColor('laser', state.beam.level || 1), top = -40, from = p.y + 6, height = from - top;
+      beam.visible = beamGlow.visible = true;
+      beam.material.uniforms.core.value.set(heat); beam.material.uniforms.tint.value.set(color); beam.material.uniforms.clock.value = clock;
+      beam.material.uniforms.power.value = .9 + .1 * Math.sin(clock * 50);
+      beam.position.set(gx(state.beam.x), gy(from - height / 2), 2); beam.scale.set(state.beam.width * 2.6, height, 1);
+      beamGlow.material.color.set(color); beamGlow.position.set(gx(state.beam.x), gy(from), 3); beamGlow.scale.setScalar(state.beam.width * 4);
+      for (const r of enemies.values()) if (Math.abs(r.cx - state.beam.x) < state.beam.width / 2 + r.size / 2 && r.cy < p.y && random() < .5) spark(gx(r.cx) + (random() - .5) * 10, gy(r.cy + r.size * .4), 4, (random() - .5) * 240, -random() * 160, 40, .3, 8, heat, 1);
+    } else beam.visible = beamGlow.visible = false;
+    // Loot shards
+    sync(state.shards, loot, c => {
+      const mesh = crystals.take(), tint = SHARD_TINTS[Math.min(SHARD_TINTS.length - 1, c.value || 1)];
+      mesh.material.color.set(tint); mesh.material.emissive.set(tint).multiplyScalar(.45);
+      return { mesh, cx: 0, cy: 0, tint, spin: random() * 6 };
+    }, (r, c) => {
+      r.cx = c.x + c.width / 2; r.cy = c.y + c.height / 2;
+      r.mesh.position.set(gx(r.cx), gy(r.cy), 6 + Math.sin(clock * 4 + r.spin) * 3);
+      r.mesh.scale.set(c.width * .42, c.width * .62, c.width * .42); r.mesh.rotation.set(.4, clock * 3 + r.spin, .2);
+    }, (r, silent) => {
+      crystals.give(r.mesh);
+      if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) { spray(gx(r.cx), gy(r.cy), 6, 120, r.tint, 6, .3); }
     });
     sync(state.enemyBullets, hostile, boltEnter(0xff3fd0, 0xffe0fa), (r, b) => {
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -837,9 +929,9 @@ function build(renderer, canvas, host) {
       r.halo.position.set(gx(cx), gy(cy), 0); r.halo.scale.setScalar(64 * throb);
     }, (r, silent) => { if (boltLeave(r, silent) && r.cy < PH - 4) spray(gx(r.cx), gy(r.cy), 8, 200, 0xff6ad8, 6, .3); });
     sync(state.powerups, pickups, item => {
-      const mesh = ships.take(), halo = glows.take(), time = item.kind === 'time';
-      halo.material.color.set(time ? 0x5dff8a : 0x4ab8ff);
-      return { mesh, halo, cx: 0, cy: 0, color: time ? 0x5dff8a : 0x4ab8ff, sprite: sprite('/Sprites/' + (time ? 'powerupGreen_star.png' : 'powerupBlue_bolt.png'), 128) };
+      const mesh = ships.take(), halo = glows.take(), color = new THREE.Color(POWERUP_INFO[item.kind]?.color || '#4ab8ff').getHex();
+      halo.material.color.set(color);
+      return { mesh, halo, cx: 0, cy: 0, color, sprite: sprite('/Sprites/' + (POWERUP_ART[item.kind] || POWERUP_ART.ammo), 128) };
     }, (r, u) => {
       r.cx = u.x + u.width / 2; r.cy = u.y + u.height / 2;
       const size = u.width * 1.25;
@@ -861,13 +953,15 @@ function build(renderer, canvas, host) {
       if (b.hp < bossState.hp) { bossState.flash = 1; spray(gx(cx) + (random() - .5) * b.width * .6, gy(cy + b.height * .3), 4, 170, 0xffc27a, 6, .3); }
       bossState.flash = Math.max(0, bossState.flash - dt * 7); bossState.hp = b.hp; bossState.cx = cx; bossState.cy = cy;
       bossState.roll += (Math.max(-1, Math.min(1, drift * .4)) - bossState.roll) * .08;
-      const art = b.hp >= 300 ? 'enemyGreen5.png' : b.hp >= 200 ? 'enemyBlue5.png' : b.hp >= 100 ? 'enemyRed5.png' : 'enemyBlack5.png';
+      const art = b.art || 'enemyBlack5.png', ratio = b.hp / (b.maxHP || 300), saucer = b.kind === 'warden';
       bossShip.visible = true; bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
-      bossShip.scale.set(b.width, b.height, 26); bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, 0);
+      bossShip.scale.set(b.width, b.height, saucer ? 34 : 26);
+      bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
       aimShip(bossShip, sprite('/Sprites/' + art, 512), rimColor, bossState.flash * .7);
-      bossGlow.visible = true; bossGlow.material.color.set(b.hp <= 100 ? 0xff3a2a : 0xff8a3a);
+      bossGlow.visible = true; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
-      placeBar(bossBar, b.x, b.y - 15, b.width, 7, b.hp / 300, b.hp <= 100 ? 0xff3a2a : b.hp <= 200 ? 0xffa02a : 0x35e06a);
+      if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
+      placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
     } else if (bossState) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
@@ -903,6 +997,8 @@ function build(renderer, canvas, host) {
     running = false; pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
     clear(enemies, enemyLeave); clear(shots, boltLeave); clear(hostile, boltLeave);
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
+    clear(loot, r => crystals.give(r.mesh)); clear(rockets, boltLeave);
+    beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
@@ -930,7 +1026,7 @@ function build(renderer, canvas, host) {
       if (cssW !== full.width || cssH !== full.height || cssLeft !== 0 || cssTop !== 0 || PW !== full.width || PH !== full.height) {
         cssLeft = cssTop = 0; cssW = full.width; cssH = full.height; PW = full.width; PH = full.height;
         Object.assign(canvas.style, { left: '0px', top: '0px', width: full.width + 'px', height: full.height + 'px' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2)); renderer.setSize(full.width, full.height, false);
+        renderer.setPixelRatio(pixelRatio()); renderer.setSize(full.width, full.height, false);
         fitCamera(full.width, full.height);
       }
       canvas.style.zIndex = '30'; canvas.style.backgroundColor = 'transparent'; depth.visible = false;

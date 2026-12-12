@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSimulation,stepSimulation,publicState,parseInput,rewardPoints,NEUTRAL_INPUT,TICK_HZ,WIDTH,HEIGHT,EXTRACT_TICKS,EXTRACT_UNLOCK,BOSS_BONUS,DURATIONS,STAGES,BOSSES,FINAL_STAGE} from '../src/abyss-simulation.js';
+const tick=(s,input=NEUTRAL_INPUT)=>stepSimulation(s,input);
+const at=(s,kind)=>({kind,x:s.player.x,y:s.player.y,width:44,height:44,vy:0,id:9999});
+const quiet=s=>{s.nextSpawn=1e9;s.nextDrop=1e9;s.nextTime=1e9;return s;};
+test('equal seeds and inputs give identical flights and no RNG leaks',()=>{
+ const a=createSimulation(42),b=createSimulation(42);
+ for(let i=0;i<5000;i++){const input={dx:i%300<150?1:-1,dy:0,fire:i%3!==0};tick(a,input);tick(b,input);}
+ assert.deepEqual(a,b);assert.ok(a.kills>0);
+ const view=publicState(a);for(const key of ['rng','nextSpawn','nextDrop','nextTime'])assert.equal(key in view,false);
+ view.player.hp=999;assert.notEqual(a.player.hp,999);
+});
+test('inputs accept only steering, fire and extract',()=>{
+ assert.deepEqual(parseInput({dx:0,dy:0,fire:true,extract:true}),{dx:0,dy:0,fire:true,extract:true});
+ assert.deepEqual(parseInput({dx:1,dy:0,fire:false,extract:false}),{dx:1,dy:0,fire:false});
+ for(const bad of [{dx:0,dy:0,fire:true,score:1},{dx:0,dy:0,fire:true,extract:1},{dx:2,dy:0,fire:true},{dx:0,dy:0,fire:true,loot:5},{dx:0,dy:0,fire:'yes'},{dx:0,dy:0,fire:false,target:{x:WIDTH+1,y:5}}])assert.equal(parseInput(bad),null);
+ assert.ok(parseInput({dx:0,dy:0,fire:true,target:{x:10,y:HEIGHT},extract:true}));
+});
+test('extraction unlocks after five seconds, takes three, and keeps loot',()=>{
+ const s=quiet(createSimulation(5));
+ tick(s,{dx:0,dy:0,fire:false,extract:true});assert.equal(s.extract,null);
+ while(s.tick<EXTRACT_UNLOCK)tick(s);
+ s.loot=17;s.score=40;
+ tick(s,{dx:0,dy:0,fire:false,extract:true});assert.equal(s.extract,s.tick);
+ for(let i=0;i<EXTRACT_TICKS-1;i++)tick(s);assert.equal(s.status,'active');
+ tick(s);assert.equal(s.status,'extracted');assert.equal(rewardPoints(s),57);
+ const view=publicState(s);assert.equal(view.status,'extracted');
+});
+test('death loses unextracted shards but keeps score; timeout keeps both',()=>{
+ const d=quiet(createSimulation(6));d.loot=30;d.score=50;d.player.hp=1;d.enemyBullets=[{x:d.player.x+5,y:d.player.y+5,width:10,height:18,vx:0,vy:0,id:1}];tick(d);
+ assert.equal(d.status,'death');assert.equal(d.lootLost,30);assert.equal(rewardPoints(d),50);
+ const t=quiet(createSimulation(7));t.loot=12;t.score=8;t.remaining=1;tick(t);assert.equal(t.status,'timeout');assert.equal(rewardPoints(t),20);
+});
+test('kills drop shards worth the stage number and pickup collects them',()=>{
+ const s=quiet(createSimulation(8));s.stage=3;s.score=200;
+ s.enemies=[{asset:'enemyBlack3.png',baseHp:4,hp:1,role:'shooter',x:300,y:300,width:40,height:40,vx:0,vy:0,rogue:false,phase:0,lastShot:0,born:0,id:50}];
+ s.bullets=[{x:315,y:320,width:10,height:22,vx:0,vy:0,id:51}];tick(s);
+ assert.equal(s.kills,1);assert.equal(s.shards.length,2);assert.ok(s.shards.every(c=>c.value===3));
+ for(const c of s.shards){c.x=s.player.x+20;c.y=s.player.y+20;}
+ tick(s);assert.equal(s.loot,6);assert.equal(s.shards.length,0);
+});
+test('weapons level up, spread fans out and laser pierces a column',()=>{
+ const s=quiet(createSimulation(9));
+ s.powerups=[at(s,'spread')];tick(s);assert.equal(s.weapon.kind,'spread');assert.equal(s.weapon.level,1);
+ s.powerups=[at(s,'spread')];tick(s);assert.equal(s.weapon.level,2);
+ s.nextFire=0;s.bullets=[];const ammo=s.ammo;tick(s,{dx:0,dy:0,fire:true});assert.equal(s.bullets.length,5);assert.equal(s.ammo,ammo-3);
+ assert.ok(s.bullets[0].vx<0&&s.bullets[4].vx>0);
+ const l=quiet(createSimulation(10));l.powerups=[at(l,'laser')];tick(l);assert.equal(l.weapon.kind,'laser');
+ const cx=l.player.x+l.player.width/2;
+ l.enemies=[0,1,2].map(i=>({asset:'meteorBrown_small2.png',baseHp:2,hp:1,x:cx-15,y:200+i*150,width:30,height:30,vx:0,vy:0,role:'rock',rogue:false,phase:0,lastShot:0,born:0,id:100+i}));
+ l.nextBeamHit=0;tick(l,{dx:0,dy:0,fire:true});assert.ok(l.beam);assert.equal(l.enemies.length,0);assert.equal(l.kills,3);
+ l.weapon.until=l.tick;tick(l);assert.equal(l.weapon.kind,'blaster');
+});
+test('homing missiles seek targets without ammo, nova clears the screen',()=>{
+ const s=quiet(createSimulation(11));s.powerups=[at(s,'missiles')];tick(s);assert.ok(s.buffs.missiles>s.tick);
+ s.enemies=[{asset:'meteorBrown_big2.png',baseHp:4,hp:3,x:80,y:300,width:60,height:60,vx:0,vy:0,role:'rock',rogue:false,phase:0,lastShot:0,born:0,id:200}];
+ const ammo=s.ammo;tick(s,{dx:0,dy:0,fire:true});assert.equal(s.missiles.length,1);
+ s.nextFire=1e9;for(let i=0;i<120&&s.enemies.some(e=>e.id===200);i++)tick(s,{dx:0,dy:0,fire:false});
+ assert.equal(s.enemies.some(e=>e.id===200),false);assert.ok(s.ammo>=ammo-1);
+ const n=quiet(createSimulation(12));n.enemyBullets=[{x:10,y:10,width:10,height:18,vx:0,vy:0,id:1}];
+ n.enemies=[{asset:'meteorGrey_med2.png',baseHp:3,hp:3,x:400,y:300,width:40,height:40,vx:0,vy:0,role:'rock',rogue:false,phase:0,lastShot:0,born:0,id:300}];
+ n.powerups=[at(n,'nova')];tick(n);assert.equal(n.enemyBullets.length,0);assert.equal(n.enemies.length,0);assert.equal(n.novaSeq,1);
+});
+test('shield absorbs three hits, invulnerability prevents double hits, repair and time restore',()=>{
+ const s=quiet(createSimulation(13,'blue'));s.powerups=[at(s,'shield')];tick(s);assert.equal(s.shieldHits,3);
+ const hit=()=>{s.enemyBullets=[{x:s.player.x+5,y:s.player.y+5,width:10,height:18,vx:0,vy:0,id:s.tick}];tick(s);};
+ const hp=s.player.hp;for(let i=0;i<3;i++){hit();for(let j=0;j<12;j++)tick(s);}
+ assert.equal(s.player.hp,hp);assert.equal(s.shieldHits,0);
+ hit();assert.equal(s.player.hp,hp-1);hit();assert.equal(s.player.hp,hp-1);
+ s.powerups=[at(s,'repair')];tick(s);assert.equal(s.player.hp,s.player.maxHP);
+ const remain=s.remaining;s.powerups=[at(s,'time')];tick(s);assert.equal(s.remaining,remain-1+25*TICK_HZ);
+ const m=quiet(createSimulation(14));m.powerups=[at(m,'magnet')];tick(m);assert.equal(m.buffs.magnet,m.tick+DURATIONS.magnet);
+ m.shards=[{x:20,y:20,width:24,height:24,vx:0,vy:0,value:1,id:1}];for(let i=0;i<140;i++)tick(m);assert.equal(m.loot,1);
+});
+test('ten stages: quotas clear ordinary stages, three bosses gate the campaign',()=>{
+ const s=quiet(createSimulation(15));
+ const killBoss=()=>{for(let i=0;i<200&&!s.boss?.entered;i++)tick(s);s.boss.hp=1;s.bullets=[{x:s.boss.x+20,y:s.boss.y+40,width:10,height:22,vx:0,vy:0,damage:1,pierce:0,id:9}];tick(s);};
+ for(let stage=1;stage<4;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
+ tick(s);assert.equal(s.boss.kind,'warden');assert.equal(publicState(s).boss.phase,1);
+ const time=s.remaining;killBoss();assert.equal(s.stage,5);assert.equal(s.boss,null);assert.equal(s.status,'active');assert.ok(s.remaining>time+20*TICK_HZ);assert.ok(s.shards.length>8);assert.equal(s.powerups.length,2);
+ for(let stage=5;stage<7;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
+ tick(s);assert.equal(s.boss.kind,'carrier');for(let i=0;i<260;i++)tick(s);assert.ok(s.enemies.some(e=>e.role==='drone'));
+ killBoss();assert.equal(s.stage,8);
+ for(let stage=8;stage<10;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
+ tick(s);assert.equal(s.boss.kind,'dreadnought');assert.equal(s.boss.maxHP,BOSSES.dreadnought.hp);
+ s.boss.hp=150;tick(s);assert.equal(publicState(s).boss.phase,2);
+ s.loot=4;killBoss();
+ assert.equal(s.stage,FINAL_STAGE);assert.equal(s.status,'completed');assert.equal(s.loot,4+BOSS_BONUS);assert.equal(s.bossesDown,3);
+ const score=s.score;tick(s);assert.equal(s.score,score);
+});
+test('plasma orbs pierce and enemy ships behave by role',()=>{
+ const s=quiet(createSimulation(18));s.powerups=[at(s,'plasma')];tick(s);s.powerups=[at(s,'plasma')];tick(s);assert.equal(s.weapon.level,2);
+ const cx=s.player.x+s.player.width/2;
+ s.enemies=[0,1,2].map(i=>({asset:'meteorGrey_med2.png',baseHp:3,hp:3,role:'rock',x:cx-20,y:700-i*120,width:40,height:40,vx:0,vy:0,rogue:false,phase:0,lastShot:0,born:0,id:400+i}));
+ s.nextFire=0;tick(s,{dx:0,dy:0,fire:true});for(let i=0;i<60;i++)tick(s);
+ assert.equal(s.enemies.length,0,'level 2 plasma pierces two rocks and destroys the third');
+ const d=quiet(createSimulation(19));d.stage=5;d.stageStart=d.score;
+ d.enemies=[{asset:'enemyRed1.png',baseHp:3,hp:3,role:'diver',x:40,y:200,width:60,height:60,vx:0,vy:2.4,rogue:false,phase:0,lastShot:0,born:0,id:500}];
+ for(let i=0;i<20;i++)tick(d);assert.ok(d.enemies[0].vx>0&&d.enemies[0].vy>2.4,'divers swoop at the pilot');
+ const g=quiet(createSimulation(20));g.stage=6;g.stageStart=g.score;
+ g.enemies=[{asset:'enemyBlue4.png',baseHp:9,hp:9,role:'gunship',x:300,y:240,width:100,height:100,vx:0,vy:1.6,holdY:250,hold:0,rogue:false,phase:0,lastShot:0,born:0,id:600}];
+ for(let i=0;i<110;i++)tick(g);assert.equal(g.enemies[0].vy,0);assert.ok(g.enemyBullets.length>=3,'gunships hover and fire a spread');
+});
+test('ammo empties to the blaster, rarity sets loadout, gravity burns at the core',()=>{
+ const s=quiet(createSimulation(16,'red'));assert.deepEqual([s.player.hp,s.ammo],[12,300]);
+ s.weapon={kind:'spread',level:3,until:1e9};s.ammo=2;tick(s,{dx:0,dy:0,fire:true});assert.equal(s.ammo,1);
+ const g=quiet(createSimulation(17));g.stage=3;g.score=200;g.stageStart=200;g.player.x=WIDTH/2-42;g.player.y=HEIGHT/2-42;g.player.hp=1;g.player.burnSince=0;g.tick=60;tick(g);assert.equal(g.status,'death');
+ assert.throws(()=>createSimulation(1,'gold'));
+});

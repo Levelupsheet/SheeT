@@ -1,0 +1,98 @@
+// Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
+// Writes to the DOM only when a shown value changes.
+import {DURATIONS,STAGES} from './abyss-simulation.js';
+import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
+
+const $=id=>document.getElementById(id);
+const STAGE_NAMES=STAGES.map(s=>s?.name||'');
+const STAGE_HINTS=['','Clear the rocks · grab shards','Scouts weave through the ice','The core pulls you in and burns','Boss: dodge the rotating rings','The right edge burns · divers lock on','Gunships park and fire spreads','Boss: shoot down the drone swarms','A stronger core · interceptors fire twin shots','Everything at once · the edge burns','Final boss · defeat it or extract'];
+const WEAPON_NAMES={blaster:'Blaster',spread:'Spread',laser:'Laser',plasma:'Plasma'};
+function set(el,key,value){if(el&&el[key]!==value)el[key]=value;}
+function style(el,name,value){if(el&&el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);}
+
+export function createHud(){
+ const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
+  armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
+  banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
+  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
+ let chipKey='',chips=new Map(),bannerTimer=0,last={};
+ function chipList(s){
+  const list=[];
+  if(s.weapon?.kind&&s.weapon.kind!=='blaster')list.push({kind:s.weapon.kind,level:s.weapon.level,seconds:s.weapon.seconds});
+  for(const kind of ['missiles','overdrive','shield','magnet'])if(s.buffs?.[kind])list.push({kind,level:kind==='missiles'?s.missileLevel:kind==='shield'?s.shieldHits:0,seconds:s.buffs[kind]});
+  return list;
+ }
+ function renderChips(list){
+  const key=list.map(c=>c.kind).join(',');
+  if(key!==chipKey){
+   chipKey=key;chips.clear();el.effects.replaceChildren();
+   for(const c of list){
+    const chip=document.createElement('div');chip.className='hud-chip';chip.style.setProperty('--c',POWERUP_INFO[c.kind].color);
+    const img=document.createElement('img');img.src='/Sprites/'+POWERUP_ART[c.kind];img.alt='';
+    const label=document.createElement('span');const bar=document.createElement('i');
+    chip.title=POWERUP_INFO[c.kind].name;chip.append(img,label,bar);el.effects.append(chip);chips.set(c.kind,{chip,label,bar});
+   }
+  }
+  for(const c of list){
+   const r=chips.get(c.kind);if(!r)continue;
+   set(r.label,'textContent',c.kind==='shield'?'×'+c.level:c.level?'LV'+c.level:c.seconds+'s');
+   style(r.bar,'--k',String(Math.max(0,Math.min(1,c.seconds*60/(DURATIONS[c.kind]||600)))));
+   r.chip.classList.toggle('ending',c.seconds<=3);
+  }
+ }
+ return {
+  show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
+  hide(){el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
+  update(s){
+   set(el.score,'textContent',s.score.toLocaleString());
+   set(el.stage,'textContent',String(s.stage));
+   set(el.seconds,'textContent',String(s.seconds));
+   style(el.timer,'--k',String(Math.min(1,s.seconds/100)));
+   el.timer.classList.toggle('low',s.seconds<=15);
+   set(el.loot,'textContent',s.loot.toLocaleString());
+   if(last.loot!==undefined&&s.loot>last.loot){el.lootBox.classList.remove('bump');void el.lootBox.offsetWidth;el.lootBox.classList.add('bump');}
+   const hp=s.player.hp/Math.max(1,s.player.maxHP);
+   set(el.armor,'textContent',s.player.hp+'/'+s.player.maxHP);
+   style(el.armorFill,'width',Math.round(hp*100)+'%');
+   el.armorFill.dataset.level=hp<=.35?'low':hp<=.7?'mid':'ok';
+   document.body.classList.toggle('hud-danger',hp<=.35);
+   set(el.ammo,'textContent',String(s.ammo));
+   style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
+   el.ammoFill.dataset.level=s.ammo<=s.maxAmmo*.15?'low':'ok';
+   if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');el.quota.dataset.mode='boss';}
+   else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');el.quota.dataset.mode='quota';}
+   else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');el.quota.dataset.mode='quota';}
+   renderChips(chipList(s));
+   const weapon=s.weapon?.kind||'blaster';
+   set(el.weapon,'textContent',WEAPON_NAMES[weapon]);
+   el.fireButton.dataset.weapon=weapon;
+   const pips=weapon==='blaster'?'':'●'.repeat(s.weapon.level)+'○'.repeat(3-s.weapon.level);
+   set(el.pips,'textContent',pips);
+   set(el.extractButton,'disabled',!s.extractReady||Boolean(s.extract));
+   if(s.extract){
+    el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
+    set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
+   }else el.extract.hidden=true;
+   last={loot:s.loot};
+  },
+  toast(text,color='#ffd29a',sub=''){
+   const t=document.createElement('div');t.className='hud-toast';t.style.setProperty('--c',color);
+   const b=document.createElement('b');b.textContent=text;t.append(b);
+   if(sub){const s=document.createElement('span');s.textContent=sub;t.append(s);}
+   el.toasts.prepend(t);while(el.toasts.children.length>3)el.toasts.lastChild.remove();
+   setTimeout(()=>t.classList.add('out'),1500);setTimeout(()=>t.remove(),1900);
+  },
+  pickup(kind,level){
+   const info=POWERUP_INFO[kind];if(!info)return;
+   this.toast(info.name+(level>1&&['spread','laser','missiles'].includes(kind)?' LV'+level:''),info.color);
+  },
+  banner(kicker,title,sub,tone=''){
+   clearTimeout(bannerTimer);
+   el.banner.querySelector('.kicker').textContent=kicker;el.banner.querySelector('h2').textContent=title;el.banner.querySelector('.sub').textContent=sub;
+   el.banner.dataset.tone=tone;el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
+   bannerTimer=setTimeout(()=>{el.banner.hidden=true;},2600);
+  },
+  stage(n){this.banner('Stage '+n+' of 10',STAGE_NAMES[n]||'',STAGE_HINTS[n]||'',STAGES[n]?.boss?'boss':'');}
+ };
+}
+export {STAGE_NAMES};

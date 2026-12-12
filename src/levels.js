@@ -1,5 +1,3 @@
-import { getLevel } from './state.js';
-
 const backdrop = document.getElementById('levelBackdrop');
 const video = document.getElementById('levelVideo');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,9 +38,9 @@ new MutationObserver(syncPlayback).observe(document.body,{attributes:true,attrib
 // Start the muted menu background as well as the gameplay backdrop.
 syncPlayback();
 
-export function updateBackground() {
-  const level = getLevel();
-  stage = level >= 6 ? 3 : Math.max(1,Math.min(5,level));
+// theme: 1-5 are the five stage films; 6 is the boss core, which reuses film 3.
+export function updateBackground(theme = 1) {
+  stage = theme >= 6 ? 3 : Math.max(1,Math.min(5,theme));
   if(video.getAttribute('src')!=='/Levels/stage'+stage+'.mp4')video.classList.remove('active');
   backdrop.style.backgroundImage = "url('/Levels/stage" + stage + ".jpg')";
   syncPlayback();

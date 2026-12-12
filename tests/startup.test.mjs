@@ -17,9 +17,8 @@ test('ship loader catches synchronous, cached and delayed loads without hanging'
 test('startup awaits image and never submits local scores; signed-in menu does not fabricate balance',async()=>{
  const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
  const engine=await read('src/engine.js'),practice=await read('src/practice-run.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js');
- assert.match(engine,/await setPlayerShipImage\(ship.image\)/);
- assert.doesNotMatch(engine,/playerImg.onload\s*=/);
- assert.match(engine,/finally\{if\(!gameStarted\)\{startButton.disabled=false/);
+ assert.match(engine,/await loadShipImage\(new Image\(\),ship.image\)/);
+ assert.match(engine,/finally\{starting=false;startButton.disabled=false/);
  assert.doesNotMatch(practice,/fetch\(/);
  assert.doesNotMatch(menu,/Practice best/i);
  assert.match(menu,/id="sheet-points" hidden/);

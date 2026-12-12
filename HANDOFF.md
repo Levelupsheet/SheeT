@@ -45,3 +45,14 @@ When launched under the managed production/staging service port, Abyss may redir
 - The menu ship turns in 3D inside its frame (`src/hangar3d.js`).
 - Fallback: without WebGL, after a lost context, or with `?render=2d`, the original 2D canvas drawing runs unchanged.
 - Verified here in headless Chromium at 390x844 and desktop sizes for guest play (stages 1-6, boss, death) and for verified flights against the Onda simulation. Real iPhone Safari frame rate is not yet checked.
+
+## Abyss v6: shared rules, ten stages, loot and extraction (2026-12-11)
+- One deterministic rules file, `src/abyss-simulation.js` (rules `abyss-fixed-step-v6`), runs guest flights in the browser at a fixed 60 Hz (`src/local-session.js`) and verified flights on the server. Keep it byte-identical with `Ondapulse-/server/abyss-simulation.js`. World is 720x1280 portrait.
+- Campaign: ten stages. Ordinary stages clear on a score quota (+15 s); bosses guard stages 4 (The Warden), 7 (Hive Carrier) and 10 (The Dreadnought). Bosses have three phases; a fallen boss drops shards, two caches and +30 s. Gravity cores on 3/8/10, burning edge on 5/9.
+- Enemy roles: rock, scout, shooter, diver, interceptor, gunship, carrier drone, rogue. Brief invulnerability after a hit.
+- Weapons (timed, stack to level 3): spread, laser beam (piercing), plasma (piercing orbs); colour per weapon and level. Buffs: seeker missiles, overdrive, shield (3 hits), magnet. Instant: nova, chrono core (time), ammo, repair. Drops lean toward what the pilot needs.
+- Loot and extraction: kills drop shards worth the stage number. Hold Extract (or E / gamepad Y) after 5 s, survive a 3 s warp: status `extracted`. Extraction, timeout and the final victory keep shards; death and abandoning lose them. Verified reward = score + shards when kept, score alone on death (`rewardPoints`).
+- UI: new HUD (`src/hud.js`), dock with hold-to-fire and hold-to-extract (`src/controls.js`, touch steering flies the ship just above the finger), pause menu (guest flights freeze), settings and flight manual (`src/menus.js`, device-only `src/settings.js`), report overlay without page reload (`src/practice-run.js`), synthesized sound cues and vibration, battery-saver graphics, 2D fallback (`src/render2d.js`), web app manifest and icons.
+- Flight controller: `src/flight.js`. Removed the legacy engine modules (state, meteors, Bullets, powerups, UI, boss, gravity, playerimg, campaign, aiShip, game, googleAuth).
+- Verified: 40 node tests (11 rules tests), headless Chromium playthroughs at 390x844 and 1440x900 of all three bosses, every weapon, extraction, death, pause, fly-again and the 2D fallback. Real iPhone/Android frame rate still to check.
+- Boss art generated with Higgsfield (Warden, Hive Carrier, Dreadnought) sits in the owner's Higgsfield library; this workspace could not download it. Add the PNGs to `public/Sprites/` and point `BOSSES[*].art` at them.

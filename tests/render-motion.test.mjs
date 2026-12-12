@@ -32,9 +32,9 @@ test('touch stops at its target and only actual damage triggers brief shake',()=
 });
 
 test('desktop playfield uses one uniform scale, centers the world and maps touch correctly',()=>{
- const v=fitFlightViewport(1920,1000);assert.deepEqual(v,{scale:1,x:600,y:0});
- assert.deepEqual(flightTarget(960,500,1920,1000),{x:360,y:500});
- assert.deepEqual(flightTarget(0,100,1920,1000),{x:0,y:100});
+ const v=fitFlightViewport(1920,1280);assert.deepEqual(v,{scale:1,x:600,y:0});
+ assert.deepEqual(flightTarget(960,500,1920,1280),{x:360,y:500});
+ assert.deepEqual(flightTarget(0,100,1920,1280),{x:0,y:100});
  const mobile=fitFlightViewport(390,700);assert.equal(mobile.scale,390/720);
 });
 test('stable object IDs are not guessed from overlapping objects and new entities move immediately',()=>{

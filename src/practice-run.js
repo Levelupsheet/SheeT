@@ -1,30 +1,60 @@
-// Local flights never write account scores or earn SP. Keep legacy engine exports.
-let finishing=null;
-export function practiceLabel(){return 'Score';}
-export function abandonPractice(){}
-export async function beginPractice(){finishing=null;return 0;}
-export function finishPractice(_score,level,outcome){
- if(finishing)return finishing;
- renderFlightReport({level,outcome,runId:null,receipt:null});
- return finishing=Promise.resolve();
-}
-export function renderFlightReport({level,outcome,runId,receipt}){
- const screen=document.getElementById('startScreen');
- document.body.classList.remove('playing');document.getElementById('flightControls').hidden=true;
- screen.style.display='flex';
- const title=outcome==='completed'?'Mission complete':outcome==='timeout'?'Time expired':outcome==='death'?'Game over':'Flight interrupted';
- screen.innerHTML='<section class="run-results" data-outcome="'+outcome+'"><div class="run-kicker">SHEETY ABYSS · FLIGHT REPORT</div><div class="run-emblem" aria-hidden="true">✦</div><h1>'+title+'</h1><div class="run-score-label">SHEET POINTS EARNED</div><strong class="run-score" id="run-points">—</strong><div class="run-metrics"><div><span>Level reached</span><b id="run-level"></b></div><div><span>SP balance</span><b id="run-balance">—</b></div></div><div class="run-ledger"><span>Session ID</span><code id="run-id"></code><p id="run-save-status" role="status"></p></div><button data-restart>Restart ↻</button></section>';
- screen.querySelector('#run-level').textContent=String(level);
- screen.querySelector('#run-id').textContent=runId||'Local flight';
+// Flight report. Local flights never write account scores or earn SP; verified
+// flights show SP only after the server returns a saved receipt.
+const OUTCOMES={
+ extracted:{title:'Extraction complete',kicker:'Loot secured',tone:'win'},
+ completed:{title:'Campaign complete',kicker:'The Dreadnought falls',tone:'win'},
+ timeout:{title:'Time expired',kicker:'Auto-extracted',tone:'neutral'},
+ death:{title:'Ship destroyed',kicker:'Shards lost',tone:'loss'},
+ abandoned:{title:'Flight abandoned',kicker:'Shards lost',tone:'loss'},
+ interrupted:{title:'Flight interrupted',kicker:'Connection lost',tone:'loss'}
+};
+const fmt=n=>Number(n||0).toLocaleString();
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+export function renderFlightReport({level,outcome,runId,receipt,stats={},records=null}){
+ const host=document.getElementById('flightReport');
+ document.body.classList.remove('playing');
+ const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=['extracted','completed','timeout'].includes(outcome);
+ const card=el('section','run-results');card.dataset.outcome=outcome;card.dataset.tone=info.tone;
+ card.append(el('div','run-kicker','SHEETY ABYSS · '+info.kicker.toUpperCase()));
+ card.append(el('h1','',info.title));
+ const loot=el('div','run-loot');
+ loot.append(el('span','run-loot-label',kept?'Shards banked':'Shards lost'));
+ const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
+ card.append(loot);
+ const metrics=el('div','run-metrics');
+ const metric=(label,value,id)=>{const m=el('div');m.append(el('span','',label));const b=el('b','',value);if(id)b.id=id;m.append(b);metrics.append(m);};
+ metric('Score',fmt(stats.score));metric('Stage reached',String(level),'run-level');
+ metric('Enemies destroyed',fmt(stats.kills));metric('Accuracy',stats.shots?Math.min(100,Math.round(stats.hits/stats.shots*100))+'%':'—');
+ metric('Bosses defeated',String(stats.bossesDown||0));metric('Flight time',stats.seconds?Math.floor(stats.seconds/60)+':'+String(stats.seconds%60).padStart(2,'0'):'—');
+ card.append(metrics);
+ if(records){const r=el('p','run-records',records.newBest?'★ New personal best on this device':'Best on this device: '+fmt(records.best));card.append(r);}
+ const sp=el('div','run-ledger');
+ const spRow=el('div','run-sp');spRow.append(el('span','','SheeT Points'));const points=el('strong','','—');points.id='run-points';spRow.append(points);
+ const balanceRow=el('div','run-sp');balanceRow.append(el('span','','SP balance'));const balance=el('strong','','—');balance.id='run-balance';balanceRow.append(balance);
+ const id=el('code','',runId||'Local flight');id.id='run-id';
+ const status=el('p','',' ');status.id='run-save-status';status.setAttribute('role','status');
+ sp.append(spRow,balanceRow,id,status);card.append(sp);
+ const actions=el('div','run-actions');
+ const again=el('button','primary','Fly again');again.dataset.restart='';again.dataset.action='again';
+ const hangar=el('button','','Hangar');hangar.dataset.action='hangar';
+ actions.append(again,hangar);card.append(actions);
+ host.replaceChildren(card);host.hidden=false;
+ document.getElementById('startScreen').style.display='none';
  updateFlightReceipt(receipt,runId);
- return screen;
+ again.focus({preventScroll:true});
+ return host;
 }
 export function updateFlightReceipt(receipt,runId){
- const screen=document.getElementById('startScreen'),status=screen.querySelector('#run-save-status');
+ const host=document.getElementById('flightReport'),status=host.querySelector('#run-save-status');
+ if(!status)return;
  if(receipt?.status==='saved'){
-  screen.querySelector('#run-points').textContent='+'+receipt.points.toLocaleString()+' SP';
-  screen.querySelector('#run-balance').textContent=receipt.balance.toLocaleString()+' SP';
+  host.querySelector('#run-points').textContent='+'+receipt.points.toLocaleString()+' SP';
+  host.querySelector('#run-balance').textContent=receipt.balance.toLocaleString()+' SP';
   status.textContent='✓ SP saved to your account';
  }else if(receipt?.status==='pending'){status.textContent='Saving SP…';}
- else {status.textContent=runId?'No SP awarded for this flight.':'Sign in when SP earning is available.';}
+ else {status.textContent=runId?'No SP awarded for this flight.':'Guest flight: shards are tracked on this device only.';}
+}
+export function closeFlightReport(){
+ const host=document.getElementById('flightReport');host.hidden=true;host.replaceChildren();
+ document.getElementById('startScreen').style.display='flex';
 }

@@ -1,6 +1,7 @@
 // Presentation only. Never changes the authoritative state, inputs, hit tests or score.
+import {WIDTH,HEIGHT,FLOOR} from './abyss-simulation.js';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const keys=['enemies','bullets','enemyBullets','powerups'];
+const keys=['enemies','bullets','enemyBullets','powerups','shards','missiles'];
 const identity=e=>[e.asset||'',e.kind||'',e.width,e.height].join('|');
 export function motionFrame(previous,next,interval=100,displayed=previous){
  const duration=clamp(interval,55,250), ticks=Math.max(1,(next.tick||0)-(previous.tick||0));
@@ -40,7 +41,7 @@ export function motionFrame(previous,next,interval=100,displayed=previous){
 function move(player,input,ms){
  const step=.6*ms,dx=input.target?clamp(input.target.x-player.width/2-player.x,-step,step):input.dx*step;
  const dy=input.target?clamp(input.target.y-player.height/2-player.y,-step,step):input.dy*step;
- return {...player,x:clamp(player.x+dx,0,720-player.width),y:clamp(player.y+dy,0,1000-player.height-28)};
+ return {...player,x:clamp(player.x+dx,0,WIDTH-player.width),y:clamp(player.y+dy,0,HEIGHT-player.height-FLOOR)};
 }
 export function createShipMotion(initial,now){
  let visual={...initial},last=now,anchor=initial,received=now;
@@ -56,8 +57,8 @@ export function createShipMotion(initial,now){
    // Tiny reconciliation differences are invisible rather than oscillating every poll.
    if(Math.abs(dx)>1)visual.x+=dx*correction;
    if(Math.abs(dy)>1)visual.y+=dy*correction;
-   visual.x=clamp(visual.x,Math.max(0,anchor.x-110),Math.min(720-anchor.width,anchor.x+110));
-   visual.y=clamp(visual.y,Math.max(0,anchor.y-110),Math.min(1000-anchor.height-28,anchor.y+110));
+   visual.x=clamp(visual.x,Math.max(0,anchor.x-110),Math.min(WIDTH-anchor.width,anchor.x+110));
+   visual.y=clamp(visual.y,Math.max(0,anchor.y-110),Math.min(HEIGHT-anchor.height-FLOOR,anchor.y+110));
    return {...anchor,x:visual.x,y:visual.y};
   }
  };
@@ -65,6 +66,6 @@ export function createShipMotion(initial,now){
 export function damageShake(previousHP,nextHP,now,until=0){return nextHP<previousHP?now+240:until;}
 export function damageOffset(now,until){const left=until-now;if(left<=0)return 0;return Math.sin(left*.11)*15*Math.min(1,left/240);}
 
-export function fitFlightViewport(width,height){const scale=Math.min(width/720,height/1000);return {scale,x:(width-720*scale)/2,y:(height-1000*scale)/2};}
-export function flightTarget(x,y,width,height){const v=fitFlightViewport(width,height);return {x:clamp((x-v.x)/v.scale,0,720),y:clamp((y-v.y)/v.scale,0,1000)};}
+export function fitFlightViewport(width,height){const scale=Math.min(width/WIDTH,height/HEIGHT);return {scale,x:(width-WIDTH*scale)/2,y:(height-HEIGHT*scale)/2};}
+export function flightTarget(x,y,width,height){const v=fitFlightViewport(width,height);return {x:clamp((x-v.x)/v.scale,0,WIDTH),y:clamp((y-v.y)/v.scale,0,HEIGHT)};}
 

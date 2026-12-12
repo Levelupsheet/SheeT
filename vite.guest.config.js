@@ -17,6 +17,9 @@ export default defineConfig({
           }
         }
       }
+      // Home-screen install: manifest and app icons.
+      await copyFile(resolve('public','manifest.webmanifest'), resolve(dir,'manifest.webmanifest'));
+      await cp(resolve('public','icons'), resolve(dir,'icons'), { recursive: true });
       await copyFile("node_modules/vite/LICENSE.md", resolve(dir, "VITE-LICENSE.txt"));
       await copyFile("node_modules/three/LICENSE", resolve(dir, "THREE-LICENSE.txt"));
     }
