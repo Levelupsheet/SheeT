@@ -10,6 +10,8 @@ if (stage3d.active) {
     const rect = image && slot.getClientRects().length ? slot.getBoundingClientRect() : null;
     const shown = Boolean(rect && rect.bottom > 0 && rect.top < window.innerHeight && !document.querySelector('dialog[open]'));
     document.body.classList.toggle('hangar-3d', shown);
+    // A confirmed ship makes Start the one primary action; Respin steps back.
+    document.body.classList.toggle('ship-confirmed', document.getElementById('startButton').style.display !== 'none');
     stage3d.showcase(shown ? image.currentSrc || image.src : null, rect);
   };
   requestAnimationFrame(follow);

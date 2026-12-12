@@ -220,6 +220,9 @@ setStartingImage();
 const profileReady=loadProfile();
 
 export function isShipAccountSignedIn(){return signedIn;}
+// After a verified flight: show the credited balance, then re-read the account.
+export function showBalance(balance){setBalance(balance);}
+export function refreshAccount(){return loadProfile();}
 
 export function getSelectedShip() {
   return claimedShip;

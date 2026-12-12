@@ -475,7 +475,7 @@ body:not(.playing) :is(#scoreDisplay,#healthBarContainer,#timerDisplay,#ammoDisp
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-#gameCanvas { width: 100%; height: 100dvh; }
+#gameCanvas { width: 100%; height: 100vh; height: 100dvh; }
 .touchInstructions { display: none; }
 
 @media (any-pointer: coarse), (max-width: 600px) {
@@ -714,9 +714,10 @@ html body #startScreen .ship-account,html body #startScreen #previousClaimsBox,h
 html body #startScreen #slot{width:min(70vw,250px);height:min(56vw,200px);border:0!important;border-radius:50%;background:none;box-shadow:none!important;position:relative;margin:4px 0}
 html body #startScreen #slot::before,html body #startScreen #slot::after{content:"";position:absolute;left:8%;right:8%;bottom:2%;height:26%;border-radius:50%;pointer-events:none}
 html body #startScreen #slot::before{border:1.5px solid #5fe3f2aa;box-shadow:0 0 24px #5fe3f266,inset 0 0 18px #5fe3f244;background:radial-gradient(ellipse,#5fe3f233,transparent 70%);animation:pad-pulse 2.6s ease-in-out infinite}
-html body #startScreen #slot::after{left:20%;right:20%;bottom:8%;height:14%;border:1px dashed #ffc27a88;animation:pad-spin 9s linear infinite}
+/* The dashed ring is a true circle laid flat on the pad, so its spin reads as a turning platform. */
+html body #startScreen #slot::after{left:50%;right:auto;top:85%;bottom:auto;width:60%;height:auto;aspect-ratio:1;margin:-30% 0 0 -30%;border:1.5px dashed #ffc27a99;transform:rotateX(74deg);animation:pad-spin 12s linear infinite}
 @keyframes pad-pulse{50%{box-shadow:0 0 38px #5fe3f2aa,inset 0 0 26px #5fe3f266}}
-@keyframes pad-spin{to{transform:rotate(360deg)}}
+@keyframes pad-spin{from{transform:rotateX(74deg) rotateZ(0deg)}to{transform:rotateX(74deg) rotateZ(360deg)}}
 html body #startScreen #slot img{width:46%!important;height:auto;filter:drop-shadow(0 8px 18px #000a)}
 html body.hangar-3d #startScreen #slot img{opacity:0}
 html body.has-readout #startScreen #result{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -758,13 +759,16 @@ html body #startScreen #spin-button:not(:disabled):not([hidden]){background:line
 #abyss-intro.lit .intro-stage{opacity:.9}
 @media(prefers-reduced-motion:reduce){#abyss-intro{display:none}html body #startScreen #startButton::after,html body #startScreen #slot::before,html body #startScreen #slot::after{animation:none}}
 
+/* Anything marked hidden stays out of layout and hit-testing, whatever display it is given elsewhere. */
+[hidden]{display:none!important}
+
 /* =====================================================================
    v6 flight UI: HUD, dock, toasts, banners, sheets and report
    ===================================================================== */
 :root{--abyss-ink:#f6e7d4;--abyss-dim:#a99c8e;--abyss-gold:#ffc27a;--abyss-ice:#8fe8f2;--abyss-panel:rgba(10,11,20,.72);--abyss-line:rgba(255,194,122,.28);--dock-h:calc(88px + env(safe-area-inset-bottom,0px))}
 #flightHud,#flightControls{display:none!important}
 body.playing #universe-return{display:none!important}
-body.playing #gameCanvas{height:calc(100dvh - var(--dock-h))!important;max-width:100vw}
+body.playing #gameCanvas{height:calc(100vh - var(--dock-h))!important;height:calc(100dvh - var(--dock-h))!important;max-width:100vw}
 #hud{position:fixed;z-index:20;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(calc(100% - 12px),620px);display:grid;gap:5px;pointer-events:none;font:600 12px/1 system-ui,-apple-system,sans-serif;color:var(--abyss-ink)}
 #hud[hidden]{display:none}
 .hud-top{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 10px;border-radius:14px;background:linear-gradient(120deg,rgba(24,18,28,.82),rgba(8,10,20,.6));border:1px solid var(--abyss-line);box-shadow:0 6px 22px rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -913,3 +917,16 @@ html body #startScreen .ghost-button{min-height:40px;padding:8px 14px;border-rad
 @media (max-width:380px){.hud-cell strong{font-size:15px}.hud-loot strong{font-size:14px}#fireButton .fire-label{font-size:17px}#extractButton{width:60px;height:60px}}
 @media (min-width:900px){#dock{left:50%;right:auto;transform:translateX(-50%);width:min(620px,100%);border:1px solid var(--abyss-line);border-bottom:0;border-radius:18px 18px 0 0}}
 @media (prefers-reduced-motion:reduce){#hud-banner.play,.hud-toast,.hud-chip,#flightReport .run-results{animation:none}#hud-vignette{animation:none!important}}
+
+/* Hangar: once a ship is confirmed, Respin is a quiet secondary action under the pad. */
+html body.ship-confirmed #startScreen #spin-button:not([hidden]){min-height:34px;padding:6px 14px;font:700 12px/1 system-ui!important;letter-spacing:.04em;background:rgba(10,11,20,.55)!important;color:#ffd9b0!important;border:1px solid rgba(255,194,122,.4)!important;box-shadow:none!important}
+html body.ship-confirmed #startScreen #spin-button:disabled{opacity:.45}
+
+/* Phones held sideways: the playfield is portrait, so ask for the phone to be turned back. */
+@media (orientation:landscape) and (pointer:coarse) and (max-height:540px){
+ body.playing::before{content:"Turn your phone upright to fly";position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;background:rgba(5,6,11,.95);color:#ffe2c0;font:700 18px/1.3 system-ui,sans-serif;letter-spacing:.04em;text-align:center}
+}
+
+/* Gradient-filled headings: leave room for descenders so letters like "y" are not clipped. */
+html body #startScreen h1{line-height:1.12;padding-bottom:.1em}
+#hud-banner h2{line-height:1.12;padding-bottom:.08em}

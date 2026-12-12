@@ -36,9 +36,13 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
   if(keys.delete(e.code))swallow(e);
  },true);
  listen(canvas,'pointerdown',e=>{if(pointer!==null)return;swallow(e);pointer=e.pointerId;try{canvas.setPointerCapture(pointer);}catch{}aim(e);if(e.pointerType==='mouse'&&e.button===0)fire=true;},true);
- listen(canvas,'pointermove',e=>{if(pointer===e.pointerId||e.pointerType==='mouse'&&e.buttons===0&&settings.mouseSteer){if(pointer===e.pointerId)swallow(e);aim(e);}},true);
+ // A mouse steers by hovering: the ship follows the cursor, the button fires.
+ listen(canvas,'pointermove',e=>{if(pointer===e.pointerId||e.pointerType==='mouse'){if(pointer===e.pointerId)swallow(e);aim(e);}},true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,e=>{if(pointer!==e.pointerId)return;pointer=null;if(e.pointerType==='mouse')fire=false;if(type!=='pointerup')target=null;},true);
  listen(canvas,'contextmenu',e=>e.preventDefault());
+ for(const el of [fireButton,extractButton])listen(el,'contextmenu',e=>e.preventDefault());
+ // iOS Safari: stop pinch and double-tap zoom while flying. Taps on HUD buttons and menus still click.
+ for(const type of ['gesturestart','gesturechange','dblclick'])listen(document,type,e=>{if(e.cancelable)e.preventDefault();},{passive:false,capture:true});
  listen(fireButton,'pointerdown',e=>{swallow(e);fire=true;fireButton.classList.add('is-firing');try{fireButton.setPointerCapture(e.pointerId);}catch{}haptic(6);},true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(fireButton,type,()=>{fire=false;fireButton.classList.remove('is-firing');},true);
  listen(fireButton,'click',e=>{if(e.detail===0){fire=true;setTimeout(()=>{fire=false;},120);}});

@@ -10,7 +10,7 @@ const OUTCOMES={
 };
 const fmt=n=>Number(n||0).toLocaleString();
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-export function renderFlightReport({level,outcome,runId,receipt,stats={},records=null}){
+export function renderFlightReport({level,outcome,runId,receipt,stats={},records=null,note=null}){
  const host=document.getElementById('flightReport');
  document.body.classList.remove('playing');
  const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=['extracted','completed','timeout'].includes(outcome);
@@ -40,11 +40,11 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  actions.append(again,hangar);card.append(actions);
  host.replaceChildren(card);host.hidden=false;
  document.getElementById('startScreen').style.display='none';
- updateFlightReceipt(receipt,runId);
+ updateFlightReceipt(receipt,runId,note);
  again.focus({preventScroll:true});
  return host;
 }
-export function updateFlightReceipt(receipt,runId){
+export function updateFlightReceipt(receipt,runId,note=null){
  const host=document.getElementById('flightReport'),status=host.querySelector('#run-save-status');
  if(!status)return;
  if(receipt?.status==='saved'){
@@ -52,7 +52,7 @@ export function updateFlightReceipt(receipt,runId){
   host.querySelector('#run-balance').textContent=receipt.balance.toLocaleString()+' SP';
   status.textContent='✓ SP saved to your account';
  }else if(receipt?.status==='pending'){status.textContent='Saving SP…';}
- else {status.textContent=runId?'No SP awarded for this flight.':'Guest flight: shards are tracked on this device only.';}
+ else {status.textContent=note||(runId?'No SP awarded for this flight.':'Guest flight: shards are tracked on this device only.');}
 }
 export function closeFlightReport(){
  const host=document.getElementById('flightReport');host.hidden=true;host.replaceChildren();

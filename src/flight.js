@@ -13,14 +13,18 @@ import {createVerifiedSession} from './authority-client.js';
 import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practice-run.js';
 import {recordFlight} from './settings.js';
 import {openSheet,paintRecords} from './menus.js';
+import {refreshAccount,showBalance} from './shipSelector.js';
 
 const $=id=>document.getElementById(id);
 // Backdrop theme for each stage (the five stage films plus the boss core look).
 export const THEME=[0,1,2,3,2,4,5,5,3,4,6];
 let current=null;
 export const flightActive=()=>Boolean(current);
+// Local development only: lets the test harness read (and, for unrewarded guest
+// flights, set up) the running flight. Never active on a deployed host.
+if(typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname))globalThis.__abyss={get state(){return current?.session?.state;},get sim(){return current?.session?.sim;}};
 
-export async function startFlight({verified=false,ship=null}={}){
+export async function startFlight({verified=false,ship=null,practice=null}={}){
  if(current)return;
  const canvas=$('gameCanvas'),hud=createHud();
  const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0};
@@ -33,17 +37,22 @@ export async function startFlight({verified=false,ship=null}={}){
    :localSession(ship,()=>controls.input());
  }catch(error){controls.dispose();current=null;throw error;}
  if(flight.done)return;
- $('startScreen').style.display='none';$('previousClaimsBox').style.display='none';
+ $('startScreen').style.display='none';
  document.body.classList.add('playing');document.body.classList.toggle('verified-flight',verified);
  hud.show();
  updateBackground(THEME[1]);
  hud.stage(1);audio.playStage();
+ if(practice)setTimeout(()=>{if(!flight.done)hud.toast('Practice flight','#ffd29a','Flight server updating · no SP');},2700);
  const pauseButton=$('hud-pause');
  const onPause=()=>togglePause();pauseButton.addEventListener('click',onPause);
  const onHidden=()=>{if(!document.hidden)return;if(verified)finish({...flight.session.state,status:'interrupted'});else if(!flight.paused)togglePause(true);};
  document.addEventListener('visibilitychange',onHidden);
  const onLeave=()=>{if(!flight.done)finish({...flight.session.state,status:'abandoned'},{silent:true});};
  window.addEventListener('pagehide',onLeave);
+ // A phone turned sideways cannot show the portrait playfield: hold the flight until it is upright.
+ const sideways=matchMedia('(orientation:landscape) and (pointer:coarse) and (max-height:540px)');
+ const onTurn=()=>{if(sideways.matches&&!verified&&!flight.paused)togglePause(true);};
+ sideways.addEventListener?.('change',onTurn);
  const pauseMenu=$('pauseMenu');
  const onPauseAction=event=>{
   const action=event.target.closest('[data-pause]')?.dataset.pause;if(!action)return;
@@ -61,7 +70,8 @@ export async function startFlight({verified=false,ship=null}={}){
  function togglePause(force){
   if(flight.done)return;
   const want=force??!flight.paused;
-  $('pause-note').textContent=verified?'Verified flights keep running on the server while this menu is open.':'Your flight is frozen.';
+  $('pause-kicker').textContent=verified?'Flight menu':'Flight paused';$('pause-title').textContent=verified?'Menu':'Paused';
+  $('pause-note').textContent=verified?'This flight is live on the server and keeps running while this menu is open.':'Your flight is frozen.';
   if(want){flight.paused=!verified;controls.release();audio.stopHum();openSheet('pauseMenu');document.body.classList.add('flight-paused');}
   else{flight.paused=false;pauseMenu.open&&pauseMenu.close();document.body.classList.remove('flight-paused');}
  }
@@ -111,7 +121,7 @@ export async function startFlight({verified=false,ship=null}={}){
   if(flight.done)return;flight.done=true;current=null;
   cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();flight.session.stop();
   pauseButton.removeEventListener('click',onPause);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
-  pauseMenu.removeEventListener('click',onPauseAction);pauseMenu.removeEventListener('cancel',onCancel);
+  pauseMenu.removeEventListener('click',onPauseAction);pauseMenu.removeEventListener('cancel',onCancel);sideways.removeEventListener?.('change',onTurn);
   if(pauseMenu.open)pauseMenu.close();document.body.classList.remove('flight-paused','verified-flight');
   if(silent)return;
   const outcome=state.status==='active'?'abandoned':state.status;
@@ -125,7 +135,7 @@ export async function startFlight({verified=false,ship=null}={}){
   const records=flight.session.mode==='local'?recordFlight({score:state.score,stage:state.stage,loot:state.loot,outcome}):null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
-  const report=renderFlightReport({level:state.stage,outcome,runId,receipt:state.reward||null,stats,records});
+  const report=renderFlightReport({level:state.stage,outcome,runId,receipt:state.reward||null,stats,records,note:practice});
   wireReport(report,flight.session,state);
  }
  flight.raf=requestAnimationFrame(loop);
@@ -134,17 +144,23 @@ export async function startFlight({verified=false,ship=null}={}){
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
  const leave=start=>{closeFlightReport();if(start)$('startButton').click();};
+ // The hangar shows the server's balance: update it from the receipt, then re-read the account.
+ const credited=reward=>{if(reward?.status==='saved')showBalance(reward.balance);};
+ if(session.mode==='verified'){credited(state.reward);if(state.reward?.status!=='pending')void refreshAccount();}
  if(session.mode==='verified'&&state.reward?.status==='pending'){
-  // Retry crediting before another flight so SP is never silently dropped.
-  const retry=async()=>{
+  // The reward is safely queued on the server. Try to settle it now so the receipt
+  // shows; if the ledger is slow, let the pilot go: it is credited on the next sync.
+  const status=report.querySelector('#run-save-status');
+  const settle=async()=>{
    again.disabled=hangar.disabled=true;
-   try{const reward=await session.claim();updateFlightReceipt(reward,state.runId);if(reward?.status!=='saved')throw Error('Pending');}
-   catch{report.querySelector('#run-save-status').textContent='SP saved for retry. Tap again to finish crediting.';again.disabled=hangar.disabled=false;return false;}
-   again.disabled=hangar.disabled=false;return true;
+   try{const reward=await session.claim();updateFlightReceipt(reward,state.runId);if(reward?.status==='saved'){credited(reward);return true;}}
+   catch{}finally{again.disabled=hangar.disabled=false;}
+   status.textContent='SP is queued and will be credited to your account shortly.';return false;
   };
-  void retry();
-  again.addEventListener('click',async e=>{e.stopPropagation();if(await retry())leave(true);});
-  hangar.addEventListener('click',async e=>{e.stopPropagation();if(await retry())leave(false);});
+  let settled=settle();
+  const go=async start=>{if(!await settled){settled=settle();await settled;}void refreshAccount();leave(start);};
+  again.addEventListener('click',e=>{e.stopPropagation();audio.playClick();void go(true);});
+  hangar.addEventListener('click',e=>{e.stopPropagation();audio.playClick();void go(false);});
   return;
  }
  again.addEventListener('click',e=>{e.stopPropagation();audio.playClick();leave(true);});

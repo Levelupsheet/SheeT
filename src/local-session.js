@@ -18,7 +18,7 @@ export function localSession(ship,input,seed=(globalThis.crypto.getRandomValues(
   return out;
  }
  return {
-  mode:'local',image:ship.image,
+  mode:'local',image:ship.image,sim,
   get state(){return next;},
   frame(now,paused){
    if(!last)last=now;

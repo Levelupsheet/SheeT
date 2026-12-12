@@ -5,11 +5,12 @@
 // to that plane through the same camera.
 import * as THREE from 'three';
 import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
+import { sculptHull } from './hull.js';
 
 const noop = () => {};
 const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, launch: noop, setQuality: noop };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const TILT = .46, FOV = 34, LAYERS = 7;
+const TILT = .46, FOV = 34, HULL_SIZE = 96, PILOT_SCALE = 1.4;
 const STAGES = [
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
   { streak: 0xffb060, rim: 0xff9a4a, speed: 1.0, dim: .28 },
@@ -56,10 +57,19 @@ function build(renderer, canvas, host) {
   renderer.setClearColor(0x000000, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let launchAt = 0;
-  let saver = false;
+  // Graphics quality: 'saver' renders at 1x with half the particles; 'auto' starts sharp
+  // and steps the resolution down only if this device cannot hold a steady frame rate.
+  let saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
-    setQuality(mode) { saver = mode === 'saver' || (mode === 'auto' && COARSE && (navigator.hardwareConcurrency || 8) <= 4); cssW = 0; } };
-  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE ? 1.5 : 2);
+    setQuality(mode) { quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+  const pixelRatio = () => Math.max(.75, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE ? 1.5 : 2) * scale);
+  function watchPace(dt) {
+    if (quality !== 'auto' || document.hidden) return;
+    pace += (dt - pace) * Math.min(1, dt * 3);
+    strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
+    // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
+    if (strain > 1 && scale > .5) { scale = Math.max(.5, scale * .78); strain = 0; pace = 1 / 60; cssW = 0; }
+  }
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; });
 
   const scene = new THREE.Scene();
@@ -92,7 +102,7 @@ function build(renderer, canvas, host) {
     const path = spritePath(source);
     let record = sprites.get(path);
     if (record) return record;
-    record = { texture: blank, aspect: 1, ready: false };
+    record = { texture: blank, aspect: 1, ready: false, hull: null, bounds: FULL_BOUNDS, engine: { x: .17, y: -.5 } };
     sprites.set(path, record);
     if (!path) return record;
     const image = new Image();
@@ -107,6 +117,8 @@ function build(renderer, canvas, host) {
         const texture = new THREE.CanvasTexture(surface);
         texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 2;
         record.texture = texture; record.aspect = image.naturalWidth / image.naturalHeight; record.ready = true;
+        const hull = hullGeometry(surface);
+        if (hull) { record.hull = hull.geometry; record.bounds = hull.bounds; record.engine = hull.engine; }
       } catch { /* keep the blank placeholder */ }
     };
     image.src = path;
@@ -158,61 +170,86 @@ function build(renderer, canvas, host) {
   let seed = 9173;
   const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
 
-  // ---------- ships: the original sprite, extruded into a slab that banks ----------
-  const stack = (() => {
-    const position = [], uv = [], layer = [], index = [];
-    for (let i = 0; i < LAYERS; i++) {
-      const z = i / (LAYERS - 1) - .5, o = i * 4;
-      position.push(-.5, -.5, z, .5, -.5, z, .5, .5, z, -.5, .5, z);
-      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-      layer.push(...Array(4).fill(i / (LAYERS - 1)));
-      index.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geometry.setAttribute('layer', new THREE.Float32BufferAttribute(layer, 1));
-    geometry.setIndex(index);
+  // ---------- ships: each sprite is sculpted into a solid hull that banks and catches light ----------
+  const FULL_BOUNDS = { u0: 0, u1: 1, v0: 0, v1: 1 };
+  // Size a hull so its painted area fits a box. 'contain' keeps the art's proportions
+  // (the pilot's ship); otherwise the painted area fills the box exactly (hit areas).
+  function fitHull(record, boxW, boxH, contain) {
+    const b = record.bounds, bw = Math.max(.05, b.u1 - b.u0), bh = Math.max(.05, b.v1 - b.v0);
+    if (!contain) return { width: boxW / bw, height: boxH / bh, bodyW: boxW, bodyH: boxH };
+    const aspect = Math.max(.2, Math.min(5, record.aspect)), s = Math.min(boxW / (bw * aspect), boxH / bh);
+    return { width: s * aspect, height: s, bodyW: bw * aspect * s, bodyH: bh * s };
+  }
+  const flatHull = (() => {
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.setAttribute('side', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
     return geometry;
   })();
+  const hullScratch = document.createElement('canvas'); hullScratch.width = hullScratch.height = HULL_SIZE;
+  const hullContext = hullScratch.getContext('2d', { willReadFrequently: true });
+  function hullGeometry(surface) {
+    try {
+      hullContext.clearRect(0, 0, HULL_SIZE, HULL_SIZE); hullContext.drawImage(surface, 0, 0, HULL_SIZE, HULL_SIZE);
+      const data = sculptHull(hullContext.getImageData(0, 0, HULL_SIZE, HULL_SIZE).data, HULL_SIZE);
+      if (!data.filled) return null;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(data.position, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
+      geometry.setAttribute('side', new THREE.BufferAttribute(data.side, 1));
+      geometry.setIndex(new THREE.BufferAttribute(data.index, 1));
+      geometry.computeVertexNormals();
+      return { geometry, bounds: data.bounds, engine: data.engine };
+    } catch { return null; }
+  }
+  const lightView = { value: new THREE.Vector3(0, 0, 1) };   // key light in view space, shared by every hull
   function shipMaterial() {
     return new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { map: { value: blank }, light: { value: new THREE.Vector3(0, 0, 1) }, rim: { value: new THREE.Color(0xff9a4a) }, flash: { value: 0 }, fade: { value: 1 } },
-      vertexShader: `attribute float layer;varying vec2 vUv;varying float vLayer;
-        void main(){vUv=uv;vLayer=layer;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform sampler2D map;uniform vec3 light,rim;uniform float flash,fade;varying vec2 vUv;varying float vLayer;
+      side: THREE.DoubleSide, alphaToCoverage: true, extensions: { derivatives: true },
+      uniforms: { map: { value: blank }, light: lightView, rim: { value: new THREE.Color(0xff9a4a) }, flash: { value: 0 } },
+      vertexShader: `attribute float side;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
+        void main(){vUv=uv;vSide=side;vN=normalMatrix*normal;vT=normalMatrix*vec3(1.,0.,0.);vB=normalMatrix*vec3(0.,1.,0.);
+          vec4 mv=modelViewMatrix*vec4(position,1.);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+      fragmentShader: `uniform sampler2D map;uniform vec3 light,rim;uniform float flash;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
         float tone(vec4 t){return dot(t.rgb,vec3(.3,.59,.11))*t.a;}
         void main(){
           vec4 t=texture2D(map,vUv);
-          if(vLayer<.99){
-            if(t.a<.5)discard;
-            // Lower slices read as the hull's sides.
-            vec3 side=t.rgb*(.16+.42*vLayer)+rim*.2*(1.-vLayer);
-            gl_FragColor=vec4(side+flash*.7,fade);
-          }else{
-            if(t.a<.02)discard;
-            vec2 e=vec2(1./96.,0.);
+          // Antialiased outline: coverage follows the painted edge.
+          float cover=clamp((t.a-.7)/max(fwidth(t.a),.0001)+.5,0.,1.);
+          if(cover<=0.)discard;
+          vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
+          vec3 v=normalize(vV),c;
+          float fres=pow(1.-max(dot(n,v),0.),3.);
+          if(vSide>.5){
+            // Painted highlights double as fine surface relief.
+            vec2 e=vec2(1./140.,0.);
             float l=tone(t),lx=tone(texture2D(map,vUv+e.xy)),ly=tone(texture2D(map,vUv+e.yx));
-            vec3 n=normalize(vec3((l-lx)*5.,(l-ly)*5.,1.));
+            n=normalize(n+normalize(vT)*(l-lx)*1.8+normalize(vB)*(l-ly)*1.8);
             float lit=max(dot(n,light),0.);
-            float shine=pow(max(dot(reflect(-light,n),vec3(0.,0.,1.)),0.),18.);
-            vec3 c=t.rgb*(.5+.85*lit)+shine*.3+rim*.12*(1.-lit);
-            gl_FragColor=vec4(c+flash,t.a*fade);
+            float shine=pow(max(dot(reflect(-light,n),v),0.),26.);
+            c=t.rgb*(.5+.9*lit)+shine*.3+rim*fres*.26;
+          }else{
+            // Keel: the same plating in shadow, edged by the stage light.
+            float lit=max(dot(n,light),0.);
+            c=t.rgb*(.12+.22*lit)+rim*(.04+fres*.2);
           }
+          gl_FragColor=vec4(c+flash,cover);
           #include <colorspace_fragment>
         }`,
     });
   }
   const ships = pool(() => {
-    const mesh = new THREE.Mesh(stack, shipMaterial());
+    const mesh = new THREE.Mesh(flatHull, shipMaterial());
     mesh.frustumCulled = false; world.add(mesh); return mesh;
   });
-  const lightLocal = new THREE.Quaternion();
-  function aimShip(mesh, record, rimColor, flash, fade = 1) {
-    const u = mesh.material.uniforms;
-    u.map.value = record.texture; u.flash.value = flash; u.fade.value = fade; u.rim.value.copy(rimColor);
-    u.light.value.copy(keyDirection).applyQuaternion(lightLocal.copy(mesh.quaternion).invert());
+  // Where an engine sits on a posed hull: the tail of the painted area, carried through the ship's turn.
+  const tailScratch = new THREE.Vector3();
+  function enginePoint(mesh, record, fit, side) {
+    return tailScratch.set(side * record.engine.x * fit.bodyW, record.engine.y * fit.bodyH, 0).applyEuler(mesh.rotation).add(mesh.position);
+  }
+  function aimShip(mesh, record, rimColor, flash) {
+    const u = mesh.material.uniforms, hull = record.hull || flatHull;
+    if (mesh.geometry !== hull) mesh.geometry = hull;
+    u.map.value = record.texture; u.flash.value = flash; u.rim.value.copy(rimColor);
   }
 
   // ---------- rocks ----------
@@ -613,7 +650,7 @@ function build(renderer, canvas, host) {
   const target = new THREE.Vector3(), rimColor = new THREE.Color(0xff9a4a);
   let last = 0, clock = 0, travel = 0, shake = 0, warp = 0, stage = 0, lastFrame = 0, running = false, loop = 0;
   const enemies = new Map(), shots = new Map(), hostile = new Map(), pickups = new Map(), loot = new Map(), rockets = new Map();
-  let level = 0, novaSeq = 0, finalStatus = null;
+  let level = 0, novaSeq = 0, finalStatus = null, flightClock = 0, paceAt = 0;
   const pilot = { x: 0, y: 0, bank: 0, pitch: 0, hp: null, seen: false };
   let bossState = null, showcaseShip = null;
 
@@ -649,6 +686,7 @@ function build(renderer, canvas, host) {
     target.set(sway * PW * .03 + (random() - .5) * jolt, base.targetY + (random() - .5) * jolt, 0);
     camera.position.set(target.x + sway * PW * .07, base.targetY - Math.sin(TILT) * base.distance, Math.cos(TILT) * base.distance);
     camera.up.set(reduced.matches ? 0 : sway * .035, 1, 0); camera.lookAt(target); camera.updateMatrixWorld(true);
+    lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   }
   function resize(width, height) {
@@ -732,7 +770,8 @@ function build(renderer, canvas, host) {
       record.glow.position.set(gx(cx), gy(cy), -4); record.glow.scale.setScalar(record.size * 2.3 * (1 + .08 * Math.sin(clock * 9)));
       if (random() < .8) spark(gx(cx) + (random() - .5) * record.size * .5, gy(cy) + (random() - .5) * record.size * .5, 0, (random() - .5) * 30, (random() - .5) * 30, 20 + random() * 40, .5 + random() * .4, record.size * .28, random() < .5 ? 0xff7a1c : 0xffc24a, .6);
     } else {
-      mesh.scale.set(item.width, item.height, Math.min(item.width, item.height) * .16);
+      const fit = fitHull(record.sprite, item.width, item.height, false);
+      mesh.scale.set(fit.width, fit.height, Math.min(item.width, item.height) * .15);
       record.spin += (Math.max(-1, Math.min(1, vx * .35)) - record.spin) * .12;
       mesh.rotation.set(.1 * Math.sin(clock * 2 + cx * .01), record.spin * .7 + .12 * Math.sin(clock * 1.6 + cy * .02), 0);
       aimShip(mesh, record.sprite, rimColor, record.flash);
@@ -798,7 +837,7 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { running = true; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
+    if (!running) { running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
     const lvl = state.level || state.stage;
     if (state.stage !== stage || lvl !== level) {
@@ -811,7 +850,9 @@ function build(renderer, canvas, host) {
       if (novaSeq || state.novaSeq === 1) { wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.6, 0xffe27a, 1); ring(gx(pilot.x), gy(pilot.y), 30, 600, 0xfff2c0, .8); burst(gx(pilot.x), gy(pilot.y), 500, 0xffe9a0, .6); shake = 1; }
       novaSeq = state.novaSeq;
     }
+    const wall = paceAt ? Math.min(.1, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
     const dt = step(lastFrame);
+    if (wall && lastFrame - flightClock > 800) watchPace(wall);
 
     // Player
     const p = state.player;
@@ -824,8 +865,10 @@ function build(renderer, canvas, host) {
       const record = sprite(p.image, 512);
       playerShip.visible = !(p.hurt && Math.floor(clock * 14) % 2);
       const lift = state.extract ? state.extract.progress ** 3 * 40 : 0;
+      // Drawn a little larger than its hit area, so near misses really are misses.
+      const fit = fitHull(record, p.width * PILOT_SCALE, p.height * PILOT_SCALE, true);
       playerShip.position.set(gx(cx), gy(cy), lift);
-      playerShip.scale.set(p.width, p.height, p.width * .17);
+      playerShip.scale.set(fit.width, fit.height, fit.bodyW * .15);
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
       if (Number.isFinite(p.hp)) {
         if (pilot.hp !== null && p.hp < pilot.hp) { shake = 1; shield.material.uniforms.tint.value.set(0xff6a4a); shield.material.uniforms.power.value = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
@@ -839,15 +882,16 @@ function build(renderer, canvas, host) {
       shield.visible = power > .01; shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
       const thrust = 1 - pilot.pitch * .35, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
-        const side = (i ? 1 : -1) * p.width * .16 * Math.cos(pilot.bank * .75);
+        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * .8 * thrust * flick;
         glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : 0x74c8ff);
-        glow.position.set(gx(cx) + side, gy(cy + p.height * .52), -3); glow.scale.set(p.width * .42 * flick, p.width * .8 * thrust * flick, 1);
-        if (!reduced.matches) spark(gx(cx) + side + (random() - .5) * 4, gy(cy + p.height * .5), -2, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
+        glow.position.set(at.x, at.y - length * .22, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
+        if (!reduced.matches) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
         const ratio = p.hp / Math.max(1, p.maxHP), blink = Math.floor(clock * 10) % 2;
-        placeBar(armorBar, p.x + 12, p.y + p.height + 6, p.width - 24, 5, ratio, ratio <= .35 ? (blink ? 0xff3a2a : 0x8a1408) : ratio <= .7 ? 0xffa02a : 0x35e06a);
-        placeBar(timeBar, p.x + 12, p.y + p.height + 14, p.width - 24, 3, Math.min(1, p.time / 100), p.time <= 15 ? (Math.floor(clock * 4) % 2 ? 0xff3a2a : 0xaa1408) : 0xffcc00);
+        const under = cy + fit.bodyH * .5 + 20;   // clear of the hull and its exhaust
+        placeBar(armorBar, p.x + 8, under, p.width - 16, 5, ratio, ratio <= .35 ? (blink ? 0xff3a2a : 0x8a1408) : ratio <= .7 ? 0xffa02a : 0x35e06a);
+        placeBar(timeBar, p.x + 8, under + 8, p.width - 16, 3, Math.min(1, p.time / 100), p.time <= 15 ? (Math.floor(clock * 4) % 2 ? 0xff3a2a : 0xaa1408) : 0xffcc00);
       } else { armorBar.group.visible = false; timeBar.group.visible = false; }
       // Magnet field and extraction column.
       magnetRing.visible = state.buffs?.magnet > 0;
@@ -859,6 +903,14 @@ function build(renderer, canvas, host) {
         tractor.material.uniforms.clock.value = clock; tractor.material.uniforms.power.value = .35 + k * .9;
         if (random() < .7) spark(gx(cx) + (random() - .5) * p.width * 1.2, gy(cy) - p.height * .4, 4, 0, 420 + random() * 300, 0, .5, 9 + random() * 6, 0x7fffe0, .3);
         if (Math.floor(clock * 3) !== Math.floor((clock - dt) * 3)) ring(gx(cx), gy(cy), p.width * 1.6, p.width * .5, 0x7fffe0, .33);
+      }
+      if (state.status === 'death' && finalStatus !== 'death') {
+        // The ship goes out the moment it is lost, not when the report arrives.
+        finalStatus = 'death'; playerShip.visible = shield.visible = tractor.visible = magnetRing.visible = false; engines.forEach(m => { m.visible = false; });
+        armorBar.group.visible = timeBar.group.visible = false;
+        const x = gx(cx), y = gy(cy);
+        for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 60, y + (random() - .5) * 60, 130 + random() * 110, 0xffffff, .5 + random() * .4);
+        ring(x, y, 20, 340, 0xffb070, .8); wave(x, y, PW, 0xff8a4a, .9); spray(x, y, 70, 400, 0xff9a4a, 9, 1); shards(x, y, 90, 0x55606e, 10); shake = 1;
       }
       if (state.status === 'extracted' && finalStatus !== 'extracted') {
         finalStatus = 'extracted'; playerShip.visible = false; engines.forEach(m => { m.visible = false; }); tractor.visible = false;
@@ -935,7 +987,8 @@ function build(renderer, canvas, host) {
     }, (r, u) => {
       r.cx = u.x + u.width / 2; r.cy = u.y + u.height / 2;
       const size = u.width * 1.25;
-      r.mesh.position.set(gx(r.cx), gy(r.cy), 0); r.mesh.scale.set(size, size, size * .3);
+      const fit = fitHull(r.sprite, size, size, false);
+      r.mesh.position.set(gx(r.cx), gy(r.cy), 0); r.mesh.scale.set(fit.width, fit.height, size * .22);
       r.mesh.rotation.set(.35 * Math.sin(clock * 2.2), clock * 2.6, 0);
       aimShip(r.mesh, r.sprite, rimColor, .12 + .12 * Math.sin(clock * 6));
       r.halo.position.set(gx(r.cx), gy(r.cy), -6); r.halo.scale.setScalar(size * (2.6 + .4 * Math.sin(clock * 5)));
@@ -955,7 +1008,8 @@ function build(renderer, canvas, host) {
       bossState.roll += (Math.max(-1, Math.min(1, drift * .4)) - bossState.roll) * .08;
       const art = b.art || 'enemyBlack5.png', ratio = b.hp / (b.maxHP || 300), saucer = b.kind === 'warden';
       bossShip.visible = true; bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
-      bossShip.scale.set(b.width, b.height, saucer ? 34 : 26);
+      const fit = fitHull(sprite('/Sprites/' + art, 512), b.width, b.height, false);
+      bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
       bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
       aimShip(bossShip, sprite('/Sprites/' + art, 512), rimColor, bossState.flash * .7);
       bossGlow.visible = true; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
@@ -988,7 +1042,7 @@ function build(renderer, canvas, host) {
   }
   function idle() {
     if (!running) return;
-    if (pilot.seen && pilot.hp !== null && pilot.hp <= 0) {
+    if (pilot.seen && pilot.hp !== null && pilot.hp <= 0 && finalStatus !== 'death') {
       // The ship is lost: let it go out properly before the report comes up.
       const x = gx(pilot.x), y = gy(pilot.y);
       for (let i = 0; i < 4; i++) burst(x + (random() - .5) * 50, y + (random() - .5) * 50, 130 + random() * 90, 0xffffff, .5 + random() * .3);
@@ -1039,19 +1093,20 @@ function build(renderer, canvas, host) {
       const a = toWorld(r.left + r.width / 2, r.top + r.height / 2);
       if (a) {
         const center = a.clone(), edge = toWorld(r.left + r.width, r.top + r.height / 2);
-        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, height = span * .78, width = height * Math.min(1.15, Math.max(.45, record.aspect));
+        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .88, span * .7, true);
         // Launch: the ship straightens, flares its engines and rockets off the top.
-        const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k;
+        const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k, turn = Math.sin(clock * .7) * .8 * (1 - k);
         playerShip.visible = record.ready && k < 1;
-        playerShip.position.set(center.x, center.y + Math.sin(clock * 1.7) * span * .03 * (1 - k) + boost * span * 9, boost * 260);
-        playerShip.scale.set(width, height, width * .2);
-        playerShip.rotation.set((-.25 + .1 * Math.sin(clock * .9)) * (1 - k) - k * .5, Math.sin(clock * .8) * .85 * (1 - k), Math.sin(clock * .8) * -.08 * (1 - k));
-        if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(center.x + (random() - .5) * width * .3, playerShip.position.y - height * .5, playerShip.position.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
-        aimShip(playerShip, record, rimColor.set(0xff9a4a), 0);
+        playerShip.position.set(center.x, center.y + span * .1 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260);
+        playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16);
+        playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, turn * -.1);
+        const tail = enginePoint(playerShip, record, fit, 0).clone();
+        if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(tail.x + (random() - .5) * fit.bodyW * .3, tail.y, tail.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
+        aimShip(playerShip, record, rimColor.set(0x8fdcff), 0);
         engines.forEach((glow, i) => {
-          const side = (i ? 1 : -1) * width * .16 * Math.cos(playerShip.rotation.y), flick = .85 + .15 * Math.sin(clock * 47 + i);
-          glow.visible = record.ready; glow.material.color.set(0x74c8ff);
-          glow.visible = playerShip.visible; glow.position.set(center.x + side, playerShip.position.y - height * .52, playerShip.position.z - 3); glow.scale.set(width * .4 * flick * (1 + k * 1.5), width * .75 * flick * (1 + k * 4), 1);
+          const at = enginePoint(playerShip, record, fit, i ? 1 : -1), flick = .85 + .15 * Math.sin(clock * 47 + i), length = fit.bodyW * .5 * flick * (1 + k * 4);
+          glow.material.color.set(0x74c8ff);
+          glow.visible = playerShip.visible; glow.position.set(at.x, at.y - length * .2, at.z - 2); glow.scale.set(fit.bodyW * .28 * flick * (1 + k * 1.5), length, 1);
         });
       }
     } else poseCamera(dt);

@@ -2,13 +2,21 @@
 // RNG, elapsed time or coordinates are sent: only steering, fire and extract.
 import {motionFrame,createShipMotion} from './render-motion.js';
 import {rewardFlightsEnabled} from './shipSelector.js';
-import {TERMINAL} from './abyss-simulation.js';
+import {TERMINAL,RULES_VERSION} from './abyss-simulation.js';
 
 export const authorityPreviewAllowed=()=>rewardFlightsEnabled()||(location.hostname==='abyss-staging.sheethole.net'&&new URLSearchParams(location.search).get('authoritative')==='1');
 export async function send(input){
- const res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(input.action==='claim'?6500:5000)});
+ // Older Safari has no AbortSignal.timeout; build the same deadline by hand.
+ const limit=input.action==='claim'?6500:5000,abort=new AbortController(),timer=setTimeout(()=>abort.abort(),limit);
+ let res;try{res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:abort.signal});}finally{clearTimeout(timer);}
  if(!res.ok){const error=new Error('Flight server unavailable ('+res.status+')');error.status=res.status;throw error;}
  return res.json();
+}
+function requestId(){
+ if(crypto.randomUUID)return crypto.randomUUID();
+ const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;
+ const h=[...b].map(v=>v.toString(16).padStart(2,'0')).join('');
+ return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
 }
 export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+ship.color+(ship.shipNum===1&&ship.color==='green'?'.jpg':'.png');}
 
@@ -16,7 +24,13 @@ export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+s
 // presentation of the latest verified snapshot; the snapshot itself is never altered.
 export async function createVerifiedSession(input,{onTerminal,onLost}){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
- let state=await send({action:'start',requestId:crypto.randomUUID()}),sequence=state.sequence,done=false,timer=0;
+ let state=await send({action:'start',requestId:requestId()}),sequence=state.sequence,done=false,timer=0;
+ if(state.version!==RULES_VERSION){
+  // The flight server is on different rules (mid-update). Release its run and let
+  // the caller fall back to a practice flight instead of drawing a mismatched state.
+  void send({action:'abandon',runId:state.runId}).catch(()=>{});
+  const error=Error('Flight server rules differ');error.code='rules';throw error;
+ }
  if(!state.ship||state.status!=='active')throw Error('No active confirmed ship');
  let received=performance.now(),sample=motionFrame(state,state),shipMotion=createShipMotion(state.player,received);
  function abandon(){

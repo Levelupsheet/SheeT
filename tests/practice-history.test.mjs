@@ -6,7 +6,7 @@ test('local flights never contact a server or persist account scores; every endi
  const local=await read('src/local-session.js'),flight=await read('src/flight.js'),practice=await read('src/practice-run.js'),settings=await read('src/settings.js');
  for(const src of [local,practice])assert.doesNotMatch(src,/fetch\(|sendBeacon|localStorage/);
  assert.doesNotMatch(settings,/fetch\(|sendBeacon/);
- assert.match(flight,/renderFlightReport\(\{level:state\.stage,outcome,runId,receipt:state\.reward\|\|null,stats,records\}\)/);
+ assert.match(flight,/renderFlightReport\(\{level:state\.stage,outcome,runId,receipt:state\.reward\|\|null,stats,records,note:practice\}\)/);
  assert.match(flight,/flight\.session\.mode==='verified'\?state\.runId:null/);
  for(const outcome of ['extracted','completed','timeout','death','abandoned','interrupted'])assert.match(practice,new RegExp(outcome+':\\{title'));
 });
