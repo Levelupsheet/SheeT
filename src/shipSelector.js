@@ -63,7 +63,7 @@ function paintHull(){
  document.getElementById('bank').textContent='◆ '+bank;
  const damaged=ownedShips.filter(s=>progress.get(key(s))?.disabled).length;
  const station=document.getElementById('station');
- station.textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');station.dataset.state=damaged?'repair':'ready';
+ station.textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');if(station.dataset)station.dataset.state=damaged?'repair':'ready';
  const chip=document.getElementById('holo-chip');if(chip)chip.textContent='Hull #'+claimedShip.shipNum+' · '+(h.disabled?'Disabled':'Ready')+' · Rotate';
  document.getElementById('condition').textContent='Hull #'+claimedShip.shipNum+' · '+claimedShip.rarity+' · '+(h.disabled?'Disabled':'Ready')+' · ◆ '+bank;
  document.getElementById('repair-info').textContent=h.disabled?(bank<h.cost?'Collect '+(h.cost-bank)+' more shards with a loaner or another ship.':'Repair this ship to fly it again.'):(damaged?'Change ships to select a disabled hull.':'No repairs needed. Restoring a disabled hull costs '+h.cost+' shards.');
@@ -269,12 +269,13 @@ claimButton.addEventListener('click', async () => {
   }finally{saving=false;claimButton.disabled=false;if(claimedShip)lockConfirmed();else spinButton.disabled=Boolean(selectedShip);}
 });
 
+function serverState(text){const tag=document.getElementById('build-tag');if(tag?.dataset)tag.dataset.server=text;}
 async function loadProfile(){
   try{
     const response=await fetch('/api/sheet/profile',{cache:'no-store'});
     if(!response.ok)throw Error('Unavailable');
     const data=await response.json();
-    document.getElementById('build-tag').dataset.server='Server online';
+    serverState('Server online');
     signedIn=data.signedIn===true;
     startButton.disabled=false;
     spinButton.hidden=!signedIn;
@@ -309,7 +310,7 @@ async function loadProfile(){
       displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
-  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';document.getElementById('build-tag').dataset.server='Server offline';}
+  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';serverState('Server offline');}
 }
 logout.addEventListener('click',async()=>{
   try{
