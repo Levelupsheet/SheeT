@@ -91,6 +91,8 @@ export function createHud(){
    }else el.extract.hidden=true;
    last={tick:s.tick,loot:s.loot};
   },
+  // A short red edge flash when the hull takes damage (the camera shake is in render3d).
+  hit(){el.vignette.classList.remove('hit');void el.vignette.offsetWidth;el.vignette.classList.add('hit');},
   toast(text,color='#ffd29a',sub=''){
    const t=document.createElement('div');t.className='hud-toast';t.style.setProperty('--c',color);
    const b=document.createElement('b');b.textContent=text;t.append(b);

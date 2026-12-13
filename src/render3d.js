@@ -1085,15 +1085,24 @@ function build(renderer, canvas, host) {
       for (const r of enemies.values()) if (Math.abs(r.cx - state.beam.x) < state.beam.width / 2 + r.size / 2 && r.cy < p.y && random() < .5) spark(gx(r.cx) + (random() - .5) * 10, gy(r.cy + r.size * .4), 4, (random() - .5) * 240, -random() * 160, 40, .3, 8, heat, 1);
     } else beam.visible = beamGlow.visible = false;
     // Loot shards
-    sync(state.shards, loot, () => ({
-      mesh:crystals.take(),cx:0,cy:0,tint:0x50faff,spin:random()*6
-    }), (r,c) => {
+    // Shards glow and glint; a collected shard bursts into a cyan sparkle.
+    sync(state.shards, loot, () => {
+      const halo=glows.take();halo.material.color.set(0x3ad8ff);halo.renderOrder=2;
+      return {mesh:crystals.take(),halo,cx:0,cy:0,tint:0x50faff,spin:random()*6};
+    }, (r,c) => {
       r.cx=c.x+c.width/2;r.cy=c.y+c.height/2;
+      const pulse=Math.sin(clock*4+r.spin);
       r.mesh.position.set(gx(r.cx),gy(r.cy),6);
-      r.mesh.scale.setScalar(66+2*Math.sin(clock*4+r.spin));
+      r.mesh.scale.setScalar(66+2*pulse);
+      r.halo.position.set(gx(r.cx),gy(r.cy),4);r.halo.scale.setScalar(78+14*pulse);
+      if(!saver&&!reduced.matches&&random()<.025)spark(gx(r.cx)+(random()-.5)*30,gy(r.cy)+(random()-.5)*30,8,0,0,0,.35,16,0xe8ffff,0);
     }, (r,silent) => {
-      crystals.give(r.mesh);
-      if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) { spray(gx(r.cx), gy(r.cy), 6, 120, r.tint, 6, .3); }
+      crystals.give(r.mesh);glows.give(r.halo);
+      if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) {
+        const x=gx(r.cx),y=gy(r.cy);
+        spray(x, y, saver?6:12, 160, r.tint, 6, .35); ring(x, y, 8, 46, 0x9ffcff, .3);
+        if(!saver)for(let i=0;i<4;i++)spark(x,y,8,(random()-.5)*90,(random()-.5)*90,40,.45,13,0xffffff,2.5);
+      }
     });
     sync(state.enemyBullets, hostile, boltEnter(0xff3fd0, 0xffe0fa), (r, b) => {
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;

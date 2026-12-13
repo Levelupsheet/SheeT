@@ -71,7 +71,7 @@ export async function startFlight(fresh=false,joined=null){
  }
  function feedback(a,b){
   if(!a)return;
-  if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);}
+  if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);hud.hit();}
   else if(b.shieldHits<a.shieldHits){audio.playShieldUp();haptic(12);}
   if(b.pickup&&b.pickup.seq!==a.pickup?.seq){
    hud.pickup(b.pickup.kind,b.pickup.level);audio.playPickup(b.pickup.kind);haptic(14);

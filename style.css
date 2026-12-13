@@ -1233,3 +1233,8 @@ html body #startScreen #holo-bay{margin-top:14px}
 #fireButton{padding-bottom:0!important}
 #fireButton .fire-text{margin-bottom:4px}
 #fireButton::after{top:8px;bottom:auto;height:2px;left:22%;right:22%}
+/* Damage: a brief red edge flash; reduced motion gets a fainter, slower one. */
+#hud-vignette.hit{animation:hudHit .32s ease-out}
+@keyframes hudHit{0%{opacity:.95}100%{opacity:0}}
+body.playing.hud-danger #hud-vignette.hit{animation:hudHit .32s ease-out,hudPulse .7s ease-in-out .32s infinite alternate}
+@media (prefers-reduced-motion:reduce){#hud-vignette.hit{animation:hudHitSoft .6s ease-out!important}@keyframes hudHitSoft{0%{opacity:.4}100%{opacity:0}}}
