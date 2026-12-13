@@ -73,7 +73,7 @@ test('shield absorbs three hits, invulnerability prevents double hits, repair an
  const m=quiet(createSimulation(14));m.powerups=[at(m,'magnet')];tick(m);assert.equal(m.buffs.magnet,m.tick+DURATIONS.magnet);
  m.shards=[{x:20,y:20,width:24,height:24,vx:0,vy:0,value:1,id:1}];for(let i=0;i<140;i++)tick(m);assert.equal(m.loot,1);
 });
-test('ten stages: quotas clear ordinary stages, three bosses gate the campaign',()=>{
+test('fourteen stages: quotas clear ordinary stages, five bosses gate the campaign',()=>{
  const s=quiet(createSimulation(15));
  const killBoss=()=>{for(let i=0;i<200&&!s.boss?.entered;i++)tick(s);s.boss.hp=1;s.bullets=[{x:s.boss.x+20,y:s.boss.y+40,width:10,height:22,vx:0,vy:0,damage:1,pierce:0,id:9}];tick(s);};
  for(let stage=1;stage<4;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
@@ -85,8 +85,13 @@ test('ten stages: quotas clear ordinary stages, three bosses gate the campaign',
  for(let stage=8;stage<10;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
  tick(s);assert.equal(s.boss.kind,'dreadnought');assert.equal(s.boss.maxHP,BOSSES.dreadnought.hp);
  s.boss.hp=150;tick(s);assert.equal(publicState(s).boss.phase,2);
- s.loot=4;killBoss();
- assert.equal(s.stage,FINAL_STAGE);assert.equal(s.status,'completed');assert.equal(s.loot,4+BOSS_BONUS);assert.equal(s.bossesDown,3);
+ killBoss();
+ for(const kind of ['prism','eclipse']){
+  s.score=s.stageStart+STAGES[s.stage].quota;tick(s);tick(s);
+  assert.equal(s.boss.kind,kind);
+  s.shards=[];s.loot=4;killBoss();
+ }
+ assert.equal(s.stage,FINAL_STAGE);assert.equal(s.status,'completed');assert.equal(s.loot,4+BOSS_BONUS);assert.equal(s.bossesDown,5);
  const score=s.score;tick(s);assert.equal(s.score,score);
 });
 test('plasma orbs pierce and enemy ships behave by role',()=>{
@@ -107,4 +112,14 @@ test('ammo empties to the blaster, rarity sets loadout, gravity burns at the cor
  s.weapon={kind:'spread',level:3,until:1e9};s.ammo=2;tick(s,{dx:0,dy:0,fire:true});assert.equal(s.ammo,1);
  const g=quiet(createSimulation(17));g.stage=3;g.score=200;g.stageStart=200;g.player.x=WIDTH/2-42;g.player.y=HEIGHT/2-42;g.player.hp=1;g.player.burnSince=0;g.tick=60;tick(g);assert.equal(g.status,'death');
  assert.throws(()=>createSimulation(1,'gold'));
+});
+test('low ammo calls in a reachable cell, empty magazines recover while moving',()=>{
+ const s=quiet(createSimulation(80));
+ s.ammo=0;tick(s);
+ assert.equal(s.powerups[0].kind,'ammo');
+ for(let i=0;i<60;i++)tick(s);
+ assert.ok(s.ammo>=275);
+ const t=quiet(createSimulation(81));t.ammo=0;
+ for(let i=0;i<60;i++){tick(t);t.powerups=[];}
+ assert.equal(t.ammo,12);
 });

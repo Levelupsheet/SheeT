@@ -930,3 +930,22 @@ html body.ship-confirmed #startScreen #spin-button:disabled{opacity:.45}
 /* Gradient-filled headings: leave room for descenders so letters like "y" are not clipped. */
 html body #startScreen h1{line-height:1.12;padding-bottom:.1em}
 #hud-banner h2{line-height:1.12;padding-bottom:.08em}
+
+/* Live hangar */
+#device-records,#play-mode,body.playing #universe-return,body:has(#flightReport:not([hidden])) #universe-return{display:none!important}
+html body #startScreen{gap:5px;overflow-y:auto;justify-content:safe center;padding-top:max(44px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#startScreen>*{flex-shrink:0}
+html body #startScreen #progression{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;width:min(100%,320px);gap:6px;color:#e2ecff;font:600 13px/1.4 system-ui}
+#bank{color:#72efff}
+html body #startScreen #repair{width:100%;background:#103944;border:1px solid #52dbf8;color:#b4fbff;min-height:40px;font-size:14px;padding:6px;border-radius:12px}
+#repair:disabled{opacity:.65}
+html body #startScreen :is(#legend,#previousClaimsBox)[open]{background:#0c111f!important;border:1px solid #53647b!important;z-index:30}
+html body #startScreen .ship-account{padding:5px 9px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px}
+html body #startScreen #ship-logout{min-height:34px;font-size:12px;padding:4px 8px;margin:0}
+#run-id{overflow-wrap:anywhere;font-size:10px;opacity:.65}
+@media(max-height:850px){
+ html body #startScreen #slot{height:clamp(84px,17dvh,148px)!important;width:185px!important}
+ html body #startScreen h1{font-size:clamp(22px,4dvh,34px);margin:0}
+ html body #startScreen #startButton{margin:2px 0;min-height:45px;padding:8px 16px}
+ html body #startScreen .ship-readout{gap:4px;padding:7px 12px}
+}

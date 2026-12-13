@@ -34,11 +34,12 @@ test('an empty image yields no hull instead of throwing',()=>{
  const hull=sculptHull(new Uint8Array(32*32*4),32,8);
  assert.equal(hull.filled,0);assert.deepEqual(hull.bounds,{u0:0,u1:1,v0:0,v1:1});
 });
-test('hidden layers never intercept taps and an out-of-date flight server falls back to practice',async()=>{
+test('hidden layers never intercept taps and an out-of-date flight server cannot launch a practice flight',async()=>{
  const css=await read('style.css'),client=await read('src/authority-client.js'),engine=await read('src/engine.js'),flight=await read('src/flight.js');
  assert.match(css,/\[hidden\]\{display:none!important\}/,'the launch overlay must not sit invisibly over the hangar');
  assert.match(client,/state\.version!==RULES_VERSION/);assert.match(client,/error\.code='rules'/);
- assert.match(engine,/error\?\.code!=='rules'/);assert.match(engine,/startFlight\(\{verified:false,ship,practice\}\)/);
+ assert.match(engine,/error.code==='rules'/);
+ assert.doesNotMatch(engine,/verified:false|practice flight/i);
  assert.doesNotMatch(flight,/previousClaimsBox/,'the hangar keeps My ships after a flight');
  assert.match(flight,/showBalance\(reward\.balance\)/);assert.match(flight,/refreshAccount\(\)/);
 });

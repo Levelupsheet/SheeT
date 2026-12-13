@@ -6,7 +6,8 @@ test('local flights never contact a server or persist account scores; every endi
  const local=await read('src/local-session.js'),flight=await read('src/flight.js'),practice=await read('src/practice-run.js'),settings=await read('src/settings.js');
  for(const src of [local,practice])assert.doesNotMatch(src,/fetch\(|sendBeacon|localStorage/);
  assert.doesNotMatch(settings,/fetch\(|sendBeacon/);
- assert.match(flight,/renderFlightReport\(\{level:state\.stage,outcome,runId,receipt:state\.reward\|\|null,stats,records,note:practice\}\)/);
+ assert.match(flight,/renderFlightReport\(\{level:state\.stage,outcome,runId,receipt:state\.reward\|\|null,stats,records\}\)/);
+ assert.doesNotMatch(flight,/localSession|__abyss|Practice flight/);
  assert.match(flight,/flight\.session\.mode==='verified'\?state\.runId:null/);
  for(const outcome of ['extracted','completed','timeout','death','abandoned','interrupted'])assert.match(practice,new RegExp(outcome+':\\{title'));
 });
@@ -36,13 +37,13 @@ test('flight report shows SP only after a saved server receipt and shards by out
  try{
   renderFlightReport({level:3,outcome:'death',runId:'session',receipt:null,stats:{score:120,loot:9}});
   const text=()=>JSON.stringify(host,(k,v)=>k==='children'||k==='textContent'||typeof v!=='object'?v:v);
-  assert.match(text(),/Ship destroyed/);assert.match(text(),/Shards lost/);
+  assert.match(text(),/Ship disabled/);assert.match(text(),/Shards lost/);
   assert.doesNotMatch(host.querySelector('#run-save-status').textContent,/saved to your account/);
   updateFlightReceipt({status:'pending'},'session');assert.equal(host.querySelector('#run-save-status').textContent,'Saving SP…');
   updateFlightReceipt({status:'saved',points:214,balance:714},'session');
   assert.equal(host.querySelector('#run-points').textContent,'+214 SP');assert.equal(host.querySelector('#run-balance').textContent,'714 SP');
   renderFlightReport({level:7,outcome:'extracted',runId:null,receipt:null,stats:{score:300,loot:42}});
   assert.match(text(),/Extraction complete/);assert.match(text(),/\+42/);
-  assert.match(host.querySelector('#run-save-status').textContent,/this device only/);
+  assert.match(host.querySelector('#run-save-status').textContent,/Connection interrupted/);
  }finally{globalThis.document=previous;}
 });

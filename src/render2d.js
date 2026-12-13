@@ -1,6 +1,6 @@
 // Fallback renderer for devices without WebGL. Draws the same public flight state
 // the 3D stage receives, in world coordinates fitted to the canvas.
-import {WIDTH,HEIGHT} from './abyss-simulation.js';
+import {WIDTH,HEIGHT,STAGES} from './abyss-simulation.js';
 import {fitFlightViewport} from './render-motion.js';
 import {POWERUP_ART,weaponColor,hex} from './powerup-art.js';
 
@@ -27,9 +27,17 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  ctx.save();ctx.setTransform(view.scale,0,0,view.scale,view.x,view.y);
  ctx.fillStyle='rgba(4,6,14,.35)';ctx.fillRect(0,0,WIDTH,HEIGHT);
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
- if(state.hazard==='core'){ctx.strokeStyle='rgba(255,120,60,.55)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(WIDTH/2,HEIGHT/2,140,0,Math.PI*2);ctx.stroke();}
+ if(state.hazard==='core'){
+  const r=STAGES[state.stage].radius;
+  ctx.save();ctx.translate(WIDTH/2,HEIGHT/2);
+  const g=ctx.createRadialGradient(0,0,0,0,0,r);
+  for(const [k,c] of [[0,'black'],[.6,'black'],[.65,'#fff6ca'],[.7,'#ff7433'],[1,'#ff441122']])g.addColorStop(k,c);
+  ctx.fillStyle=g;ctx.strokeStyle='#ffc072';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.scale(1.45,.35);ctx.beginPath();ctx.ellipse(0,0,r,r,0,now*.001,now*.001+5);ctx.stroke();ctx.restore();
+ }
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
- for(const c of state.shards||[]){ctx.save();ctx.translate(c.x+c.width/2,c.y+c.height/2);ctx.rotate(now/300+c.id);ctx.fillStyle='#7ff3ff';ctx.shadowColor='#7ff3ff';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(8,0);ctx.lineTo(0,12);ctx.lineTo(-8,0);ctx.closePath();ctx.fill();ctx.restore();}
+ for(const c of state.shards||[]){ctx.save();ctx.translate(c.x+c.width/2,c.y+c.height/2);ctx.strokeStyle='#76ffff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,24+2*Math.sin(now/180),0,Math.PI*2);ctx.stroke();ctx.scale(1.6,1.6);ctx.fillStyle='#7ff3ff';ctx.shadowColor='#7ff3ff';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(8,0);ctx.lineTo(0,12);ctx.lineTo(-8,0);ctx.closePath();ctx.fill();ctx.restore();}
  for(const e of state.enemies||[])draw(ctx,'/Sprites/'+e.asset,e.x,e.y,e.width,e.height);
  for(const u of state.powerups||[])draw(ctx,'/Sprites/'+(POWERUP_ART[u.kind]||POWERUP_ART.ammo),u.x,u.y,u.width,u.height);
  for(const b of state.bullets||[]){ctx.fillStyle=hex(weaponColor(b.kind,b.level)[1]);if(b.kind==='plasma'){ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,b.width/2,0,Math.PI*2);ctx.fill();}else ctx.fillRect(b.x,b.y,b.width,b.height);}

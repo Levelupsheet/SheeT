@@ -4,7 +4,7 @@ import {motionFrame,createShipMotion} from './render-motion.js';
 import {rewardFlightsEnabled} from './shipSelector.js';
 import {TERMINAL,RULES_VERSION} from './abyss-simulation.js';
 
-export const authorityPreviewAllowed=()=>rewardFlightsEnabled()||(location.hostname==='abyss-staging.sheethole.net'&&new URLSearchParams(location.search).get('authoritative')==='1');
+export const authorityPreviewAllowed=()=>rewardFlightsEnabled();
 export async function send(input){
  // Older Safari has no AbortSignal.timeout; build the same deadline by hand.
  const limit=input.action==='claim'?6500:5000,abort=new AbortController(),timer=setTimeout(()=>abort.abort(),limit);
@@ -26,8 +26,8 @@ export async function createVerifiedSession(input,{onTerminal,onLost}){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
  let state=await send({action:'start',requestId:requestId()}),sequence=state.sequence,done=false,timer=0;
  if(state.version!==RULES_VERSION){
-  // The flight server is on different rules (mid-update). Release its run and let
-  // the caller fall back to a practice flight instead of drawing a mismatched state.
+  // The flight server is on different rules (mid-update). Release its run and
+  // return to the hangar.
   void send({action:'abandon',runId:state.runId}).catch(()=>{});
   const error=Error('Flight server rules differ');error.code='rules';throw error;
  }
@@ -51,7 +51,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost}){
  }
  timer=setTimeout(poll,0);
  return {
-  mode:'verified',ship:state.ship,image:shipSprite(state.ship),
+  mode:'verified',loaner:state.loaner,ship:state.ship,image:shipSprite(state.ship),
   get state(){return state;},
   frame(now){
    const visual=sample(now-received),pilot=shipMotion.step(input(),now);

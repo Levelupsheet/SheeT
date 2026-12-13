@@ -254,17 +254,17 @@ function build(renderer, canvas, host) {
 
   // ---------- rocks ----------
   function rockGeometry(variant) {
-    const geometry = new THREE.IcosahedronGeometry(1, 1);
+    const geometry = new THREE.IcosahedronGeometry(1, 3);
     const p = geometry.attributes.position, color = [];
     const bump = (x, y, z) => {
       const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + variant * 11.7) * 43758.5453;
       return h - Math.floor(h);
     };
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = .74 + .42 * bump(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50));
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = .9 + .11*Math.sin(4*x+variant)*Math.cos(5*y-2*z) + .13 * bump(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50));
       p.setXYZ(i, x * s, y * s, z * s * .82);
     }
-    for (let f = 0; f < p.count / 3; f++) { const shade = .72 + .5 * bump(f, variant, 3); for (let k = 0; k < 3; k++) color.push(shade, shade, shade); }
+    for (let f = 0; f < p.count / 3; f++) { const shade = .62 + .62 * bump(f, variant, 3); for (let k = 0; k < 3; k++) color.push(shade, shade, shade); }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     geometry.computeVertexNormals();
     return geometry;
@@ -497,7 +497,14 @@ function build(renderer, canvas, host) {
       void main(){
         vec3 c;
         vec2 q=(vUv-vec2(.5,.62))*vec2(aspect,1.);
-        if(mode>1.5){
+        if(mode>10.5){
+          vec2 p=q*3.+vec2(mode,clock*.024);
+          float mist=fbm(p+fbm(p*1.8));
+          float arc=abs(q.y+.12*sin(p.x*3.+clock*.13)+.25*mist);
+          vec3 tint=mode<11.5?vec3(.03,.8,.69):mode<12.5?vec3(.59,.26,1.):mode<13.5?vec3(1.,.26,.06):vec3(.1,.4,1.);
+          float light=mode<11.5?exp(-arc*10.):mode<12.5?pow(abs(sin(8.*q.x+10.*q.y+mist)),8.):mode<13.5?smoothstep(.42,.85,mist):exp(-abs(length(q)-.31)*33.);
+          c=vec3(.01,.02,.06)+tint*(mist*mist*.5+light*mist*.72)+stars(p*220.,12.)*.6;
+        }else if(mode>1.5){
           // Deep field: drifting nebula with two layers of stars.
           vec2 p=vUv*vec2(aspect,1.)*3.+vec2(0.,clock*.02);
           float neb=fbm(p*1.2+fbm(p*.7+clock*.01)*1.5);
@@ -543,7 +550,7 @@ function build(renderer, canvas, host) {
   function placeBackdrop(core) {
     const n = stage >= 6 ? 3 : Math.max(1, Math.min(5, stage || 1));
     backMaterial.uniforms.clock.value = clock;
-    backMaterial.uniforms.mode.value = n === 1 ? 1 : 0;
+    backMaterial.uniforms.mode.value = level>10 ? level : n === 1 ? 1 : 0;
     const look = LOOKS[stage >= 6 ? 6 : n] || LOOKS[3];
     backMaterial.uniforms.grade.value.set(...look.grade); backMaterial.uniforms.contrast.value = look.contrast;
     backMaterial.uniforms.relief.value = reduced.matches ? 0 : look.relief;
@@ -600,6 +607,25 @@ function build(renderer, canvas, host) {
     mesh.userData.side = side; mesh.frustumCulled = false; world.add(mesh); return mesh;
   });
   const coreRing = new THREE.Group(); coreRing.visible = false; world.add(coreRing);
+  const horizon = new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{t:{value:0}},
+    vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`varying vec2 uv0;uniform float t;
+    void main(){
+      vec2 p=(uv0-.5)*3.6;
+      float r=length(p),a=atan(p.y,p.x+.00001);
+      float d=length(vec2(p.x,p.y*3.6));
+      float arc=abs(r-.67),rim=exp(-arc*48.);
+      float disk=exp(-abs(d-1.)*3.4)*smoothstep(.58,.7,r);
+      float plasma=.72+.28*sin(9.*a+26.*r-3.*t+sin(7.*a-t));
+      float band=exp(-abs(p.y+.06*sin(p.x*3.))*42.)*smoothstep(-.1,.55,-p.y+.22);
+      float glow=plasma*(disk+exp(-arc*7.)*.65)+band;
+      vec3 c=vec3(1.,.33,.055)*glow+vec3(1.,.84,.52)*(rim+glow*glow*.55);
+      c*=smoothstep(.6,.655,r);
+      gl_FragColor=vec4(c,max(1.-smoothstep(.67,.96,r),min(1.,glow*2.5+rim)));
+    }`
+  }));
+  horizon.position.z=-.005;coreRing.add(horizon);
   const coreParts = [0, 1, 2].map(i => {
     const mesh = new THREE.Mesh(new THREE.RingGeometry(i === 2 ? 0 : .93 - i * .16, i === 2 ? 1 : .97 - i * .16, 72, 1, 0, i === 2 ? Math.PI * 2 : Math.PI * 1.55), additive(new THREE.MeshBasicMaterial({ color: i === 2 ? 0xff3a1a : 0xffb060, side: THREE.DoubleSide })));
     coreRing.add(mesh); return mesh;
@@ -640,7 +666,9 @@ function build(renderer, canvas, host) {
   magnetRing.visible = false; world.add(magnetRing);
   // Loot shards: small spinning crystals.
   const crystalGeometry = new THREE.OctahedronGeometry(1, 0);
-  const crystals = pool(() => { const mesh = new THREE.Mesh(crystalGeometry, new THREE.MeshStandardMaterial({ color: 0x7ff3ff, emissive: 0x1bb8d8, emissiveIntensity: .9, roughness: .2, metalness: .3, flatShading: true })); world.add(mesh); return mesh; });
+  const halo=new THREE.RingGeometry(1.28,1.39,32);
+  const crystals = pool(() => { const mesh = new THREE.Mesh(crystalGeometry, new THREE.MeshStandardMaterial({ color: 0x7ff3ff, emissive: 0x1bb8d8, emissiveIntensity: .9, roughness: .2, metalness: .3, flatShading: true })); const edge=new THREE.Mesh(halo,new THREE.MeshBasicMaterial({color:0x71ffff,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
+    mesh.add(edge);world.add(mesh); return mesh; });
   const SHARD_TINTS = [0x7ff3ff, 0x7ff3ff, 0x8ab8ff, 0xb48aff, 0xff8ae0, 0xffb06a, 0xffe06a, 0x8aff9a, 0x6affe8, 0xff6a6a, 0xffffff];
 
   // ---------- state ----------
@@ -963,12 +991,15 @@ function build(renderer, canvas, host) {
     // Loot shards
     sync(state.shards, loot, c => {
       const mesh = crystals.take(), tint = SHARD_TINTS[Math.min(SHARD_TINTS.length - 1, c.value || 1)];
-      mesh.material.color.set(tint); mesh.material.emissive.set(tint).multiplyScalar(.45);
+      mesh.material.color.set(tint); mesh.material.emissive.set(0x33edff).multiplyScalar(.83);
       return { mesh, cx: 0, cy: 0, tint, spin: random() * 6 };
     }, (r, c) => {
       r.cx = c.x + c.width / 2; r.cy = c.y + c.height / 2;
       r.mesh.position.set(gx(r.cx), gy(r.cy), 6 + Math.sin(clock * 4 + r.spin) * 3);
-      r.mesh.scale.set(c.width * .42, c.width * .62, c.width * .42); r.mesh.rotation.set(.4, clock * 3 + r.spin, .2);
+      const pulse=1+.09*Math.sin(clock*5+r.spin);
+      r.mesh.scale.set(16*pulse,21*pulse,16*pulse);
+      r.mesh.rotation.set(.15, clock * 2 + r.spin, .12);
+      r.mesh.children[0].quaternion.copy(r.mesh.quaternion).invert();
     }, (r, silent) => {
       crystals.give(r.mesh);
       if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) { spray(gx(r.cx), gy(r.cy), 6, 120, r.tint, 6, .3); }
@@ -1025,10 +1056,10 @@ function build(renderer, canvas, host) {
 
     // Hazards
     if (state.core) {
-      coreRing.visible = true; coreRing.position.set(gx(state.core.x), gy(state.core.y), -1);
+      horizon.material.uniforms.t.value=clock;coreRing.visible = true; coreRing.position.set(gx(state.core.x), gy(state.core.y), -1);
       coreRing.scale.setScalar(state.core.radius);
       coreParts[0].rotation.z = clock * .9; coreParts[1].rotation.z = -clock * 1.4;
-      coreParts[0].material.opacity = .55 + .25 * Math.sin(clock * 4); coreParts[1].material.opacity = .35; coreParts[2].material.opacity = .1 + .05 * Math.sin(clock * 3);
+      coreParts[0].material.opacity = .55 + .25 * Math.sin(clock * 4); coreParts[1].material.opacity = .35; coreParts[2].visible = false;
     } else coreRing.visible = false;
     if (Number.isFinite(state.burnX)) {
       burnWall.visible = true; burnWall.material.uniforms.clock.value = clock;

@@ -13,8 +13,8 @@ export const POWERUP_INFO=Object.freeze({
  magnet:{name:'Tractor Magnet',color:'#ffc94a',text:'Pulls shards and pickups to your ship for 14 seconds.'},
  nova:{name:'Nova Charge',color:'#ffe27a',text:'Detonates on pickup: clears enemy fire and blasts everything on screen.'},
  time:{name:'Chrono Core',color:'#5dff8a',text:'+25 seconds and +4 armor. Up to three per stage.'},
- ammo:{name:'Ammo Cell',color:'#58b0ff',text:'+200 rounds.'},
- repair:{name:'Repair Kit',color:'#6fffae',text:'Restores 30% of your armor.'}
+ ammo:{name:'Ammo Cell',color:'#58b0ff',text:'Restores 55% of capacity, minimum 200 rounds.'},
+ repair:{name:'Armor Patch',color:'#6fffae',text:'Restores 30% of your armor.'}
 });
 // Shot colours per weapon and level: [hot core, glow].
 export const WEAPON_COLORS=Object.freeze({

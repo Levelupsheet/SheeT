@@ -1,3 +1,4 @@
+import {RULES_VERSION} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -10,12 +11,42 @@ const result = document.getElementById('result');
 const accountStatus=document.getElementById('ship-account-status');
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
-let signedIn=false;
+let signedIn=false,bank=0;
+const repairButton=document.getElementById('repair');
+const progress=new Map();
+const key=s=>s.shipNum+'-'+s.color;
+function paintHull(){
+ if(!claimedShip)return;
+ const h=progress.get(key(claimedShip));
+ const panel=document.getElementById('progression');
+ panel.hidden=!h||Boolean(pendingRespin);
+ if(panel.hidden)return;
+ const base=shipLoadout(claimedShip.color);
+ result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+(base.armor+h.level-1)+' · Ammo '+(base.ammo+25*(h.level-1));
+ document.getElementById('hull-progress').textContent='Lv '+h.level+' · '+(h.next?h.xp+' / '+h.next+' XP':'MAX')+(h.disabled?' · Disabled':'');
+ document.getElementById('bank').textContent='◆ '+bank;
+ repairButton.hidden=!h.disabled;
+ repairButton.disabled=bank<h.cost||saving;
+ repairButton.textContent='Repair · '+h.cost+' shards';
+ startButton.textContent=h.disabled?'Fly free loaner':h.stage>1?'Resume stage '+h.stage:'Launch';
+ document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
+}
+repairButton.onclick=async()=>{
+ if(saving||!claimedShip||pendingRespin)return;
+ saving=true;startButton.disabled=repairButton.disabled=true;
+ try{
+  await shipAction('repair',{shipNum:claimedShip.shipNum,color:claimedShip.color});
+  await loadProfile();
+ }catch(e){accountStatus.textContent=e.message;}
+ finally{saving=false;startButton.disabled=false;lockConfirmed();}
+};
 let rewardFlights=false;
 export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
 let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,pendingRespin=null,ownedShips=[],removeShip=null;
 function lockConfirmed(){
+ paintHull();
+ if(!rewardFlights)startButton.disabled=true;
  if(pendingRespin){spinButton.disabled=true;spinButton.textContent='Respin · 500 SP';claimButton.textContent='Claim Ship';claimButton.classList.add('respin-claim');claimButton.style.display='inline-block';startButton.style.display='none';return;}
  spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>3))||saving;
  spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 500 SP'):'Ship confirmed';
@@ -71,7 +102,7 @@ function determineResult(finalShip) {
 
 async function spinSlotMachine() {
   await profileReady;
-  if (spinButton.disabled||saving)return;
+  if (!signedIn||spinButton.disabled||saving)return;
   if(claimedShip){await respinShip();return;}
   if(selectedShip)return;
 
@@ -83,21 +114,19 @@ async function spinSlotMachine() {
   resetSlotBorder();
 
   let rolled;
-  try{rolled=signedIn?findShip((await shipAction('roll')).pendingShip):getRandomShip();if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
-  let spinCount = 0;
-  const maxSpins = 50;
-  const interval = setInterval(() => {
-    const randomShip = getRandomShip();
-    slot.innerHTML = `<img src="${randomShip.image}" style="width:80px;height:auto;">`;
-    spinCount++;
+  try{rolled=findShip((await shipAction('roll')).pendingShip);if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
+  await animateRoll();
+  determineResult(rolled);
+  spinButton.disabled=true;spinButton.style.opacity=1;
+}
 
-    if (spinCount >= maxSpins) {
-      clearInterval(interval);
-      determineResult(rolled);
-      spinButton.disabled = true;
-      spinButton.style.opacity = 1;
-    }
-  }, 50);
+async function animateRoll(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const frame=new Image();frame.alt='Rolling ship';slot.replaceChildren(frame);
+ for(let i=0;i<24;i++){
+  frame.src=getRandomShip().image;
+  await new Promise(resolve=>setTimeout(resolve,45+Math.max(0,i-16)*14));
+ }
 }
 
 function setBalance(balance){
@@ -116,6 +145,7 @@ async function respinShip(){
  try{
   const data=await shipAction('respin',null,respinRequest);
   const saved=findShip(data.ship);if(!saved)throw Error('Ship unavailable');
+  await animateRoll();
   pendingRespin=saved;selectedShip=saved;
   const preview=document.createElement('img');preview.src=saved.image;preview.alt='Newly unlocked ship';slot.replaceChildren(preview);
   const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
@@ -155,7 +185,7 @@ function setStartingImage() {
 
 
 claimButton.addEventListener('click', async () => {
-  if(!selectedShip||saving)return;
+  if(!signedIn||!selectedShip||saving)return;
   const candidate=selectedShip;
   saving=true;claimButton.disabled=true;spinButton.disabled=true;
   try{
@@ -171,7 +201,7 @@ claimButton.addEventListener('click', async () => {
     claimButton.style.display='none';
     startButton.style.display='inline-block';
   }catch{
-    accountStatus.textContent='Ship could not be saved. Retry or sign out to play as a guest.';
+    accountStatus.textContent='Ship could not be saved. Please retry.';
   }finally{saving=false;claimButton.disabled=false;if(claimedShip)lockConfirmed();else spinButton.disabled=Boolean(selectedShip);}
 });
 
@@ -181,15 +211,22 @@ async function loadProfile(){
     if(!response.ok)throw Error('Unavailable');
     const data=await response.json();
     signedIn=data.signedIn===true;
-    rewardFlights=signedIn&&data.rewardsEnabled===true;
+    startButton.disabled=false;
+    spinButton.hidden=!signedIn;
+    bank=data.shards??0;
+    progress.clear();
+    for(const ship of data.ownedShips||[])if(ship.progress)progress.set(key(ship),ship.progress);
+    rewardFlights=signedIn&&data.rewardsEnabled===true&&data.rulesVersion===RULES_VERSION;
     rerollsEnabled=signedIn&&data.rerollsEnabled===true;
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
-      if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Retry or play as a guest.';
+      startButton.style.display='none';
+      document.getElementById('progression').hidden=true;
+      if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Please retry.';
       return;
     }
-    accountStatus.textContent=displayName;
+    accountStatus.textContent=rewardFlights?displayName:'Live flights offline · reload to reconnect';
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
     // Only a verified server-provided balance may be displayed; null is unavailable.
@@ -204,7 +241,7 @@ async function loadProfile(){
       displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
-  }catch{accountStatus.textContent='Account service unavailable. Guest play is still available.';}
+  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';}
 }
 logout.addEventListener('click',async()=>{
   try{
@@ -243,7 +280,8 @@ export function displayUserClaims(claims) {
   for(const ship of owned){
     const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
     button.type='button';image.src=ship.image;image.alt='';
-    label.textContent='#'+ship.shipNum+' · '+ship.rarity;
+    const h=progress.get(key(ship));
+    label.textContent='#'+ship.shipNum+' · '+ship.rarity+(h?' · Lv '+h.level+(h.disabled?' · Disabled':''):'');
     button.append(image,label);
     button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
     button.addEventListener('click',async()=>{
@@ -268,4 +306,3 @@ for(const id of ['legend','previousClaimsBox']){
  const panel=document.getElementById(id);
  panel.addEventListener('toggle',()=>{if(panel.open&&compactMenu.matches)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
 }
-

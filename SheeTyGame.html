@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SheeTy Abyss</title>
-  <meta name="description" content="SheeTy Abyss: a 2.5D space shooter. Blast through ten stages, beat three bosses and extract with your loot." />
+  <meta name="description" content="SheeTy Abyss: a 2.5D space shooter. Blast through fourteen stages, beat five bosses and extract with your loot." />
   <meta name="theme-color" content="#07080f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -20,9 +20,9 @@
   <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
   <h1>SheeTy Abyss</h1>
-  <p id="play-mode">Guest play</p>
+  <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
-    <p id="ship-account-status" role="status">Sign in to save your ship.</p>
+    <p id="ship-account-status" role="status">Sign in to fly and earn SP.</p>
     <a id="ship-login" href="/api/sheet/login?select_account=1">Sign in with Google ↗</a>
     <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong><a style="font-size:.8em;color:inherit" href="https://www.sheethole.net/pay.html">SP bundles ↗</a></div>
     <button id="ship-logout" type="button" hidden>Sign out</button>
@@ -34,6 +34,10 @@
   <button id="claim-button" style="display:none;">Use Ship</button>
   <div id="result"></div>
 
+  <section id="progression" hidden aria-label="Hull progress">
+    <span id="hull-progress"></span><strong id="bank"></strong>
+    <button id="repair" hidden type="button"></button>
+  </section>
   <button id="startButton" style="display:none;">Start Game</button>
   <div class="hangar-tools">
     <button type="button" id="open-codex" class="ghost-button">Flight manual</button>
@@ -48,8 +52,8 @@
         <li><b>Fly</b> by dragging anywhere. Your ship rides just above your finger. Keys: arrows or WASD.</li>
         <li><b>Fire</b> by holding the Fire button, Space, or the mouse.</li>
         <li><b>Loot</b>: wrecks drop shards worth more in deeper stages.</li>
-        <li><b>Extract</b>: hold Extract (or E) and survive a 3-second warp to bank your shards. Die and they are lost.</li>
-        <li><b>Ten stages, three bosses.</b> Clear each stage's quota; bosses guard stages 4, 7 and 10.</li>
+        <li><b>Extract</b>: hold Extract (or E) and survive a 3-second warp to bank your shards. Resume that stage on this hull. Death costs unbanked shards and disables the hull. Repair for 25 shards or fly a free loaner.</li>
+        <li><b>14 stages, five bosses.</b> Clear each stage's quota; bosses guard stages 4, 7, 10, 12 and 14.</li>
       </ol>
       <div id="briefing-powerups" class="briefing-powerups"></div>
     </details>
@@ -112,11 +116,11 @@
       <li><b>Scouts</b> weave as they fall. <b>Shooters</b> fire at you. <b>Divers</b> lock on and dive.</li>
       <li><b>Interceptors</b> fire twin shots. <b>Gunships</b> park and fire spreads. Take them out for big loot.</li>
       <li><b>Gravity cores</b> pull you in and burn. <b>Solar flares</b> burn the right edge.</li>
-      <li><b>Bosses</b>: The Warden (stage 4), Hive Carrier (stage 7), The Dreadnought (stage 10).</li>
+      <li><b>Bosses</b>: The Warden (stage 4), Hive Carrier (stage 7), The Dreadnought (10), The Prism (12) and Eclipse Engine (14).</li>
     </ul>
     <button type="button" data-close class="primary">Close</button>
   </dialog>
-  <div id="abyss-intro" aria-hidden="true" hidden><canvas></canvas><div class="intro-mark"><img src="/Sprites/sheet-icon.svg" width="64" height="64" alt=""><p class="intro-word"><span class="sheety">SheeTy</span> <span class="abyss">Abyss</span></p><i class="intro-rule"></i><p class="intro-stage">Stage 1 · Launch</p></div></div>
+  <div id="abyss-intro" aria-hidden="true" hidden><canvas></canvas><div class="intro-mark"><img src="/Sprites/sheet-icon.svg" width="64" height="64" alt=""><p class="intro-word"><span class="sheety">SheeTy</span> <span class="abyss">Abyss</span></p><i class="intro-rule"></i><p class="intro-stage">Launching</p></div></div>
 
   <script type="module" src="/src/shipSelector.js"></script>
   <script type="module" src="/src/engine.js"></script>

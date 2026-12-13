@@ -5,7 +5,7 @@ import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 
 const $=id=>document.getElementById(id);
 const STAGE_NAMES=STAGES.map(s=>s?.name||'');
-const STAGE_HINTS=['','Clear the rocks · grab shards','Scouts weave through the ice','The core pulls you in and burns','Boss: dodge the rotating rings','The right edge burns · divers lock on','Gunships park and fire spreads','Boss: shoot down the drone swarms','A stronger core · interceptors fire twin shots','Everything at once · the edge burns','Final boss · defeat it or extract'];
+const STAGE_HINTS=['','Clear the rocks · grab shards','Scouts weave through the ice','The core pulls you in and burns','Boss: dodge the rotating rings','The right edge burns · divers lock on','Gunships park and fire spreads','Boss: shoot down the drone swarms','A stronger core · interceptors fire twin shots','Everything at once · the edge burns','Dodge the Dreadnought volleys','Follow the aurora through the ice','Dodge the spreading fans','Stay clear of the burning edge','Final boss · evade the spiral'];
 const WEAPON_NAMES={blaster:'Blaster',spread:'Spread',laser:'Laser',plasma:'Plasma'};
 function set(el,key,value){if(el&&el[key]!==value)el[key]=value;}
 function style(el,name,value){if(el&&el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);}
@@ -92,7 +92,7 @@ export function createHud(){
    el.banner.dataset.tone=tone;el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
    bannerTimer=setTimeout(()=>{el.banner.hidden=true;},2600);
   },
-  stage(n){this.banner('Stage '+n+' of 10',STAGE_NAMES[n]||'',STAGE_HINTS[n]||'',STAGES[n]?.boss?'boss':'');}
+  stage(n){this.banner('Stage '+n+' of '+(STAGES.length-1),STAGE_NAMES[n]||'',STAGE_HINTS[n]||'',STAGES[n]?.boss?'boss':'');}
  };
 }
 export {STAGE_NAMES};

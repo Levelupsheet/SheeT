@@ -2,9 +2,9 @@
 // flights show SP only after the server returns a saved receipt.
 const OUTCOMES={
  extracted:{title:'Extraction complete',kicker:'Loot secured',tone:'win'},
- completed:{title:'Campaign complete',kicker:'The Dreadnought falls',tone:'win'},
+ completed:{title:'Campaign complete',kicker:'Eclipse Engine defeated',tone:'win'},
  timeout:{title:'Time expired',kicker:'Auto-extracted',tone:'neutral'},
- death:{title:'Ship destroyed',kicker:'Shards lost',tone:'loss'},
+ death:{title:'Ship disabled',kicker:'Shards lost',tone:'loss'},
  abandoned:{title:'Flight abandoned',kicker:'Shards lost',tone:'loss'},
  interrupted:{title:'Flight interrupted',kicker:'Connection lost',tone:'loss'}
 };
@@ -31,7 +31,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  const sp=el('div','run-ledger');
  const spRow=el('div','run-sp');spRow.append(el('span','','SheeT Points'));const points=el('strong','','—');points.id='run-points';spRow.append(points);
  const balanceRow=el('div','run-sp');balanceRow.append(el('span','','SP balance'));const balance=el('strong','','—');balance.id='run-balance';balanceRow.append(balance);
- const id=el('code','',runId||'Local flight');id.id='run-id';
+ const id=el('code','',runId||'');id.id='run-id';
  const status=el('p','',' ');status.id='run-save-status';status.setAttribute('role','status');
  sp.append(spRow,balanceRow,id,status);card.append(sp);
  const actions=el('div','run-actions');
@@ -52,7 +52,7 @@ export function updateFlightReceipt(receipt,runId,note=null){
   host.querySelector('#run-balance').textContent=receipt.balance.toLocaleString()+' SP';
   status.textContent='✓ SP saved to your account';
  }else if(receipt?.status==='pending'){status.textContent='Saving SP…';}
- else {status.textContent=note||(runId?'No SP awarded for this flight.':'Guest flight: shards are tracked on this device only.');}
+ else {status.textContent=note||(runId?'No SP awarded for this flight.':'Connection interrupted.');}
 }
 export function closeFlightReport(){
  const host=document.getElementById('flightReport');host.hidden=true;host.replaceChildren();

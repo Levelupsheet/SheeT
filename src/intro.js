@@ -23,7 +23,7 @@ if (button && overlay) {
     if (releasing) return;
     if (playing) { event.stopImmediatePropagation(); return; }
     if (button.disabled || reduced.matches) return;
-    if (!getSelectedShip() && !authorityPreviewAllowed()) return;   // let the original handler explain
+    if (!getSelectedShip() || !authorityPreviewAllowed()) return;   // let the original handler explain
     event.stopImmediatePropagation(); event.preventDefault();
     playing = true;
     prepareSoundEffects();   // inside the tap, for Safari's audio unlock

@@ -15,26 +15,16 @@ startButton.addEventListener('click',async()=>{
  audio.prepareSoundEffects();
  starting=true;startButton.disabled=true;const label=startButton.textContent;startButton.textContent='Launching…';
  try{
-  let practice=null;
-  if(authorityPreviewAllowed()){
-   try{await startFlight({verified:true});return;}
-   catch(error){
-    if(error?.code!=='rules'){status().textContent='Verified flight unavailable. Retry.';return;}
-    // Server and game are on different rules for a moment: fly unrewarded rather than not at all.
-    practice='The flight server is updating. This is a practice flight: no SP.';
-   }
-  }
+  if(!authorityPreviewAllowed()){status().textContent='Live flights unavailable. Refresh and sign in again.';return;}
   const ship=getSelectedShip();
-  if(!ship){document.getElementById('result').textContent='Confirm a ship first.';return;}
-  // Decode the hull first so a missing image never strands a flight.
+  if(!ship){status().textContent='Confirm a ship first.';return;}
   await loadShipImage(new Image(),ship.image);
-  if(document.hidden)return;
-  await startFlight({verified:false,ship,practice});
+  if(!document.hidden)await startFlight();
  }catch(error){
   console.error('Abyss startup failed',error);
   document.body.classList.remove('playing');
   document.getElementById('startScreen').style.display='flex';
-  status().textContent='Could not start. Tap Start Game to retry.';
+  status().textContent=error.code==='rules'?'Flight update required. Reload to reconnect.':error.status===429?'Daily flight limit reached.':'Could not connect. Try again.';
  }finally{starting=false;startButton.disabled=false;startButton.textContent=label==='Launching…'?'Start Game':label;}
 });
 updateBackground(1);
