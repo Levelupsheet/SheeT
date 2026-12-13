@@ -1,4 +1,4 @@
-import {RULES_VERSION,PERKS,MODULES,buildStats,recommendedPower} from './abyss-simulation.js';
+import {RULES_VERSION,PERKS,MODULES,buildStats} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -24,25 +24,50 @@ function paintHull(){
  const base=shipLoadout(claimedShip.color);
  const gear=h.gear??0,stats=buildStats(claimedShip.color,h.level,gear);
  result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+(base.armor+h.level-1+stats.armorBonus)+' · Ammo '+(base.ammo+25*(h.level-1));
- document.getElementById('hull-progress').textContent='Lv '+h.level+' · '+(h.next?h.xp+' / '+h.next+' XP':'MAX')+(h.disabled?' · Disabled':'');
+ const floor=125*h.level*(h.level-1);
+ const bar=document.getElementById('hull-xp');
+ bar.max=h.next-floor;bar.value=h.xp-floor;
+ document.getElementById('hull-progress').textContent='Level '+h.level;
  document.getElementById('bank').textContent='◆ '+bank;
+ const damaged=ownedShips.filter(s=>progress.get(key(s))?.disabled).length;
+ document.getElementById('station').textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');
+ document.getElementById('condition').textContent='Hull #'+claimedShip.shipNum+' · '+claimedShip.rarity+' · '+(h.disabled?'Disabled':'Ready')+' · ◆ '+bank;
+ document.getElementById('repair-info').textContent=h.disabled?(bank<h.cost?'Collect '+(h.cost-bank)+' more shards with a loaner or another ship.':'Repair this ship to fly it again.'):(damaged?'Change ships to select a disabled hull.':'No repairs needed. Restoring a disabled hull costs '+h.cost+' shards.');
  repairButton.hidden=!h.disabled;
  repairButton.disabled=bank<h.cost||saving;
  repairButton.textContent='Repair · '+h.cost+' shards';
  startButton.textContent=h.disabled?'Fly free loaner':'Start Game';
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
  document.body.dataset.tier=h.level>=10?'elite':claimedShip.color;
- document.getElementById('perk').textContent='Power '+stats.power+' · Stage '+h.stage+' target '+recommendedPower(h.stage)+' · Gear '+gear+'/'+MODULES.length;
- document.getElementById('installed').textContent=[PERKS[claimedShip.color], 'Attack '+stats.attack, ...MODULES.slice(0,gear)].filter(Boolean).join(' · ');
+
+ document.getElementById('installed').textContent=['Gear '+gear+'/'+MODULES.length,PERKS[claimedShip.color], 'Attack '+stats.attack, ...MODULES.slice(0,gear)].filter(Boolean).join(' · ');
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
+const fleet=document.getElementById('fleet'),dock=document.getElementById('repairDock');
+function manageShip(){
+ if(!claimedShip||pendingRespin||saving||fleet.open)return;
+ const roll=document.getElementById('fleet-roll');
+ roll.disabled=spinButton.disabled;roll.textContent=spinButton.textContent;
+ document.getElementById('fleet-list').append(document.getElementById('previousClaimsList'));
+ fleet.showModal();
+}
+fleet.addEventListener('close',()=>{
+ document.getElementById('previousClaimsBox').append(document.getElementById('previousClaimsList'));
+});
+slot.addEventListener('click',manageShip);
+slot.addEventListener('keydown',e=>{
+ if(e.key==='Enter'||e.key===' '){e.preventDefault();manageShip();}
+});
+document.getElementById('fleet-roll').onclick=()=>{fleet.close();spinButton.click();};
+document.getElementById('station').onclick=()=>dock.showModal();
+document.getElementById('dock-change').onclick=()=>{dock.close();manageShip();};
 repairButton.onclick=async()=>{
  if(saving||!claimedShip||pendingRespin)return;
  saving=true;startButton.disabled=repairButton.disabled=true;
  try{
   await shipAction('repair',{shipNum:claimedShip.shipNum,color:claimedShip.color});
   await loadProfile();
- }catch(e){accountStatus.textContent=e.message;}
+ }catch(e){document.getElementById('repair-info').textContent=e.message;}
  finally{saving=false;startButton.disabled=false;lockConfirmed();}
 };
 let rewardFlights=false;
@@ -298,7 +323,7 @@ export function displayUserClaims(claims) {
         selectedShip=claimedShip=saved;
         const preview=document.createElement('img');preview.src=saved.image;preview.alt='Selected ship';slot.replaceChildren(preview);
         const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
-        lockConfirmed();displayUserClaims(owned);box.open=false;accountStatus.textContent=displayName;
+        lockConfirmed();displayUserClaims(owned);box.open=false;if(fleet.open)fleet.close();accountStatus.textContent=displayName;
       }catch{accountStatus.textContent='Could not select ship. Try again.';}
       finally{saving=false;startButton.disabled=false;if(claimedShip)lockConfirmed();}
     });

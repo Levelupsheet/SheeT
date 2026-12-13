@@ -1,6 +1,6 @@
 // Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
 // Writes to the DOM only when a shown value changes.
-import {DURATIONS,recommendedPower,stageAt,SHARD_GATE} from './abyss-simulation.js';
+import {DURATIONS,stageAt,SHARD_GATE} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 
 const $=id=>document.getElementById(id);
@@ -13,7 +13,7 @@ export function createHud(){
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
-  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),power:$('hud-power'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
+  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
  let chipKey='',chips=new Map(),bannerTimer=0,last={};
  function chipList(s){
   const list=[];
@@ -43,6 +43,8 @@ export function createHud(){
   show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
   hide(){el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
   update(s){
+   // Interpolation changes positions between server snapshots, not instruments.
+   if(Number.isFinite(s.tick)&&last.tick===s.tick)return;
    set(el.score,'textContent',s.score.toLocaleString());
    set(el.stage,'textContent',String(s.stage));
    set(el.seconds,'textContent',String(s.seconds));
@@ -58,9 +60,6 @@ export function createHud(){
    set(el.ammo,'textContent',String(s.ammo));
    style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
    el.ammoFill.dataset.level=s.ammo<=s.maxAmmo*.15?'low':'ok';
-   const target=recommendedPower(s.stage);
-   set(el.power,'textContent',(s.power<target?'▼ ':'')+'PWR '+s.power+'/'+target);
-   el.power.classList.toggle('low',s.power<target);
    if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');el.quota.dataset.mode='boss';}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');el.quota.dataset.mode='quota';}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');el.quota.dataset.mode='quota';}
@@ -82,7 +81,7 @@ export function createHud(){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
     set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
    }else el.extract.hidden=true;
-   last={loot:s.loot};
+   last={tick:s.tick,loot:s.loot};
   },
   toast(text,color='#ffd29a',sub=''){
    const t=document.createElement('div');t.className='hud-toast';t.style.setProperty('--c',color);

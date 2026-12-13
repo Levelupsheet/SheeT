@@ -187,3 +187,15 @@ test('Eclipse rewards equipment under identical steering and seeds',()=>{
  assert.ok(clears('blue',10,4)>clears('blue',10,0));
  assert.ok(clears('red',18,4)>0);
 });
+test('meteor durability scales and stage three pulls harder with a 52 tick burn',async()=>{
+ const {meteorHP}=await import('../src/abyss-simulation.js');
+ assert.deepEqual([1,3,7,14].map(n=>meteorHP(n,4)),[4,6,8,11]);
+ const s=quiet(createSimulation(12,'blue',3));
+ s.player.x=WIDTH/2-42+100;s.player.y=HEIGHT/2-42;
+ tick(s);
+ assert.ok(s.player.vx<-.04);
+ for(let i=0;i<51;i++)tick(s);
+ assert.equal(s.player.hp,s.player.maxHP);
+ tick(s);
+ assert.equal(s.player.hp,s.player.maxHP-1);
+});

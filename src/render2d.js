@@ -1,5 +1,6 @@
 // Fallback renderer for devices without WebGL. Draws the same public flight state
 // the 3D stage receives, in world coordinates fitted to the canvas.
+import {shardArt} from './shard-art.js';
 import {sky,useSky} from './starfield.js';
 import {WIDTH,HEIGHT,stageAt} from './abyss-simulation.js';
 import {fitFlightViewport} from './render-motion.js';
@@ -39,7 +40,7 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   ctx.scale(1.45,.35);ctx.beginPath();ctx.ellipse(0,0,r,r,0,now*.001,now*.001+5);ctx.stroke();ctx.restore();
  }
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
- for(const c of state.shards||[]){ctx.save();ctx.translate(c.x+c.width/2,c.y+c.height/2);ctx.strokeStyle='#76ffff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,24+2*Math.sin(now/180),0,Math.PI*2);ctx.stroke();ctx.scale(1.6,1.6);ctx.fillStyle='#7ff3ff';ctx.shadowColor='#7ff3ff';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(8,0);ctx.lineTo(0,12);ctx.lineTo(-8,0);ctx.closePath();ctx.fill();ctx.restore();}
+ for(const c of state.shards||[])ctx.drawImage(shardArt(),c.x+c.width/2-33,c.y+c.height/2-33,66,66);
  for(const e of state.enemies||[])draw(ctx,'/Sprites/'+e.asset,e.x,e.y,e.width,e.height);
  for(const u of state.powerups||[])draw(ctx,'/Sprites/'+(POWERUP_ART[u.kind]||POWERUP_ART.ammo),u.x,u.y,u.width,u.height);
  for(const b of state.bullets||[]){ctx.fillStyle=hex(weaponColor(b.kind,b.level)[1]);if(b.kind==='plasma'){ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,b.width/2,0,Math.PI*2);ctx.fill();}else ctx.fillRect(b.x,b.y,b.width,b.height);}

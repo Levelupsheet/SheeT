@@ -3,6 +3,7 @@
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
 // sees and what the engine tests line up exactly, and touches are mapped back on
 // to that plane through the same camera.
+import {shardArt} from './shard-art.js';
 import {sky,useSky} from './starfield.js';
 import * as THREE from 'three';
 import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
@@ -63,7 +64,7 @@ function build(renderer, canvas, host) {
   let saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     setQuality(mode) { quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => Math.max(.75, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE ? 1.5 : 2) * scale);
+  const pixelRatio = () => Math.max(.75, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
     pace += (dt - pace) * Math.min(1, dt * 3);
@@ -680,12 +681,13 @@ function build(renderer, canvas, host) {
   tractor.material.uniforms.core.value.set(0xd8fff6); tractor.material.uniforms.tint.value.set(0x3affd0);
   const magnetRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64, 1, 0, Math.PI * 1.6), additive(new THREE.MeshBasicMaterial({ color: 0xffc94a, side: THREE.DoubleSide })));
   magnetRing.visible = false; world.add(magnetRing);
-  // Loot shards: small spinning crystals.
-  const crystalGeometry = new THREE.OctahedronGeometry(1, 0);
-  const halo=new THREE.RingGeometry(1.28,1.39,32);
-  const crystals = pool(() => { const mesh = new THREE.Mesh(crystalGeometry, new THREE.MeshStandardMaterial({ color: 0x7ff3ff, emissive: 0x1bb8d8, emissiveIntensity: .9, roughness: .2, metalness: .3, flatShading: true })); const edge=new THREE.Mesh(halo,new THREE.MeshBasicMaterial({color:0x71ffff,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
-    mesh.add(edge);world.add(mesh); return mesh; });
-  const SHARD_TINTS = [0x7ff3ff, 0x7ff3ff, 0x8ab8ff, 0xb48aff, 0xff8ae0, 0xffb06a, 0xffe06a, 0x8aff9a, 0x6affe8, 0xff6a6a, 0xffffff];
+  const gemMap=new THREE.CanvasTexture(shardArt());
+  gemMap.colorSpace=THREE.SRGBColorSpace;
+  const gemMaterial=new THREE.MeshBasicMaterial({map:gemMap,transparent:true,depthWrite:false});
+  const crystals=pool(()=>{
+    const mesh=new THREE.Mesh(quad,gemMaterial);
+    mesh.renderOrder=3;world.add(mesh);return mesh;
+  });
 
   // ---------- state ----------
   let PW = 390, PH = 700, cssW = 0, cssH = 0, cssLeft = -1, cssTop = -1;
@@ -968,11 +970,13 @@ function build(renderer, canvas, host) {
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
     sync(state.bullets, shots, b => {
       const [heat, color] = weaponColor(b.kind || 'blaster', b.level || 1), r = boltEnter(color, heat)();
-      r.plasma = b.kind === 'plasma'; if (r.plasma) r.mesh.material.map = glowMap;
+      r.plasma = b.kind === 'plasma';
+      // The bolt texture already has a feathered edge. Skip the second pass on mobile.
+      if(!r.plasma && (saver || (COARSE && quality==='auto')))r.halo.visible=false; if (r.plasma) r.mesh.material.map = glowMap;
       return r;
     }, (r, b) => {
       r.cx = b.x + b.width / 2; r.cy = b.y + b.height / 2;
-      if (r.fresh) { r.fresh = false; burst(gx(r.cx), gy(r.cy + 14), r.plasma ? 70 : 34, r.color, .12); }
+      if (r.fresh) { r.fresh = false; if(r.halo.visible)burst(gx(r.cx), gy(r.cy + 14), r.plasma ? 70 : 34, r.color, .12); }
       const angle = Math.atan2(b.vx || 0, -(b.vy || -1));
       if (r.plasma) {
         const size = b.width * 1.6 * (1 + .12 * Math.sin(clock * 30 + r.cx));
@@ -985,7 +989,7 @@ function build(renderer, canvas, host) {
       }
     }, (r, silent) => {
       r.mesh.material.map = boltMap; r.mesh.rotation.z = r.halo.rotation.z = 0;
-      if (boltLeave(r, silent) && r.cy > 6) { spray(gx(r.cx), gy(r.cy), r.plasma ? 16 : 7, r.plasma ? 260 : 190, r.color, r.plasma ? 9 : 6, .28); burst(gx(r.cx), gy(r.cy), r.plasma ? 90 : 44, 0xffffff, .2); }
+      if (boltLeave(r, silent) && r.cy > 6 && (r.plasma || !COARSE || shots.size<24)) { spray(gx(r.cx), gy(r.cy), r.plasma ? 16 : 7, r.plasma ? 260 : 190, r.color, r.plasma ? 9 : 6, .28); burst(gx(r.cx), gy(r.cy), r.plasma ? 90 : 44, 0xffffff, .2); }
     });
     // Homing missiles leave a smoke and flame trail.
     sync(state.missiles, rockets, boltEnter(0xffb02a, 0xfff2c0), (r, m) => {
@@ -1006,18 +1010,13 @@ function build(renderer, canvas, host) {
       for (const r of enemies.values()) if (Math.abs(r.cx - state.beam.x) < state.beam.width / 2 + r.size / 2 && r.cy < p.y && random() < .5) spark(gx(r.cx) + (random() - .5) * 10, gy(r.cy + r.size * .4), 4, (random() - .5) * 240, -random() * 160, 40, .3, 8, heat, 1);
     } else beam.visible = beamGlow.visible = false;
     // Loot shards
-    sync(state.shards, loot, c => {
-      const mesh = crystals.take(), tint = SHARD_TINTS[Math.min(SHARD_TINTS.length - 1, c.value || 1)];
-      mesh.material.color.set(tint); mesh.material.emissive.set(0x33edff).multiplyScalar(.83);
-      return { mesh, cx: 0, cy: 0, tint, spin: random() * 6 };
-    }, (r, c) => {
-      r.cx = c.x + c.width / 2; r.cy = c.y + c.height / 2;
-      r.mesh.position.set(gx(r.cx), gy(r.cy), 6 + Math.sin(clock * 4 + r.spin) * 3);
-      const pulse=1+.09*Math.sin(clock*5+r.spin);
-      r.mesh.scale.set(16*pulse,21*pulse,16*pulse);
-      r.mesh.rotation.set(.15, clock * 2 + r.spin, .12);
-      r.mesh.children[0].quaternion.copy(r.mesh.quaternion).invert();
-    }, (r, silent) => {
+    sync(state.shards, loot, () => ({
+      mesh:crystals.take(),cx:0,cy:0,tint:0x50faff,spin:random()*6
+    }), (r,c) => {
+      r.cx=c.x+c.width/2;r.cy=c.y+c.height/2;
+      r.mesh.position.set(gx(r.cx),gy(r.cy),6);
+      r.mesh.scale.setScalar(66+2*Math.sin(clock*4+r.spin));
+    }, (r,silent) => {
       crystals.give(r.mesh);
       if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) { spray(gx(r.cx), gy(r.cy), 6, 120, r.tint, 6, .3); }
     });
