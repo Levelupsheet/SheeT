@@ -1,6 +1,7 @@
 import {send,shipSprite} from './authority-client.js';
 import {motionFrame} from './render-motion.js';
 import {updateBackground} from './levels.js';
+import {createHud} from './hud.js';
 
 const $=id=>document.getElementById(id);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -113,11 +114,12 @@ export function offerSpectate(report,state,draw,leave,themeFor){
  report.querySelector('.run-actions').prepend(button);
  button.onclick=async()=>{
   button.disabled=true;
-  const exit=$('watch-exit');
+  const exit=$('watch-exit'),hud=createHud();
   let done=false,frame,previous,sample,at,level;
   function stop(){
    if(done)return;
    done=true;cancelAnimationFrame(frame);exit.hidden=true;exit.onclick=null;
+   hud.hide();document.body.classList.remove('spectating');
    document.removeEventListener('visibilitychange',stop);
    leave();
   }
@@ -126,7 +128,9 @@ export function offerSpectate(report,state,draw,leave,themeFor){
    if(sample)draw(sample(now-at),now,shipSprite(previous.ship));
    frame=requestAnimationFrame(paint);
   }
-  report.hidden=true;document.body.classList.add('playing');exit.hidden=false;exit.onclick=stop;
+  // The wingmate's instruments, read only: the dock, pause and queue stay hidden.
+  report.hidden=true;document.body.classList.add('playing','spectating');exit.hidden=false;exit.onclick=stop;
+  exit.textContent='Watching wingmate   ↩ Hangar';hud.show();
   document.addEventListener('visibilitychange',stop);
   frame=requestAnimationFrame(paint);
   try{
@@ -135,8 +139,12 @@ export function offerSpectate(report,state,draw,leave,themeFor){
     const result=await send({action:'watch',runId:state.runId});
     if(done||result.phase!=='watch')break;
     const next=result.state,now=performance.now();
-    if(level!==next.stage){level=next.stage;updateBackground(themeFor(level),level);}
-    exit.textContent='Watching · Stage '+level+' · Armor '+next.player.hp+'   ↩ Hangar';
+    if(level!==next.stage){
+     if(level)hud.stage(next.stage);
+     level=next.stage;updateBackground(themeFor(level),level);
+    }
+    if(next.pickup&&next.pickup.seq!==previous?.pickup?.seq&&previous)hud.pickup(next.pickup.kind,next.pickup.level);
+    hud.update(next);
     sample=motionFrame(previous||next,next,at?now-at:100);
     previous=next;at=now;
     // Ask again as soon as 75 ms have passed since the last request.
