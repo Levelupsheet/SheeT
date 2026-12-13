@@ -131,6 +131,7 @@ export function offerSpectate(report,state,draw,leave,themeFor){
   frame=requestAnimationFrame(paint);
   try{
    while(!done){
+    const sentAt=performance.now();
     const result=await send({action:'watch',runId:state.runId});
     if(done||result.phase!=='watch')break;
     const next=result.state,now=performance.now();
@@ -138,7 +139,8 @@ export function offerSpectate(report,state,draw,leave,themeFor){
     exit.textContent='Watching · Stage '+level+' · Armor '+next.player.hp+'   ↩ Hangar';
     sample=motionFrame(previous||next,next,at?now-at:100);
     previous=next;at=now;
-    await wait(90);
+    // Ask again as soon as 75 ms have passed since the last request.
+    await wait(Math.max(0,75-(performance.now()-sentAt)));
    }
   }catch{/* Return to the hangar when the peer disconnects. */}
   finally{stop();}

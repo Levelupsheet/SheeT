@@ -48,7 +48,22 @@ test('wingmates and spectators interpolate between independent pilot snapshots',
  const snapshot=x=>({player:{x,y:120},wing:{player:{x:x+100,y:70},bullets:[],missiles:[]}});
  const prev=snapshot(40),next=snapshot(100);
  const sample=motionFrame(prev,next,100);
- assert.equal(sample(50).player.x,70);
- assert.equal(sample(50).wing.player.x,170);
+ assert.equal(sample(0).player.x,40);assert.equal(sample(0).wing.player.x,140);
+ assert.ok(sample(50).player.x>70&&sample(50).player.x<=130);
+ assert.ok(sample(50).wing.player.x>170&&sample(50).wing.player.x<=230);
  assert.equal(next.wing.player.x,200);
+});
+test('wingmate glides through a late poll and starts from the shown position',()=>{
+ const ship=(x,y)=>({x,y,width:80,height:80,hp:10});
+ const a={tick:100,player:ship(300,900),wing:{player:ship(100,800),bullets:[{id:4,x:100,y:700,width:6,height:20,vx:0,vy:-14}],missiles:[]},enemies:[],bullets:[],enemyBullets:[],powerups:[],shards:[],missiles:[]};
+ const b={...a,tick:106,wing:{...a.wing,player:ship(130,800),bullets:[{...a.wing.bullets[0],y:616}]}};
+ const sample=motionFrame(a,b,100,a);
+ const at=t=>sample(t).wing.player.x;
+ assert.equal(at(0),100,'no snap to the new snapshot');
+ assert.ok(at(100)>125&&at(100)<160,'reaches the server position on time');
+ assert.ok(at(150)>at(100),'keeps moving when the next poll is late');
+ assert.ok(Math.abs(at(1000)-at(600))<.01&&at(1000)-130<=.7*120+.01,'extrapolation is bounded');
+ assert.ok(sample(50).wing.bullets[0].y<616,'wing bullets fly between polls');
+ // A respawn far away jumps instead of sliding across the field.
+ assert.equal(motionFrame(b,{...b,tick:112,wing:{...b.wing,player:ship(600,300)}},100,sample(100))(0).wing.player.x,600);
 });
