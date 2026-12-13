@@ -12,8 +12,23 @@ test('live client sends only input commands, not score or positions',async()=>{
  const js=await readFile(new URL('../src/authority-client.js',import.meta.url),'utf8');
  assert.match(js,/authorityPreviewAllowed=\(\)=>rewardFlightsEnabled\(\)/);
  assert.doesNotMatch(js,/location.search/);
- assert.match(js,/action:'input',runId:state.runId,sequence:sequence\+1,input:input\(\)/);
+ assert.match(js,/action:'input',runId:state.runId,sequence:sequence\+1,input:input\(true\)/);
  assert.match(js,/action:'claim',runId:state.runId/);
  assert.match(await readFile(new URL('../src/flight.js',import.meta.url),'utf8'),/updateFlightReceipt/);
  assert.match(await readFile(new URL('../src/engine.js',import.meta.url),'utf8'),/if\(!authorityPreviewAllowed\(\)\)/);
+});
+test('visual sampling never consumes a queued boss item',async()=>{
+ const {createControls}=await import('../src/controls.js');
+ const prevWindow=globalThis.window,prevDocument=globalThis.document;
+ const buttons={immune:new EventTarget(),warp:new EventTarget()};
+ globalThis.window=new EventTarget();
+ globalThis.document=Object.assign(new EventTarget(),{getElementById:id=>buttons[id]});
+ try{
+  const controls=createControls({});
+  buttons.immune.dispatchEvent(new Event('click'));
+  assert.equal(controls.input().use,undefined);
+  assert.equal(controls.input(true).use,'immune');
+  assert.equal(controls.input(true).use,undefined);
+  controls.dispose();
+ }finally{globalThis.window=prevWindow;globalThis.document=prevDocument;}
 });

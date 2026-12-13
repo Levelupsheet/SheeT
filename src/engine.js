@@ -19,7 +19,7 @@ startButton.addEventListener('click',async()=>{
   const ship=getSelectedShip();
   if(!ship){status().textContent='Confirm a ship first.';return;}
   await loadShipImage(new Image(),ship.image);
-  if(!document.hidden)await startFlight();
+  if(!document.hidden)await startFlight(startButton.dataset.fresh==='true');
  }catch(error){
   console.error('Abyss startup failed',error);
   document.body.classList.remove('playing');

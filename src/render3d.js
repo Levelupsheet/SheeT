@@ -3,6 +3,7 @@
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
 // sees and what the engine tests line up exactly, and touches are mapped back on
 // to that plane through the same camera.
+import {sky,useSky} from './starfield.js';
 import * as THREE from 'three';
 import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 import { sculptHull } from './hull.js';
@@ -497,14 +498,7 @@ function build(renderer, canvas, host) {
       void main(){
         vec3 c;
         vec2 q=(vUv-vec2(.5,.62))*vec2(aspect,1.);
-        if(mode>10.5){
-          vec2 p=q*3.+vec2(mode,clock*.024);
-          float mist=fbm(p+fbm(p*1.8));
-          float arc=abs(q.y+.12*sin(p.x*3.+clock*.13)+.25*mist);
-          vec3 tint=mode<11.5?vec3(.03,.8,.69):mode<12.5?vec3(.59,.26,1.):mode<13.5?vec3(1.,.26,.06):vec3(.1,.4,1.);
-          float light=mode<11.5?exp(-arc*10.):mode<12.5?pow(abs(sin(8.*q.x+10.*q.y+mist)),8.):mode<13.5?smoothstep(.42,.85,mist):exp(-abs(length(q)-.31)*33.);
-          c=vec3(.01,.02,.06)+tint*(mist*mist*.5+light*mist*.72)+stars(p*220.,12.)*.6;
-        }else if(mode>1.5){
+        if(mode>1.5){
           // Deep field: drifting nebula with two layers of stars.
           vec2 p=vUv*vec2(aspect,1.)*3.+vec2(0.,clock*.02);
           float neb=fbm(p*1.2+fbm(p*.7+clock*.01)*1.5);
@@ -525,7 +519,7 @@ function build(renderer, canvas, host) {
         #include <colorspace_fragment>
       }`,
   });
-  const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 120, 120), backMaterial);
+  const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, COARSE?48:80, COARSE?48:80), backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
   // The stage 2 nebula is drawn once into a texture instead of every frame.
   let nebulaTarget = null;
@@ -547,15 +541,26 @@ function build(renderer, canvas, host) {
     return stills.get(n);
   }
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]], cornerHit = new THREE.Vector3(), backPlaneMath = new THREE.Plane(new THREE.Vector3(0, 0, 1), -BACK_Z);
+  let skyMap,skyLevel;
+  const anchorPoint=new THREE.Vector3(),projection=new THREE.Vector3();
   function placeBackdrop(core) {
     const n = stage >= 6 ? 3 : Math.max(1, Math.min(5, stage || 1));
     backMaterial.uniforms.clock.value = clock;
-    backMaterial.uniforms.mode.value = level>10 ? level : n === 1 ? 1 : 0;
+    backMaterial.uniforms.mode.value = useSky(level)?0:n === 1 ? 1 : 0;
     const look = LOOKS[stage >= 6 ? 6 : n] || LOOKS[3];
     backMaterial.uniforms.grade.value.set(...look.grade); backMaterial.uniforms.contrast.value = look.contrast;
     backMaterial.uniforms.relief.value = reduced.matches ? 0 : look.relief;
     const playing = backVideo && backVideo.readyState >= 2 && !backVideo.paused && backVideo.videoWidth > 0 && (backVideo.currentSrc || backVideo.src || '').includes('stage' + n + '.');
-    if (n === 2) {
+    if(useSky(level)){
+      if(skyLevel!==level){
+        const image=sky(level);
+        if(!skyMap){skyMap=new THREE.CanvasTexture(image);skyMap.colorSpace=THREE.SRGBColorSpace;}
+        skyMap.needsUpdate=true;skyLevel=level;
+      }
+      const u=backMaterial.uniforms;
+      u.map.value=skyMap;u.ready.value=1;u.grade.value.set(1,1,1);u.contrast.value=.8;u.dim.value=.23;
+      backAspect=720/1024;
+    }else if (n === 2) {
       backMaterial.uniforms.map.value = bakeNebula(); backAspect = 16 / 9; backMaterial.uniforms.ready.value = 1;
     } else if (playing) {
       if (!videoTexture) { videoTexture = new THREE.VideoTexture(backVideo); videoTexture.colorSpace = THREE.SRGBColorSpace; }
@@ -567,9 +572,9 @@ function build(renderer, canvas, host) {
     // Where the anchor of the footage should appear on screen.
     let anchorU = .5, anchorV = .5;
     ndc.set(0, 0);
-    if (core) { anchorU = .485; anchorV = .5; const p = new THREE.Vector3(gx(core.x), gy(core.y), 0).project(camera); ndc.set(p.x, p.y); }
+    if (core) { anchorU = .485; anchorV = .5; const p = projection.set(gx(core.x), gy(core.y), 0).project(camera); ndc.set(p.x, p.y); }
     ray.setFromCamera(ndc, camera);
-    const anchor = ray.ray.intersectPlane(backPlaneMath, new THREE.Vector3());
+    const anchor = ray.ray.intersectPlane(backPlaneMath, anchorPoint);
     if (!anchor) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const [x, y] of corners) {
@@ -626,6 +631,15 @@ function build(renderer, canvas, host) {
     }`
   }));
   horizon.position.z=-.005;coreRing.add(horizon);
+  // Geometry stays behind the collision plane. The outer boundary remains at the damage radius.
+  const singularity=new THREE.Mesh(new THREE.SphereGeometry(.61,40,24),new THREE.MeshBasicMaterial({color:0x000002}));
+  singularity.scale.z=.04;singularity.position.z=-.05;coreRing.add(singularity);
+  const disk=new THREE.Group();disk.rotation.set(1.15,.12,-.18);coreRing.add(disk);
+  for(let i=0;i<6;i++){
+    const ribbon=new THREE.Mesh(new THREE.TorusGeometry(.81+i*.104,.011+i*.001,5,80,Math.PI*(1.1+i*.12)),
+      new THREE.MeshBasicMaterial({color:i<2?0xffefc1:i<4?0xff9d3e:0xdb5038,transparent:true,opacity:.92-i*.09,depthWrite:false}));
+    ribbon.rotation.z=i*2.4;disk.add(ribbon);
+  }
   const coreParts = [0, 1, 2].map(i => {
     const mesh = new THREE.Mesh(new THREE.RingGeometry(i === 2 ? 0 : .93 - i * .16, i === 2 ? 1 : .97 - i * .16, 72, 1, 0, i === 2 ? Math.PI * 2 : Math.PI * 1.55), additive(new THREE.MeshBasicMaterial({ color: i === 2 ? 0xff3a1a : 0xffb060, side: THREE.DoubleSide })));
     coreRing.add(mesh); return mesh;
@@ -644,6 +658,8 @@ function build(renderer, canvas, host) {
     fragmentShader: 'uniform vec3 tint;uniform float power;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.-abs(dot(vN,vV)),2.2);vec3 c=tint*(f*1.4+.08)*power;gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*.5);}',
   })));
   shield.visible = false; world.add(shield);
+  const finishes={blue:0x4ce7ff,orange:0xff9738,purple:0xca73ff,elite:0xffe197};
+  const finishColor=new THREE.Color();
   const playerShip = ships.take(); playerShip.visible = false; playerShip.renderOrder = 3;
   const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
   const bossShip = ships.take(); bossShip.visible = false;
@@ -903,17 +919,18 @@ function build(renderer, canvas, host) {
         if (pilot.hp !== null && p.hp > pilot.hp) { shield.material.uniforms.tint.value.set(0x6fffae); shield.material.uniforms.power.value = 1.2; ring(gx(cx), gy(cy), 20, 110, 0x6fffae, .6); }
         pilot.hp = p.hp;
       }
-      aimShip(playerShip, record, rimColor, Math.max(0, shield.material.uniforms.power.value - .9) * .6);
-      const buffShield = state.buffs?.shield > 0;
+      const finish=state.hullLevel>=10?finishes.elite:finishes[state.color];
+      aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, shield.material.uniforms.power.value - .9) * .6);
+      const buffShield = state.immuneSeconds>0||state.buffs?.shield > 0;
       let power = shield.material.uniforms.power.value = Math.max(buffShield ? .55 + .12 * Math.sin(clock * 5) : 0, shield.material.uniforms.power.value - dt * 2.2);
       if (buffShield && power < .9 && shield.material.uniforms.tint.value.getHex() !== 0x6fd8ff) shield.material.uniforms.tint.value.set(0x6fd8ff);
       shield.visible = power > .01; shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
       const thrust = 1 - pilot.pitch * .35, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
-        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * .8 * thrust * flick;
-        glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : 0x74c8ff);
+        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.08:.8) * thrust * flick;
+        glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : (finish||0x74c8ff));
         glow.position.set(at.x, at.y - length * .22, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
-        if (!reduced.matches) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
+        if (!reduced.matches&&(!saver||tick%2===0)) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
         const ratio = p.hp / Math.max(1, p.maxHP), blink = Math.floor(clock * 10) % 2;
@@ -1056,8 +1073,9 @@ function build(renderer, canvas, host) {
 
     // Hazards
     if (state.core) {
-      horizon.material.uniforms.t.value=clock;coreRing.visible = true; coreRing.position.set(gx(state.core.x), gy(state.core.y), -1);
-      coreRing.scale.setScalar(state.core.radius);
+      disk.children.forEach((m,i)=>{m.rotation.z=2.4*i+(reduced.matches?0:clock*(1.65-i*.17));});
+      horizon.material.uniforms.t.value=reduced.matches?0:clock;coreRing.visible = true; coreRing.position.set(gx(state.core.x), gy(state.core.y), -1);
+      coreRing.scale.set(state.core.radius,state.core.radius,.6);
       coreParts[0].rotation.z = clock * .9; coreParts[1].rotation.z = -clock * 1.4;
       coreParts[0].material.opacity = .55 + .25 * Math.sin(clock * 4); coreParts[1].material.opacity = .35; coreParts[2].visible = false;
     } else coreRing.visible = false;
@@ -1096,12 +1114,17 @@ function build(renderer, canvas, host) {
     if (showcaseShip && !loop) loop = requestAnimationFrame(idleLoop);
   }
   // Keeps explosions finishing after a run ends, and drives the menu showcase.
+  let lastShowcase=0;
   function idleLoop(now) {
     loop = 0;
     if (!api.active || document.hidden) return;
     const playing = running && now - lastFrame < 120;
     if (playing) { loop = requestAnimationFrame(idleLoop); return; }
     if (running && !document.body.classList.contains('playing')) idle();
+    if(showcaseShip&&!launchAt&&now-lastShowcase<(saver?50:32)){
+      loop=requestAnimationFrame(idleLoop);return;
+    }
+    lastShowcase=now;
     const busy = effects.length > 0 || P.life.some(v => v > 0);
     if (!showcaseShip) { playerShip.visible = false; engines.forEach(m => { m.visible = false; }); }
     if (!showcaseShip && !busy) { canvas.style.display = 'none'; return; }
@@ -1124,7 +1147,7 @@ function build(renderer, canvas, host) {
       const a = toWorld(r.left + r.width / 2, r.top + r.height / 2);
       if (a) {
         const center = a.clone(), edge = toWorld(r.left + r.width, r.top + r.height / 2);
-        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .88, span * .7, true);
+        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .84, span * Math.min(.68,.92*r.height/r.width), true);
         // Launch: the ship straightens, flares its engines and rockets off the top.
         const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k, turn = Math.sin(clock * .7) * .8 * (1 - k);
         playerShip.visible = record.ready && k < 1;
@@ -1133,10 +1156,10 @@ function build(renderer, canvas, host) {
         playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, turn * -.1);
         const tail = enginePoint(playerShip, record, fit, 0).clone();
         if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(tail.x + (random() - .5) * fit.bodyW * .3, tail.y, tail.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
-        aimShip(playerShip, record, rimColor.set(0x8fdcff), 0);
+        aimShip(playerShip, record, rimColor.set(finishes[document.body.dataset.tier]||0x8fdcff), 0);
         engines.forEach((glow, i) => {
           const at = enginePoint(playerShip, record, fit, i ? 1 : -1), flick = .85 + .15 * Math.sin(clock * 47 + i), length = fit.bodyW * .5 * flick * (1 + k * 4);
-          glow.material.color.set(0x74c8ff);
+          glow.material.color.set(finishes[document.body.dataset.tier]||0x74c8ff);
           glow.visible = playerShip.visible; glow.position.set(at.x, at.y - length * .2, at.z - 2); glow.scale.set(fit.bodyW * .28 * flick * (1 + k * 1.5), length, 1);
         });
       }

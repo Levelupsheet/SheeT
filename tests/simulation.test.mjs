@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSimulation,stepSimulation,publicState,parseInput,rewardPoints,NEUTRAL_INPUT,TICK_HZ,WIDTH,HEIGHT,EXTRACT_TICKS,EXTRACT_UNLOCK,BOSS_BONUS,DURATIONS,STAGES,BOSSES,FINAL_STAGE} from '../src/abyss-simulation.js';
+import {createSimulation,stepSimulation,publicState,parseInput,rewardPoints,NEUTRAL_INPUT,TICK_HZ,WIDTH,HEIGHT,EXTRACT_TICKS,EXTRACT_UNLOCK,BOSS_BONUS,DURATIONS,STAGES,BOSSES,SECTOR_SIZE,stageAt} from '../src/abyss-simulation.js';
 const tick=(s,input=NEUTRAL_INPUT)=>stepSimulation(s,input);
 const at=(s,kind)=>({kind,x:s.player.x,y:s.player.y,width:44,height:44,vy:0,id:9999});
 const quiet=s=>{s.nextSpawn=1e9;s.nextDrop=1e9;s.nextTime=1e9;return s;};
@@ -21,10 +21,10 @@ test('extraction unlocks after five seconds, takes three, and keeps loot',()=>{
  const s=quiet(createSimulation(5));
  tick(s,{dx:0,dy:0,fire:false,extract:true});assert.equal(s.extract,null);
  while(s.tick<EXTRACT_UNLOCK)tick(s);
- s.loot=17;s.score=40;
+ s.loot=20;s.score=40;
  tick(s,{dx:0,dy:0,fire:false,extract:true});assert.equal(s.extract,s.tick);
  for(let i=0;i<EXTRACT_TICKS-1;i++)tick(s);assert.equal(s.status,'active');
- tick(s);assert.equal(s.status,'extracted');assert.equal(rewardPoints(s),57);
+ tick(s);assert.equal(s.status,'extracted');assert.equal(rewardPoints(s),60);
  const view=publicState(s);assert.equal(view.status,'extracted');
 });
 test('death loses unextracted shards but keeps score; timeout keeps both',()=>{
@@ -91,7 +91,7 @@ test('fourteen stages: quotas clear ordinary stages, five bosses gate the campai
   assert.equal(s.boss.kind,kind);
   s.shards=[];s.loot=4;killBoss();
  }
- assert.equal(s.stage,FINAL_STAGE);assert.equal(s.status,'completed');assert.equal(s.loot,4+BOSS_BONUS);assert.equal(s.bossesDown,5);
+ assert.equal(s.stage,SECTOR_SIZE+1);assert.equal(s.status,'active');assert.equal(s.loot,4+BOSS_BONUS);assert.equal(s.bossesDown,5);
  const score=s.score;tick(s);assert.equal(s.score,score);
 });
 test('plasma orbs pierce and enemy ships behave by role',()=>{
@@ -122,4 +122,45 @@ test('low ammo calls in a reachable cell, empty magazines recover while moving',
  const t=quiet(createSimulation(81));t.ammo=0;
  for(let i=0;i<60;i++){tick(t);t.powerups=[];}
  assert.equal(t.ammo,12);
+});
+
+test('19 shards lock normal and instant extraction, 20 enables both',()=>{
+ const s=quiet(createSimulation(1));s.tick=EXTRACT_UNLOCK;s.loot=19;s.warp=1;
+ tick(s,{...NEUTRAL_INPUT,extract:true,use:'warp'});
+ assert.equal(publicState(s).extractReady,false);
+ assert.equal(s.extract,null);assert.equal(s.warp,1);
+ s.loot++;assert.equal(publicState(s).extractReady,true);
+ tick(s,{...NEUTRAL_INPUT,use:'warp'});
+ assert.equal(s.warp,0);assert.equal(s.status,'extracted');
+});
+test('a stored immunity charge absorbs hits for eight seconds only',()=>{
+ const s=quiet(createSimulation(1));s.immune=1;
+ const hit=()=>s.enemyBullets.push({x:s.player.x,y:s.player.y,width:10,height:10,vx:0,vy:0});
+ hit();tick(s,{...NEUTRAL_INPUT,use:'immune'});
+ assert.equal(s.immune,0);assert.equal(s.player.hp,20);
+ assert.equal(publicState(s).immuneSeconds,8);
+ s.tick=s.invincible;hit();tick(s);assert.equal(s.player.hp,19);
+ assert.equal(parseInput({...NEUTRAL_INPUT,use:'bonus'}),null);
+});
+test('boss randomness grants exactly one reward, all three are reachable',()=>{
+ const outcomes=new Set();
+ for(let i=1;i<=80;i++){
+  const s=quiet(createSimulation(i*77777,'blue',4));tick(s);
+  s.boss.hp=1;s.boss.y=145;s.boss.entered=true;
+  s.bullets=[{x:s.boss.x+50,y:160,width:10,height:10,vx:0,vy:0,damage:1}];tick(s);
+  outcomes.add(s.clear.prize);
+  assert.equal(s.immune+s.warp+s.bonus/75,1);
+  assert.equal(rewardPoints({...s,status:'death'}),s.score+s.bonus);
+ }
+ assert.deepEqual(outcomes,new Set(['immune','warp','bonus']));
+});
+test('later sectors scale without a stage or ship ceiling',()=>{
+ let quota=0;
+ for(let n=1;n<=140;n++){
+  const st=stageAt(n);
+  if(!st.boss){assert.ok(st.quota>quota);quota=st.quota;}
+  const s=createSimulation(86,'orange',n,55);tick(s);
+  assert.equal(publicState(s).stage,n);
+ }
+ const s=quiet(createSimulation(18,'purple',1,35));s.ammo=70;s.tick=59;tick(s);assert.equal(s.ammo,73);
 });

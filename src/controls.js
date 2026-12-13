@@ -59,10 +59,15 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(extractButton,type,endHold,true);
  listen(extractButton,'keydown',e=>{if(e.code==='Enter'||e.code==='Space'){swallow(e);if(!e.repeat)startHold();}},true);
  listen(extractButton,'keyup',e=>{if(e.code==='Enter'||e.code==='Space'){swallow(e);endHold();}},true);
- const release=()=>{keys.clear();target=null;pointer=null;fire=false;fireButton?.classList.remove('is-firing');endHold();};
+ let pending=null;
+ for(const kind of ['immune','warp']){
+  const button=document.getElementById(kind);
+  listen(button,'click',()=>{if(!button.disabled&&!button.hidden)pending=kind;});
+ }
+ const release=()=>{pending=null;keys.clear();target=null;pointer=null;fire=false;fireButton?.classList.remove('is-firing');endHold();};
  listen(window,'blur',release);
  return {
-  input(){
+  input(send=false){
    let dx=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
    let dy=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW'));
    let aimAt=target;firePad=false;
@@ -79,6 +84,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
    if(dx||dy)target=aimAt=null;
    const shoot=fire||firePad||keys.has('Space')||settings.autofire;
    const command=aimAt?{dx:0,dy:0,fire:shoot,target:{x:aimAt.x,y:aimAt.y}}:{dx,dy,fire:shoot};
+   if(send&&pending){command.use=pending;pending=null;}
    if(extract)command.extract=true;
    return command;
   },

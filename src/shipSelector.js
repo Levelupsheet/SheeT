@@ -1,4 +1,4 @@
-import {RULES_VERSION} from './abyss-simulation.js';
+import {RULES_VERSION,PERKS} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -28,7 +28,10 @@ function paintHull(){
  repairButton.hidden=!h.disabled;
  repairButton.disabled=bank<h.cost||saving;
  repairButton.textContent='Repair · '+h.cost+' shards';
- startButton.textContent=h.disabled?'Fly free loaner':h.stage>1?'Resume stage '+h.stage:'Launch';
+ startButton.textContent=h.disabled?'Fly free loaner':'Start Game';
+ startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
+ document.body.dataset.tier=h.level>=10?'elite':claimedShip.color;
+ document.getElementById('perk').textContent=PERKS[claimedShip.color]||'';
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
 repairButton.onclick=async()=>{
@@ -300,9 +303,9 @@ export function displayUserClaims(claims) {
     list.append(button);
   }
 }
-const compactMenu=matchMedia('(max-width:650px), (any-pointer:coarse)');
-if(compactMenu.matches)document.getElementById('legend').open=false;
+
+document.getElementById('legend').open=false;
 for(const id of ['legend','previousClaimsBox']){
  const panel=document.getElementById(id);
- panel.addEventListener('toggle',()=>{if(panel.open&&compactMenu.matches)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
+ panel.addEventListener('toggle',()=>{if(panel.open)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
 }

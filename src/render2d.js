@@ -1,6 +1,7 @@
 // Fallback renderer for devices without WebGL. Draws the same public flight state
 // the 3D stage receives, in world coordinates fitted to the canvas.
-import {WIDTH,HEIGHT,STAGES} from './abyss-simulation.js';
+import {sky,useSky} from './starfield.js';
+import {WIDTH,HEIGHT,stageAt} from './abyss-simulation.js';
 import {fitFlightViewport} from './render-motion.js';
 import {POWERUP_ART,weaponColor,hex} from './powerup-art.js';
 
@@ -25,10 +26,11 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
  const view=fitFlightViewport(w,h);
  ctx.save();ctx.setTransform(view.scale,0,0,view.scale,view.x,view.y);
+ if(useSky(state.stage))ctx.drawImage(sky(state.stage),0,0,WIDTH,HEIGHT);
  ctx.fillStyle='rgba(4,6,14,.35)';ctx.fillRect(0,0,WIDTH,HEIGHT);
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
  if(state.hazard==='core'){
-  const r=STAGES[state.stage].radius;
+  const r=stageAt(state.stage).radius;
   ctx.save();ctx.translate(WIDTH/2,HEIGHT/2);
   const g=ctx.createRadialGradient(0,0,0,0,0,r);
   for(const [k,c] of [[0,'black'],[.6,'black'],[.65,'#fff6ca'],[.7,'#ff7433'],[1,'#ff441122']])g.addColorStop(k,c);
@@ -49,8 +51,11 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  if(b){draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
   ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);}
  if(p&&!(p.hurt&&Math.floor(now/80)%2)){
-  draw(ctx,shipImage,p.x,p.y,p.width,p.height);
-  if(state.buffs?.shield){ctx.strokeStyle='rgba(110,200,255,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.72,0,Math.PI*2);ctx.stroke();}
+  ctx.save();
+  const tint=state.level>=10?'#ffe197':({blue:'#4ce7ff',orange:'#ff9738',purple:'#ca73ff'})[state.color];
+  if(tint){ctx.shadowColor=tint;ctx.shadowBlur=13;}
+  draw(ctx,shipImage,p.x,p.y,p.width,p.height);ctx.restore();
+  if(state.immuneSeconds||state.buffs?.shield){ctx.strokeStyle='rgba(110,200,255,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.72,0,Math.PI*2);ctx.stroke();}
  }
  if(state.extract&&p){ctx.strokeStyle='rgba(120,255,220,.9)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.9,-Math.PI/2,-Math.PI/2+Math.PI*2*state.extract.progress);ctx.stroke();}
  ctx.restore();

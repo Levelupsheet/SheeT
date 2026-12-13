@@ -1,6 +1,7 @@
 // Launch sequence: the hangar ship rockets off, the SheeTy Abyss title ignites on
 // black, then a burning edge eats the black away and the flight begins beneath it.
 // Presentation only: the original Start Game handler still starts the run.
+import {stageAt} from './abyss-simulation.js';
 import { stage3d } from './render3d.js';
 import { prepareSoundEffects } from './audio.js';
 import { getSelectedShip } from './shipSelector.js';
@@ -22,15 +23,35 @@ if (button && overlay) {
   button.addEventListener('click', event => {
     if (releasing) return;
     if (playing) { event.stopImmediatePropagation(); return; }
-    if (button.disabled || reduced.matches) return;
+    if (button.disabled) return;
     if (!getSelectedShip() || !authorityPreviewAllowed()) return;   // let the original handler explain
     event.stopImmediatePropagation(); event.preventDefault();
     playing = true;
     prepareSoundEffects();   // inside the tap, for Safari's audio unlock
-    run();
+    const saved=Number(button.dataset.checkpoint);
+    const begin=fresh=>{
+      const n=fresh?1:saved;
+      button.dataset.fresh=String(fresh);
+      overlay.querySelector('.intro-stage').textContent='Stage '+n+' · '+stageAt(n).name;
+      document.getElementById('startScreen').inert=true;
+      if(reduced.matches){
+        overlay.hidden=false;overlay.classList.add('ready','lit');
+        setTimeout(()=>{overlay.hidden=true;overlay.classList.remove('ready','lit');release();playing=false;},850);
+      }else run();
+    };
+    if(!saved){begin(true);return;}
+    const choice=document.getElementById('launchChoice');
+    choice.returnValue='cancel';
+    document.getElementById('resumeStage').textContent='Resume stage '+saved;
+    choice.addEventListener('close',()=>{
+      if(choice.returnValue==='cancel'){playing=false;return;}
+      begin(choice.returnValue==='fresh');
+    },{once:true});
+    choice.showModal();
   }, true);
 
   function release() {
+    document.getElementById('startScreen').inert=false;
     releasing = true;
     try { button.click(); } finally { releasing = false; }
   }

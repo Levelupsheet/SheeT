@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
-import { abyssIdentity } from './sheet-auth.js';
+import { managedIdentity,abyssIdentity } from './sheet-auth.js';
 const identity=abyssIdentity();
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'dist-guest');
@@ -32,6 +32,7 @@ const server = createServer(async (req, res) => {
     const ext = extname(file).toLowerCase();
     const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
     let start = 0, end = info.size - 1, status = 200;
+    if(game){headers['Cache-Control']='no-store';headers['X-Abyss-Build']='v8';headers['X-Abyss-Live']=managedIdentity()?.earning?'1':'0';}
     if (media) headers['Cache-Control'] = 'public, max-age=3600';
     if (ext === '.mp4') {
       headers['Accept-Ranges'] = 'bytes';

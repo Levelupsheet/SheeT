@@ -22,9 +22,9 @@ export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+s
 
 // Starts a server run and keeps it fed with input. frame() returns a smoothed
 // presentation of the latest verified snapshot; the snapshot itself is never altered.
-export async function createVerifiedSession(input,{onTerminal,onLost}){
+export async function createVerifiedSession(input,{onTerminal,onLost,fresh}){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
- let state=await send({action:'start',requestId:requestId()}),sequence=state.sequence,done=false,timer=0;
+ let state=await send({action:'start',requestId:requestId(),...(fresh?{fresh:true}:{})}),sequence=state.sequence,done=false,timer=0;
  if(state.version!==RULES_VERSION){
   // The flight server is on different rules (mid-update). Release its run and
   // return to the hangar.
@@ -40,7 +40,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost}){
   void fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
  }
  async function poll(){
-  if(done)return;const sentAt=performance.now();const payload={action:'input',runId:state.runId,sequence:sequence+1,input:input()};
+  if(done)return;const sentAt=performance.now();const payload={action:'input',runId:state.runId,sequence:sequence+1,input:input(true)};
   try{
    let next;try{next=await send(payload);}catch(e){if(e.status===429)await new Promise(r=>setTimeout(r,80));next=await send(payload);}
    if(done)return;const arrived=performance.now();

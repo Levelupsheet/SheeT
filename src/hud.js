@@ -1,16 +1,15 @@
 // Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
 // Writes to the DOM only when a shown value changes.
-import {DURATIONS,STAGES} from './abyss-simulation.js';
+import {DURATIONS,stageAt,SHARD_GATE} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 
 const $=id=>document.getElementById(id);
-const STAGE_NAMES=STAGES.map(s=>s?.name||'');
-const STAGE_HINTS=['','Clear the rocks · grab shards','Scouts weave through the ice','The core pulls you in and burns','Boss: dodge the rotating rings','The right edge burns · divers lock on','Gunships park and fire spreads','Boss: shoot down the drone swarms','A stronger core · interceptors fire twin shots','Everything at once · the edge burns','Dodge the Dreadnought volleys','Follow the aurora through the ice','Dodge the spreading fans','Stay clear of the burning edge','Final boss · evade the spiral'];
 const WEAPON_NAMES={blaster:'Blaster',spread:'Spread',laser:'Laser',plasma:'Plasma'};
 function set(el,key,value){if(el&&el[key]!==value)el[key]=value;}
 function style(el,name,value){if(el&&el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);}
 
 export function createHud(){
+ const immune=$('immune'),warp=$('warp'),label=$('extractButton').querySelector('.ex-label');
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
@@ -47,7 +46,7 @@ export function createHud(){
    set(el.score,'textContent',s.score.toLocaleString());
    set(el.stage,'textContent',String(s.stage));
    set(el.seconds,'textContent',String(s.seconds));
-   style(el.timer,'--k',String(Math.min(1,s.seconds/100)));
+   style(el.timer,'--k',String(Math.min(1,s.seconds/150)));
    el.timer.classList.toggle('low',s.seconds<=15);
    set(el.loot,'textContent',s.loot.toLocaleString());
    if(last.loot!==undefined&&s.loot>last.loot){el.lootBox.classList.remove('bump');void el.lootBox.offsetWidth;el.lootBox.classList.add('bump');}
@@ -69,6 +68,13 @@ export function createHud(){
    const pips=weapon==='blaster'?'':'●'.repeat(s.weapon.level)+'○'.repeat(3-s.weapon.level);
    set(el.pips,'textContent',pips);
    set(el.extractButton,'disabled',!s.extractReady||Boolean(s.extract));
+   set(label,'textContent',s.loot<SHARD_GATE?s.loot+'/'+SHARD_GATE:'Extract');
+   set(immune,'hidden',!s.immune&&!s.immuneSeconds);
+   set(immune,'disabled',s.immuneSeconds>0);
+   set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
+   set(warp,'hidden',!s.warp);
+   set(warp,'disabled',!s.extractReady||Boolean(s.extract));
+   set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
     set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
@@ -90,9 +96,8 @@ export function createHud(){
    clearTimeout(bannerTimer);
    el.banner.querySelector('.kicker').textContent=kicker;el.banner.querySelector('h2').textContent=title;el.banner.querySelector('.sub').textContent=sub;
    el.banner.dataset.tone=tone;el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
-   bannerTimer=setTimeout(()=>{el.banner.hidden=true;},2600);
+   bannerTimer=setTimeout(()=>{el.banner.hidden=true;},1450);
   },
-  stage(n){this.banner('Stage '+n+' of '+(STAGES.length-1),STAGE_NAMES[n]||'',STAGE_HINTS[n]||'',STAGES[n]?.boss?'boss':'');}
+  stage(n){const st=stageAt(n);this.banner((st.boss?'Boss · ':'')+'Stage '+n,st.name,'',st.boss?'boss':'');}
  };
 }
-export {STAGE_NAMES};

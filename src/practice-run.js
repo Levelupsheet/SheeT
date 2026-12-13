@@ -3,7 +3,7 @@
 const OUTCOMES={
  extracted:{title:'Extraction complete',kicker:'Loot secured',tone:'win'},
  completed:{title:'Campaign complete',kicker:'Eclipse Engine defeated',tone:'win'},
- timeout:{title:'Time expired',kicker:'Auto-extracted',tone:'neutral'},
+ timeout:{title:'Time expired',kicker:'Cargo banked · checkpoint unchanged',tone:'neutral'},
  death:{title:'Ship disabled',kicker:'Shards lost',tone:'loss'},
  abandoned:{title:'Flight abandoned',kicker:'Shards lost',tone:'loss'},
  interrupted:{title:'Flight interrupted',kicker:'Connection lost',tone:'loss'}
@@ -27,6 +27,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  metric('Enemies destroyed',fmt(stats.kills));metric('Accuracy',stats.shots?Math.min(100,Math.round(stats.hits/stats.shots*100))+'%':'—');
  metric('Bosses defeated',String(stats.bossesDown||0));metric('Flight time',stats.seconds?Math.floor(stats.seconds/60)+':'+String(stats.seconds%60).padStart(2,'0'):'—');
  card.append(metrics);
+ if(stats.bonus&&['death','extracted','timeout','completed'].includes(outcome))card.append(el('p','run-records','Boss cache · +'+fmt(stats.bonus)+' SP included'));
  if(records){const r=el('p','run-records',records.newBest?'★ New personal best on this device':'Best on this device: '+fmt(records.best));card.append(r);}
  const sp=el('div','run-ledger');
  const spRow=el('div','run-sp');spRow.append(el('span','','SheeT Points'));const points=el('strong','','—');points.id='run-points';spRow.append(points);
