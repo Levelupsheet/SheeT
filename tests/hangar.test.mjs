@@ -44,4 +44,35 @@ test('ship tap, disabled hull selection, repair and XP progress',async()=>{
  assert.equal(element('repair').hidden,true);
  assert.equal(element('bank').textContent,'◆ 270');
  assert.equal(element('startButton').dataset.checkpoint,'3');
+ // Old server: no warps field, no shop.
+ assert.equal(element('warp-shop').hidden,true);
+ // Warp shop: buy with banked shards, refusals are shown, the cap disables it.
+ const {refreshAccount,warpOffer}=await import('../src/shipSelector.js');
+ profile.warps=1;profile.warpPrice=30;profile.shards=70;
+ globalThis.fetch=async(url,opts)=>{
+  if(opts?.method==='POST'){
+   const {action}=JSON.parse(opts.body);actions.push(action);
+   if(action==='warp'){
+    if(profile.warps>=3)return {ok:false,status:409,json:async()=>({error:'Warp bay full'})};
+    profile.warps++;profile.shards-=30;return {ok:true,json:async()=>({shards:profile.shards,warps:profile.warps})};
+   }
+  }
+  return {ok:true,json:async()=>profile};
+ };
+ await refreshAccount();
+ assert.equal(element('warp-shop').hidden,false);
+ assert.equal(element('warp-owned').textContent,'Owned 1/3 · ◆ 70');
+ assert.equal(element('buy-warp').disabled,false);
+ await element('buy-warp').onclick();
+ assert.equal(element('warp-owned').textContent,'Owned 2/3 · ◆ 40');
+ assert.equal(element('bank').textContent,'◆ 40');
+ await element('buy-warp').onclick();
+ assert.equal(element('warp-owned').textContent,'Owned 3/3 · ◆ 10');
+ assert.equal(element('buy-warp').disabled,true,'cap reached');
+ // A refusal from the server is shown as is.
+ element('buy-warp').disabled=false;profile.warps=3;
+ await element('buy-warp').onclick();
+ assert.equal(element('warp-status').textContent,'Warp bay full');
+ assert.deepEqual(warpOffer(0,30,29),{disabled:true,owned:'Owned 0/3 · ◆ 29',reason:'Need 1 more ◆'});
+ assert.equal(warpOffer(2,30,30).disabled,false);
 });

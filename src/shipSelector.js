@@ -11,11 +11,43 @@ const result = document.getElementById('result');
 const accountStatus=document.getElementById('ship-account-status');
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
-let signedIn=false,bank=0;
+let signedIn=false,bank=0,warps=null,warpPrice=30;
+export const WARP_CAP=3;
 const repairButton=document.getElementById('repair');
 const progress=new Map();
 const key=s=>s.shipNum+'-'+s.color;
+// Hangar warp shop: banked shards buy instant extraction warps for the next flight.
+// Shown only when signed in and the server reports warps.
+const warpShop=document.getElementById('warp-shop'),warpButton=document.getElementById('buy-warp');
+export function warpOffer(owned,price,shards,busy=false){
+ const full=owned>=WARP_CAP,short=shards<price;
+ return {disabled:busy||full||short,owned:'Owned '+owned+'/'+WARP_CAP+' · ◆ '+shards.toLocaleString(),
+  reason:full?'Warp bay full':short?'Need '+(price-shards)+' more ◆':''};
+}
+function paintWarp(){
+ if(!warpShop)return;
+ warpShop.hidden=!signedIn||!Number.isSafeInteger(warps);
+ if(warpShop.hidden)return;
+ const offer=warpOffer(warps,warpPrice,bank,saving);
+ document.getElementById('warp-price').textContent=String(warpPrice);
+ document.getElementById('warp-owned').textContent=offer.owned;
+ warpButton.disabled=offer.disabled;warpButton.title=offer.reason;
+ warpShop.dataset.full=String(warps>=WARP_CAP);
+}
+warpButton?.addEventListener('click',async()=>{
+ if(saving||warpButton.disabled)return;
+ const status=document.getElementById('warp-status');
+ saving=true;status.textContent='';paintWarp();
+ try{
+  const data=await shipAction('warp');
+  if(Number.isSafeInteger(data.shards))bank=data.shards;
+  if(Number.isSafeInteger(data.warps))warps=data.warps;
+  status.textContent='Warp loaded · it rides with your next flight';
+ }catch(e){status.textContent=e.message||'Warp unavailable';}
+ finally{saving=false;paintHull();paintWarp();}
+});
 function paintHull(){
+ paintWarp();
  if(!claimedShip)return;
  const h=progress.get(key(claimedShip));
  const panel=document.getElementById('progression');
@@ -244,6 +276,8 @@ async function loadProfile(){
     startButton.disabled=false;
     spinButton.hidden=!signedIn;
     bank=data.shards??0;
+    warps=Number.isSafeInteger(data.warps)?Math.max(0,data.warps):null;
+    warpPrice=Number.isSafeInteger(data.warpPrice)&&data.warpPrice>0?data.warpPrice:30;
     progress.clear();
     for(const ship of data.ownedShips||[])if(ship.progress)progress.set(key(ship),ship.progress);
     rewardFlights=signedIn&&data.rewardsEnabled===true&&data.rulesVersion===RULES_VERSION;
@@ -251,6 +285,7 @@ async function loadProfile(){
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
+      paintWarp();
       startButton.style.display='none';
       document.getElementById('progression').hidden=true;
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Please retry.';

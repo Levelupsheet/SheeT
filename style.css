@@ -1057,3 +1057,13 @@ body.wing-match #extractButton{box-shadow:0 0 0 3px #7fffe0aa,0 0 22px #3affd0;a
 #wing-panel[data-auto] #wing-join{font-variant-numeric:tabular-nums}
 #wing-panel[data-auto] #wing-solo{color:#ffd9b0;border-color:#a8683a}
 @media (pointer:coarse){#wing-panel[data-auto] #wing-solo{font-size:0}#wing-panel[data-auto] #wing-solo::after{content:'Cancel';font-size:12px}}
+
+/* Hangar warp shop */
+#warp-shop{grid-column:1/-1;display:grid;gap:4px;width:100%}
+#warp-shop[hidden]{display:none}
+#buy-warp{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0;padding:10px 14px;border-radius:12px;border:1px solid #7a5bd8;background:linear-gradient(90deg,#1a1240,#12224a);color:#e2d6ff;font:700 13px/1.2 system-ui;cursor:pointer;box-shadow:0 0 14px #7a5bd833}
+#buy-warp small{font:650 11px/1 system-ui;color:#b9a8ff;white-space:nowrap}
+#buy-warp:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+#buy-warp:not(:disabled):hover{border-color:#b9a8ff}
+#warp-status{margin:0;min-height:0;font:600 11px/1.3 system-ui;color:#ffcf9a;text-align:center}
+#warp-status:empty{display:none}
