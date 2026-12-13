@@ -51,3 +51,11 @@ test('wingmate carries shield, aegis and buffs to the renderer when the server s
  const v=wingVisuals({bullets:[{id:1}],missiles:[],wing:{ship:{shipNum:2,color:'blue'},player,bullets:[{id:1}],missiles:[],beam:null,immuneSeconds:3}});
  assert.equal(v.ally.immuneSeconds,3);assert.deepEqual(v.bullets.map(b=>b.id),[1,-1]);
 });
+
+test('match card names the pilot in one line and falls back for older servers',async()=>{
+ const {peerLine}=await import('../src/wing.js');
+ assert.equal(peerLine({phase:'offer',stage:5,peer:{name:'Nova',level:7,shipLevel:3,ship:{shipNum:2,color:'blue'}}}),'Pilot found · Nova · Lv 7 · Hull Lv 3 · Stage 5');
+ assert.equal(peerLine({phase:'offer',stage:5}),'Pilot found · Stage 5');
+ assert.equal(peerLine({stage:2,peer:{name:'  A   very long pilot name indeed  ',level:-1,shipLevel:'9'}}),'Pilot found · A very long pilot · Stage 2');
+ assert.equal(peerLine({}),'Pilot found');
+});

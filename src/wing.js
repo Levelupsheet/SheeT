@@ -12,11 +12,26 @@ if(mode)mode.onclick=()=>{
  mode.textContent=on?'✓ Co-op queue':'Join co-op queue';
 };
 
+// One short line for a found match. peer {name, level, shipLevel, ship} is optional:
+// older servers send only the stage.
+export function peerLine(reply){
+ const p=reply&&typeof reply.peer==='object'?reply.peer:null,parts=['Pilot found'];
+ const count=v=>Number.isSafeInteger(v)&&v>0;
+ if(p){
+  const name=typeof p.name==='string'?p.name.replace(/\s+/g,' ').trim().slice(0,18).trim():'';
+  if(name)parts.push(name);
+  if(count(p.level))parts.push('Lv '+p.level);
+  if(count(p.shipLevel))parts.push('Hull Lv '+p.shipLevel);
+ }
+ if(count(reply?.stage))parts.push('Stage '+reply.stage);
+ return parts.join(' · ');
+}
+
 // Waiting never pauses the solo simulation. A ticket is bound to both live runs.
 export function matchmaking(session){
  const panel=$('wing-panel'),label=$('wing-label'),join=$('wing-join'),solo=$('wing-solo');
  const runId=session.state.runId;
- let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0;
+ let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0,card='';
  const request=action=>send({action,runId,...(['accept','ready'].includes(action)?{ticket}:{})});
  function paint(text,button='',cancel=false){
   if(label.textContent!==text)label.textContent=text;
@@ -24,7 +39,7 @@ export function matchmaking(session){
   panel.dataset.phase=phase;
  }
  function reset(text){
-  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';
+  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';card='';
   paint(text,'Join queue');
  }
  async function poll(action='queue'){
@@ -33,13 +48,14 @@ export function matchmaking(session){
    const reply=await request(action);
    if(stopped||id!==generation)return;
    phase=reply.phase;ticket=reply.ticket;
+   if(reply.peer||!card)card=peerLine(reply);
    if(phase==='closed'){reset('Match ended');return;}
    if(phase==='extract'){
     paint('Wing ready · Extracting');
     session.extractForWing();return;
    }
-   if(phase==='offer')paint('Pilot found · Stage '+reply.stage,'Extract & join',true);
-   else if(phase==='accepted')paint('Waiting for pilot', '',true);
+   if(phase==='offer')paint(card,'Extract & join',true);
+   else if(phase==='accepted')paint(card.replace('Pilot found','Waiting for'), '',true);
    else paint(session.state.loot<20?'Searching · Need 20 ◆':'Searching for pilot','',true);
    timer=setTimeout(()=>poll(),phase==='search'?1600:650);
   }catch{if(!stopped&&id===generation)reset('Queue offline');}
