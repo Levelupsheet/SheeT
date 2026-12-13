@@ -37,7 +37,15 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   for(const [k,c] of [[0,'black'],[.6,'black'],[.65,'#fff6ca'],[.7,'#ff7433'],[1,'#ff441122']])g.addColorStop(k,c);
   ctx.fillStyle=g;ctx.strokeStyle='#ffc072';ctx.lineWidth=3;
   ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.scale(1.45,.35);ctx.beginPath();ctx.ellipse(0,0,r,r,0,now*.001,now*.001+5);ctx.stroke();ctx.restore();
+  ctx.rotate(-.18);
+  for(let i=0;i<12;i++){
+   const k=1+i*.056,angle=now*.001*(2-i*.08)+i*1.7;
+   ctx.strokeStyle=i<4?'#fff1ba':i<8?'#ff9e37':'#f76834';
+   ctx.globalAlpha=.95-i*.065;ctx.lineWidth=4;
+   ctx.beginPath();ctx.ellipse(0,0,r*k,r*.24*k,0,0,Math.PI);ctx.stroke();
+   ctx.beginPath();ctx.ellipse(0,0,r*k,r*.24*k,0,angle,angle+.8);ctx.stroke();
+  }
+  ctx.restore();
  }
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
  for(const c of state.shards||[])ctx.drawImage(shardArt(),c.x+c.width/2-33,c.y+c.height/2-33,66,66);
@@ -51,6 +59,17 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  const b=state.boss;
  if(b){draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
   ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);}
+ if(state.ally){
+  const a=state.ally;draw(ctx,a.image,a.x,a.y,a.width,a.height);
+  ctx.fillStyle='#55ffcb';
+  ctx.fillRect(a.x+a.width/2-12,a.y+a.height+7,24,5);
+  if(a.beam)ctx.fillRect(a.beam.x-a.beam.width/2,0,a.beam.width,a.y);
+ }
+ if(state.departure&&p){
+  const g=ctx.createLinearGradient(0,p.y+p.height,0,p.y+p.height+145);
+  g.addColorStop(0,'#bcffff');g.addColorStop(1,'#189afe00');ctx.fillStyle=g;
+  for(const k of [.25,.75])ctx.fillRect(p.x+p.width*k-5,p.y+p.height-6,10,150);
+ }
  if(p&&!(p.hurt&&Math.floor(now/80)%2)){
   ctx.save();
   const tint=state.level>=10?'#ffe197':({blue:'#4ce7ff',orange:'#ff9738',purple:'#ca73ff'})[state.color];

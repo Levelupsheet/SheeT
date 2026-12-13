@@ -42,3 +42,13 @@ test('stable object IDs are not guessed from overlapping objects and new entitie
  const b={...a,tick:16,enemies:[{...a.enemies[1],y:28},{...a.enemies[0],y:22},{id:3,x:50,y:5,width:40,height:40,vx:0,vy:2}]};
  const f=motionFrame(a,b,100,a);const result=f(40);assert.equal(result.enemies[0].id,2);assert.ok(result.enemies[2].y>5);assert.equal(a.enemies[0].y,10);
 });
+
+test('wingmates and spectators interpolate between independent pilot snapshots',async()=>{
+ const {motionFrame}=await import('../src/render-motion.js');
+ const snapshot=x=>({player:{x,y:120},wing:{player:{x:x+100,y:70},bullets:[],missiles:[]}});
+ const prev=snapshot(40),next=snapshot(100);
+ const sample=motionFrame(prev,next,100);
+ assert.equal(sample(50).player.x,70);
+ assert.equal(sample(50).wing.player.x,170);
+ assert.equal(next.wing.player.x,200);
+});

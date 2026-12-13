@@ -11,7 +11,7 @@ test('renderers are presentation only and both flight modes keep a 2D fallback',
  const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
  const stage=await read('src/render3d.js'),flat=await read('src/render2d.js'),flight=await read('src/flight.js'),controls=await read('src/controls.js');
  for(const src of [stage,flat])assert.doesNotMatch(src,/fetch\(|stepSimulation|createSimulation|recordFlight/);
- assert.match(flight,/if\(stage3d\.active\)\{/);assert.match(flight,/else render2d\(canvas,v,flight\.session\.image,now\)/);
+ assert.match(flight,/if\(stage3d\.active\)\{/);assert.match(flight,/else render2d\(canvas,v,image,now\)/);
  assert.match(controls,/const point=stage3d\.toGame\(event\.clientX,event\.clientY\);/);
  assert.match(controls,/return flightTarget\(/);
 });

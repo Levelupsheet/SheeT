@@ -1,0 +1,136 @@
+import {send,shipSprite} from './authority-client.js';
+import {motionFrame} from './render-motion.js';
+import {updateBackground} from './levels.js';
+
+const $=id=>document.getElementById(id);
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const mode=$('wing-mode');
+if(mode)mode.onclick=()=>{
+ const on=mode.getAttribute('aria-pressed')!=='true';
+ mode.setAttribute('aria-pressed',String(on));
+ mode.textContent=on?'✓ Co-op queue':'Join co-op queue';
+};
+
+// Waiting never pauses the solo simulation. A ticket is bound to both live runs.
+export function matchmaking(session){
+ const panel=$('wing-panel'),label=$('wing-label'),join=$('wing-join'),solo=$('wing-solo');
+ const runId=session.state.runId;
+ let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0;
+ const request=action=>send({action,runId,...(['accept','ready'].includes(action)?{ticket}:{})});
+ function paint(text,button='',cancel=false){
+  if(label.textContent!==text)label.textContent=text;
+  join.hidden=!button;join.textContent=button;solo.hidden=!cancel;
+  panel.dataset.phase=phase;
+ }
+ function reset(text){
+  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';
+  paint(text,'Join queue');
+ }
+ async function poll(action='queue'){
+  const id=++generation;clearTimeout(timer);
+  try{
+   const reply=await request(action);
+   if(stopped||id!==generation)return;
+   phase=reply.phase;ticket=reply.ticket;
+   if(phase==='closed'){reset('Match ended');return;}
+   if(phase==='extract'){
+    paint('Wing ready · Extracting');
+    session.extractForWing();return;
+   }
+   if(phase==='offer')paint('Pilot found · Stage '+reply.stage,'Extract & join',true);
+   else if(phase==='accepted')paint('Waiting for pilot', '',true);
+   else paint(session.state.loot<20?'Searching · Need 20 ◆':'Searching for pilot','',true);
+   timer=setTimeout(()=>poll(),phase==='search'?1600:650);
+  }catch{if(!stopped&&id===generation)reset('Queue offline');}
+ }
+ panel.hidden=false;
+ if(session.state.coop){
+  paint('Wing connected');
+  return {update(s){
+   const p=s.wing?.player;
+   const text=p?'Wingmate · Armor '+p.hp+'/'+p.maxHP:'Wingmate left · Solo';
+   if(label.textContent!==text)label.textContent=text;
+  },stop(){panel.hidden=true;}};
+ }
+ solo.onclick=()=>{if(mode.getAttribute('aria-pressed')==='true')mode.click();void request('leave').catch(()=>{});reset('Solo');};
+ join.onclick=()=>{
+  if(!searching){searching=true;paint('Searching for pilot','',true);void poll();}
+  else if(phase==='offer'){paint('Linking pilots');void poll('accept');}
+ };
+ if(searching){paint('Searching for pilot','',true);void poll();}
+ else reset('Solo');
+ return {stop(state){
+  stopped=true;clearTimeout(timer);panel.hidden=true;join.onclick=solo.onclick=null;
+  if(state.status==='extracted'&&ticket&&['extract','accepted'].includes(phase))return request;
+  if(searching)void request('leave').catch(()=>{});
+ }};
+}
+
+export async function rendezvous(request){
+ const panel=$('transfer'),message=$('transfer-message'),cancel=$('transfer-cancel');
+ let cancelled=false;
+ message.textContent='Cargo secured · Waiting for wingmate';
+ panel.hidden=false;cancel.disabled=false;
+ cancel.onclick=()=>{cancelled=true;};
+ try{
+  for(let attempt=0;attempt<36&&!cancelled;attempt++){
+   cancel.disabled=true;
+   let reply;
+   try{reply=await request('ready');}catch{reply=await request('ready');}
+   if(reply.phase==='joined')return reply.state;
+   if(reply.phase!=='waiting')break;
+   message.textContent='Stage '+reply.stage+' · Waiting for wingmate';
+   cancel.disabled=false;
+   await wait(500);
+  }
+ }catch{/* A lost match still has a settled solo receipt. */}
+ finally{panel.hidden=true;cancel.onclick=null;}
+ void request('leave').catch(()=>{});
+ return null;
+}
+
+export function wingVisuals(state){
+ if(!state.wing)return state;
+ const wing=state.wing;
+ // The teammate has a separate projectile stream. Negative IDs prevent interpolation collisions.
+ const merge=key=>state[key].concat(wing[key].map(e=>({...e,id:-e.id})));
+ return {...state,ally:{...wing.player,image:shipSprite(wing.ship),beam:wing.beam},bullets:merge('bullets'),missiles:merge('missiles')};
+}
+
+export function offerSpectate(report,state,draw,leave,themeFor){
+ const button=document.createElement('button');
+ button.className='primary';button.textContent='Spectate';
+ report.querySelector('.run-actions').prepend(button);
+ button.onclick=async()=>{
+  button.disabled=true;
+  const exit=$('watch-exit');
+  let done=false,frame,previous,sample,at,level;
+  function stop(){
+   if(done)return;
+   done=true;cancelAnimationFrame(frame);exit.hidden=true;exit.onclick=null;
+   document.removeEventListener('visibilitychange',stop);
+   leave();
+  }
+  function paint(now){
+   if(done)return;
+   if(sample)draw(sample(now-at),now,shipSprite(previous.ship));
+   frame=requestAnimationFrame(paint);
+  }
+  report.hidden=true;document.body.classList.add('playing');exit.hidden=false;exit.onclick=stop;
+  document.addEventListener('visibilitychange',stop);
+  frame=requestAnimationFrame(paint);
+  try{
+   while(!done){
+    const result=await send({action:'watch',runId:state.runId});
+    if(done||result.phase!=='watch')break;
+    const next=result.state,now=performance.now();
+    if(level!==next.stage){level=next.stage;updateBackground(themeFor(level),level);}
+    exit.textContent='Watching · Stage '+level+' · Armor '+next.player.hp+'   ↩ Hangar';
+    sample=motionFrame(previous||next,next,at?now-at:100);
+    previous=next;at=now;
+    await wait(90);
+   }
+  }catch{/* Return to the hangar when the peer disconnects. */}
+  finally{stop();}
+ };
+}

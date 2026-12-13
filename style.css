@@ -1027,3 +1027,16 @@ html body #startScreen #station{width:100%;min-height:34px;margin:0;padding:5px 
 #fleet #previousClaimsList button[aria-pressed=true]{background:#113448;border-color:#6fedff}
 #repairDock #repair[hidden]{display:none}
 #repairDock #condition{color:#8aeeff}
+
+html body #startScreen :is(#station,#wing-mode){flex:1 1 45%;width:auto;min-height:40px;padding:5px 4px;margin:0;line-height:1.2;font-size:12px}
+html body #startScreen #wing-mode,#wing-panel button,#transfer button,#watch-exit{background:#10223a;color:#abf3ff;border:1px solid #39708c;border-radius:12px;font:700 12px/1.15 system-ui;box-shadow:none;cursor:pointer}
+html body #startScreen #wing-mode[aria-pressed=true],#wing-panel #wing-join{color:#04222b;background:linear-gradient(#90fff4,#44c7f7);border-color:#bcfffa}
+#wing-panel{pointer-events:auto;display:flex;align-items:center;justify-self:end;gap:5px;padding:3px 4px 3px 10px;border:1px solid #5fd9f849;background:#060c1de8;color:#a9f7ff;border-radius:14px;font:650 11px/1.3 system-ui;max-width:100%;box-sizing:border-box}
+#wing-panel button{min-height:36px;margin:0;padding:6px 9px;white-space:nowrap}
+#wing-panel[data-phase=offer]{border-color:#6af2eb}
+#wing-label:only-child,#wing-panel:has(button:not([hidden])) #wing-label{padding-right:3px}
+#wing-panel:has(button[hidden]+button[hidden]){padding:8px 12px;pointer-events:none}
+#transfer,#watch-exit{position:fixed;z-index:110;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin:0;padding:13px 16px;white-space:nowrap}
+#transfer{inset:0;transform:none;background:radial-gradient(circle,#122a43,#040712 75%);display:grid;place-content:center;justify-items:center;gap:20px;color:#b5fff5;font:650 15px system-ui}
+#transfer button{padding:14px}
+#transfer button:disabled{opacity:.55}

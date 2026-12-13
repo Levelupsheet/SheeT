@@ -6,6 +6,10 @@ const identity=e=>[e.asset||'',e.kind||'',e.width,e.height].join('|');
 export function motionFrame(previous,next,interval=100,displayed=previous){
  const duration=clamp(interval,55,250), ticks=Math.max(1,(next.tick||0)-(previous.tick||0));
  const tracks={},result={...next};
+ const wing=next.wing&&motionFrame(previous.wing||next.wing,next.wing,interval,displayed.wing||previous.wing||next.wing);
+ const from=displayed.player||previous.player;
+ const start=from&&{x:from.x,y:from.y};
+ if(start&&next.player)result.player={...next.player};
  for(const key of keys){
   const prior=previous[key]||[],used=new Set(),byId=new Map(prior.map((e,i)=>[e.id,i]).filter(([id])=>Number.isSafeInteger(id)));
   tracks[key]=(next[key]||[]).map(item=>{
@@ -32,6 +36,12 @@ export function motionFrame(previous,next,interval=100,displayed=previous){
   const t=clamp(age,0,duration+65);out.x=track.from.x+track.vx*t;out.y=track.from.y+track.vy*t;
  }
  return age=>{
+  if(wing)result.wing=wing(age);
+  if(start&&next.player){
+   const k=clamp(age/duration,0,1);
+   result.player.x=start.x+(next.player.x-start.x)*k;
+   result.player.y=start.y+(next.player.y-start.y)*k;
+  }
   for(const key of keys)for(let i=0;i<tracks[key].length;i++)sample(tracks[key][i],result[key][i],age);
   if(next.boss&&previous.boss){const t=clamp(age/duration,0,1);result.boss={...next.boss,x:previous.boss.x+(next.boss.x-previous.boss.x)*t,y:previous.boss.y+(next.boss.y-previous.boss.y)*t};}
   return result;
@@ -68,4 +78,3 @@ export function damageOffset(now,until){const left=until-now;if(left<=0)return 0
 
 export function fitFlightViewport(width,height){const scale=Math.min(width/WIDTH,height/HEIGHT);return {scale,x:(width-WIDTH*scale)/2,y:(height-HEIGHT*scale)/2};}
 export function flightTarget(x,y,width,height){const v=fitFlightViewport(width,height);return {x:clamp((x-v.x)/v.scale,0,WIDTH),y:clamp((y-v.y)/v.scale,0,HEIGHT)};}
-

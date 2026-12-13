@@ -620,31 +620,36 @@ function build(renderer, canvas, host) {
     void main(){
       vec2 p=(uv0-.5)*3.6;
       float r=length(p),a=atan(p.y,p.x+.00001);
-      float d=length(vec2(p.x,p.y*3.6));
-      float arc=abs(r-.67),rim=exp(-arc*48.);
-      float disk=exp(-abs(d-1.)*3.4)*smoothstep(.58,.7,r);
-      float plasma=.72+.28*sin(9.*a+26.*r-3.*t+sin(7.*a-t));
-      float band=exp(-abs(p.y+.06*sin(p.x*3.))*42.)*smoothstep(-.1,.55,-p.y+.22);
-      float glow=plasma*(disk+exp(-arc*7.)*.65)+band;
-      vec3 c=vec3(1.,.33,.055)*glow+vec3(1.,.84,.52)*(rim+glow*glow*.55);
-      c*=smoothstep(.6,.655,r);
-      gl_FragColor=vec4(c,max(1.-smoothstep(.67,.96,r),min(1.,glow*2.5+rim)));
+      // Two lensed images of the far side of the accretion disk.
+      float rim=exp(-abs(r-.626)*92.);
+      float bend=sqrt(max(0.,.77-p.x*p.x));
+      float arc=abs(p.y-.83*bend-.07*p.x);
+      float lower=abs(p.y+.76*bend-.07*p.x);
+      float textureBand=.65+.35*sin(38.*r-6.*a+2.*t+sin(13.*a-t));
+      float lens=(exp(-arc*17.)+.6*exp(-lower*21.))*textureBand*(1.-smoothstep(.64,.88,abs(p.x)));
+      float edge=exp(-abs(r-.65)*7.);
+      float intensity=(rim+lens*1.45+.38*edge)*smoothstep(.58,.63,r);
+      vec3 c=mix(vec3(1.,.22,.04),vec3(1.,.93,.71),smoothstep(.18,1.2,intensity));
+      gl_FragColor=vec4(c*intensity,clamp(intensity*2.,0.,1.));
     }`
   }));
-  horizon.position.z=-.005;coreRing.add(horizon);
-  // Geometry stays behind the collision plane. The outer boundary remains at the damage radius.
-  const singularity=new THREE.Mesh(new THREE.SphereGeometry(.61,40,24),new THREE.MeshBasicMaterial({color:0x000002}));
-  singularity.scale.z=.04;singularity.position.z=-.05;coreRing.add(singularity);
-  const disk=new THREE.Group();disk.rotation.set(1.15,.12,-.18);coreRing.add(disk);
-  for(let i=0;i<6;i++){
-    const ribbon=new THREE.Mesh(new THREE.TorusGeometry(.81+i*.104,.011+i*.001,5,80,Math.PI*(1.1+i*.12)),
-      new THREE.MeshBasicMaterial({color:i<2?0xffefc1:i<4?0xff9d3e:0xdb5038,transparent:true,opacity:.92-i*.09,depthWrite:false}));
-    ribbon.rotation.z=i*2.4;disk.add(ribbon);
-  }
-  const coreParts = [0, 1, 2].map(i => {
-    const mesh = new THREE.Mesh(new THREE.RingGeometry(i === 2 ? 0 : .93 - i * .16, i === 2 ? 1 : .97 - i * .16, 72, 1, 0, i === 2 ? Math.PI * 2 : Math.PI * 1.55), additive(new THREE.MeshBasicMaterial({ color: i === 2 ? 0xff3a1a : 0xffb060, side: THREE.DoubleSide })));
-    coreRing.add(mesh); return mesh;
-  });
+  horizon.position.z=-.02;horizon.renderOrder=-3;coreRing.add(horizon);
+  const singularity=new THREE.Mesh(new THREE.SphereGeometry(.60,48,32),new THREE.MeshBasicMaterial({color:0x010107}));
+  coreRing.add(singularity);
+  // A tilted annulus passes behind the sphere on one side and in front on the other.
+  const disk=new THREE.Mesh(new THREE.RingGeometry(.72,1.75,96,8),new THREE.ShaderMaterial({
+    side:THREE.DoubleSide,transparent:true,depthWrite:false,uniforms:horizon.material.uniforms,
+    vertexShader:'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`varying vec2 q;uniform float t;
+    void main(){
+      float r=length(q),a=atan(q.y,q.x),f=a-t*1.8/pow(r,1.5);
+      float lanes=sin(78.*r+3.*f+sin(8.*f+13.*r))+sin(119.*r-6.*f);
+      float heat=(.78+.16*lanes+.09*sin(17.*f+49.*r))*(1.-smoothstep(.79,1.74,r));
+      vec3 color=mix(vec3(1.,.2,.035),vec3(1.,.91,.62),heat)*(1.24-.37*q.x);
+      gl_FragColor=vec4(color,clamp(heat*1.5,0.,1.));
+    }`
+  }));
+  disk.renderOrder=-2;coreRing.add(disk);
   const burnWall = new THREE.Mesh(quad, additive(new THREE.ShaderMaterial({
     uniforms: { clock: { value: 0 } },
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -661,6 +666,12 @@ function build(renderer, canvas, host) {
   shield.visible = false; world.add(shield);
   const finishes={blue:0x4ce7ff,orange:0xff9738,purple:0xca73ff,elite:0xffe197};
   const finishColor=new THREE.Color();
+  const wingTint=new THREE.Color(0x55ffcb);
+  const wingShip=ships.take(),wingBeam=new THREE.Mesh(quad,new THREE.MeshBasicMaterial({color:wingTint,transparent:true,opacity:.6,depthWrite:false}));
+  const wingMarker=new THREE.Mesh(new THREE.CircleGeometry(9,3),new THREE.MeshBasicMaterial({color:wingTint}));
+  wingMarker.rotation.z=Math.PI/2;
+  wingShip.visible=wingMarker.visible=wingBeam.visible=false;
+  world.add(wingMarker,wingBeam);
   const playerShip = ships.take(); playerShip.visible = false; playerShip.renderOrder = 3;
   const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
   const bossShip = ships.take(); bossShip.visible = false;
@@ -910,7 +921,7 @@ function build(renderer, canvas, host) {
       pilot.pitch += (Math.max(-1, Math.min(1, vy / 9)) - pilot.pitch) * .16;
       const record = sprite(p.image, 512);
       playerShip.visible = !(p.hurt && Math.floor(clock * 14) % 2);
-      const lift = state.extract ? state.extract.progress ** 3 * 40 : 0;
+      const lift = state.departure!==undefined ? 40+state.departure*120 : state.extract ? state.extract.progress ** 3 * 40 : 0;
       // Drawn a little larger than its hit area, so near misses really are misses.
       const fit = fitHull(record, p.width * PILOT_SCALE, p.height * PILOT_SCALE, true);
       playerShip.position.set(gx(cx), gy(cy), lift);
@@ -927,7 +938,7 @@ function build(renderer, canvas, host) {
       let power = shield.material.uniforms.power.value = Math.max(buffShield ? .55 + .12 * Math.sin(clock * 5) : 0, shield.material.uniforms.power.value - dt * 2.2);
       if (buffShield && power < .9 && shield.material.uniforms.tint.value.getHex() !== 0x6fd8ff) shield.material.uniforms.tint.value.set(0x6fd8ff);
       shield.visible = power > .01; shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
-      const thrust = 1 - pilot.pitch * .35, flick = .85 + .15 * Math.sin(clock * 47);
+      const thrust = 1 - pilot.pitch * .35 + (state.departure||0)*2.5, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
         const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.08:.8) * thrust * flick;
         glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : (finish||0x74c8ff));
@@ -959,10 +970,19 @@ function build(renderer, canvas, host) {
         for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 60, y + (random() - .5) * 60, 130 + random() * 110, 0xffffff, .5 + random() * .4);
         ring(x, y, 20, 340, 0xffb070, .8); wave(x, y, PW, 0xff8a4a, .9); spray(x, y, 70, 400, 0xff9a4a, 9, 1); shards(x, y, 90, 0x55606e, 10); shake = 1;
       }
-      if (state.status === 'extracted' && finalStatus !== 'extracted') {
-        finalStatus = 'extracted'; playerShip.visible = false; engines.forEach(m => { m.visible = false; }); tractor.visible = false;
-        wave(gx(cx), gy(cy), PW * 1.4, 0x7fffe0, .9); ring(gx(cx), gy(cy), 10, 260, 0xd8fff6, .6); burst(gx(cx), gy(cy), 300, 0xd8fff6, .5);
-        for (let i = 0; i < 40; i++) spark(gx(cx) + (random() - .5) * 30, gy(cy), 6, (random() - .5) * 80, 900 + random() * 900, 0, .6, 14, 0x9ffff0, .2);
+    }
+    wingShip.visible=wingBeam.visible=wingMarker.visible=Boolean(state.ally);
+    if(state.ally){
+      const ally=state.ally,record=sprite(ally.image,512);
+      const fit=fitHull(record,ally.width*PILOT_SCALE,ally.height*PILOT_SCALE,true);
+      wingShip.position.set(gx(ally.x+ally.width/2),gy(ally.y+ally.height/2),0);
+      wingShip.scale.set(fit.width,fit.height,fit.bodyW*.14);
+      aimShip(wingShip,record,wingTint,ally.hurt?.45:0);
+      wingMarker.position.set(wingShip.position.x,wingShip.position.y-ally.height*.68,2);
+      wingBeam.visible=Boolean(ally.beam);
+      if(ally.beam){
+        wingBeam.scale.set(ally.beam.width,ally.y,1);
+        wingBeam.position.set(gx(ally.beam.x),gy(ally.y/2),0);
       }
     }
 
@@ -1072,11 +1092,15 @@ function build(renderer, canvas, host) {
 
     // Hazards
     if (state.core) {
-      disk.children.forEach((m,i)=>{m.rotation.z=2.4*i+(reduced.matches?0:clock*(1.65-i*.17));});
-      horizon.material.uniforms.t.value=reduced.matches?0:clock;coreRing.visible = true; coreRing.position.set(gx(state.core.x), gy(state.core.y), -1);
-      coreRing.scale.set(state.core.radius,state.core.radius,.6);
-      coreParts[0].rotation.z = clock * .9; coreParts[1].rotation.z = -clock * 1.4;
-      coreParts[0].material.opacity = .55 + .25 * Math.sin(clock * 4); coreParts[1].material.opacity = .35; coreParts[2].visible = false;
+      const time=reduced.matches?0:clock;
+      disk.rotation.set(1.22+.07*Math.sin(time*.42),.19+.08*Math.cos(time*.35),0);
+      horizon.material.uniforms.t.value=time;
+      coreRing.visible=true;
+      // Offset along the camera ray so depth never displaces the center of gravity.
+      const offset=state.core.radius*.38/Math.max(1,camera.position.z);
+      coreRing.position.set(gx(state.core.x),gy(state.core.y),0);
+      coreRing.position.lerp(camera.position,-offset);
+      coreRing.scale.set(state.core.radius,state.core.radius,state.core.radius*.2);
     } else coreRing.visible = false;
     if (Number.isFinite(state.burnX)) {
       burnWall.visible = true; burnWall.material.uniforms.clock.value = clock;
@@ -1101,6 +1125,7 @@ function build(renderer, canvas, host) {
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
     clear(loot, r => crystals.give(r.mesh)); clear(rockets, boltLeave);
     beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
+    wingShip.visible=wingBeam.visible=wingMarker.visible=false;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;

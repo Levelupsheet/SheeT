@@ -1,6 +1,7 @@
 // Live flights use only server snapshots.
 import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
 
+import {matchmaking,rendezvous,wingVisuals,offerSpectate} from './wing.js';
 import {stage3d} from './render3d.js';
 import {render2d} from './render2d.js';
 import {createControls,haptic} from './controls.js';
@@ -19,7 +20,7 @@ export const THEME=[0,1,2,3,2,4,5,5,3,4,6,2,5,4,6];
 const themeFor=n=>THEME[1+(n-1)%14];
 let current=null;
 export const flightActive=()=>Boolean(current);
-export async function startFlight(fresh=false){
+export async function startFlight(fresh=false,joined=null){
 
  if(current)return;
  const canvas=$('gameCanvas'),hud=createHud();
@@ -28,15 +29,18 @@ export async function startFlight(fresh=false){
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
   onExtractHold:()=>{audio.playClick();},onPause:()=>togglePause()});
  try{
-  flight.session=await createVerifiedSession(send=>controls.input(send),{fresh,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+  flight.session=await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
  }catch(error){controls.dispose();current=null;throw error;}
  if(flight.done)return;
  $('startScreen').style.display='none';
  document.body.classList.add('playing','verified-flight');
  hud.show();
+ const match=matchmaking(flight.session);
  const initial=flight.session.state.stage;
  updateBackground(themeFor(initial),initial);
- hud.stage(initial);audio.playStage();
+ if(joined)hud.banner('Co-op · Stage '+initial,stageAt(initial).name,'','win');
+ else hud.stage(initial);
+ audio.playStage();
  const pauseButton=$('hud-pause');
  const onPause=()=>togglePause();pauseButton.addEventListener('click',onPause);
  const onHidden=()=>{if(!document.hidden)return;finish({...flight.session.state,status:'interrupted'});};
@@ -94,15 +98,16 @@ export async function startFlight(fresh=false){
   if(b.extract&&!a.extract){audio.playExtractCharge();hud.toast('Extraction warp charging','#7fffe0','Survive 3 seconds');}
   if(b.seconds<a.seconds&&b.seconds<=10&&b.seconds>0)audio.playDenied();
  }
- function present(v,now){
+ function present(v,now,image=flight.session.image){
+  v=wingVisuals(v);
   const theme=themeFor(v.stage),stage=stageAt(v.stage);
   if(stage3d.active){
    stage3d.frame({...v,width:WIDTH,height:HEIGHT,stage:theme,hullLevel:v.level,level:v.stage,
-    player:{...v.player,image:flight.session.image,bars:false,time:v.seconds},
+    player:{...v.player,image,bars:false,time:v.seconds},
     core:stage.hazard==='core'?{x:WIDTH/2,y:HEIGHT/2,radius:stage.radius}:null,
     burnX:stage.hazard==='burn'?WIDTH*.82:undefined});
-  }else render2d(canvas,v,flight.session.image,now);
-  hud.update(v);
+  }else render2d(canvas,v,image,now);
+  if(!flight.done){hud.update(v);match.update?.(v);}
  }
  function loop(now){
   if(flight.done)return;
@@ -115,6 +120,7 @@ export async function startFlight(fresh=false){
  }
  async function finish(state,{silent=false}={}){
   if(flight.done)return;flight.done=true;current=null;
+  const transfer=match.stop(state);
   cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();flight.session.stop();
   pauseButton.removeEventListener('click',onPause);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
   pauseMenu.removeEventListener('click',onPauseAction);pauseMenu.removeEventListener('cancel',onCancel);
@@ -124,8 +130,22 @@ export async function startFlight(fresh=false){
   const outcome=state.status==='active'?'abandoned':state.status;
   if(outcome==='extracted'||outcome==='completed'){audio.playExtractDone();haptic([40,30,120]);}
   else if(outcome==='death'){audio.playKill(true);haptic([90,50,140]);}
-  if(stage3d.active&&state.player)stage3d.frame({...state,width:WIDTH,height:HEIGHT,stage:themeFor(state.stage),hullLevel:state.level,level:state.stage,player:{...state.player,image:flight.session.image,bars:false},status:outcome});
-  await new Promise(r=>setTimeout(r,outcome==='death'||outcome==='extracted'||outcome==='completed'?1100:250));
+  if(outcome==='extracted'&&state.player){
+   hud.hide();
+   const start=performance.now(),p=state.player;
+   await new Promise(resolve=>{
+    const rise=now=>{
+     const k=Math.min(1,(now-start)/980);
+     present({...state,extract:null,beam:null,departure:k,
+      player:{...p,hurt:false,y:p.y-(p.y+p.height*3)*k*k}},now);
+     if(k<1)requestAnimationFrame(rise);else resolve();
+    };
+    requestAnimationFrame(rise);
+   });
+  }else{
+   if(stage3d.active&&state.player)present({...state,status:outcome},performance.now());
+   await new Promise(r=>setTimeout(r,outcome==='death'||outcome==='completed'?1100:250));
+  }
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
@@ -134,6 +154,25 @@ export async function startFlight(fresh=false){
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
   const report=renderFlightReport({level:state.stage,outcome,runId,receipt:state.reward||null,stats,records});
+  if(transfer){
+   report.hidden=true;
+   const next=await rendezvous(transfer);
+   if(next){
+    if(state.reward?.status==='saved')showBalance(state.reward.balance);
+    try{await startFlight(false,next);return;}
+    catch{document.body.classList.remove('playing');}
+   }
+   report.hidden=false;
+   const note=document.createElement('p');note.className='run-records';
+   note.textContent='Co-op transfer ended · Solo extraction saved';
+   report.querySelector('.run-actions').before(note);
+  }
+  if(state.status==='death'&&state.wing){
+   offerSpectate(report,state,present,async()=>{
+    document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
+    await refreshAccount();closeFlightReport();
+   },themeFor);
+  }
   wireReport(report,flight.session,state);
  }
  flight.raf=requestAnimationFrame(loop);
@@ -141,8 +180,8 @@ export async function startFlight(fresh=false){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(state.status==='death'&&!session.loaner){
-  again.hidden=true;hangar.textContent='Hangar · Repair';
+ if(state.status==='death'&&(!session.loaner||state.wing)){
+  again.hidden=true;hangar.textContent=session.loaner?'Hangar':'Hangar · Repair';
   hangar.focus();
  }
  if(state.status==='extracted'&&!session.loaner)again.textContent='Start Game';

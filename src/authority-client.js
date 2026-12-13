@@ -22,9 +22,10 @@ export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+s
 
 // Starts a server run and keeps it fed with input. frame() returns a smoothed
 // presentation of the latest verified snapshot; the snapshot itself is never altered.
-export async function createVerifiedSession(input,{onTerminal,onLost,fresh}){
+export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joined}){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
- let state=await send({action:'start',requestId:requestId(),...(fresh?{fresh:true}:{})}),sequence=state.sequence,done=false,timer=0;
+ let wingExtract=false;
+ let state=joined??await send({action:'start',requestId:requestId(),...(fresh?{fresh:true}:{})}),sequence=state.sequence,done=false,timer=0;
  if(state.version!==RULES_VERSION){
   // The flight server is on different rules (mid-update). Release its run and
   // return to the hangar.
@@ -41,6 +42,8 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh}){
  }
  async function poll(){
   if(done)return;const sentAt=performance.now();const payload={action:'input',runId:state.runId,sequence:sequence+1,input:input(true)};
+  if(state.coop)payload.action='wing';
+  if(wingExtract)payload.input.extract=true;
   try{
    let next;try{next=await send(payload);}catch(e){if(e.status===429)await new Promise(r=>setTimeout(r,80));next=await send(payload);}
    if(done)return;const arrived=performance.now();
@@ -52,6 +55,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh}){
  timer=setTimeout(poll,0);
  return {
   mode:'verified',loaner:state.loaner,ship:state.ship,image:shipSprite(state.ship),
+  extractForWing(){wingExtract=true;},
   get state(){return state;},
   frame(now){
    const visual=sample(now-received),pilot=shipMotion.step(input(),now);
