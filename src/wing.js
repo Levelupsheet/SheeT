@@ -94,7 +94,17 @@ export function wingVisuals(state){
  const wing=state.wing;
  // The teammate has a separate projectile stream. Negative IDs prevent interpolation collisions.
  const merge=key=>state[key].concat(wing[key].map(e=>({...e,id:-e.id})));
- return {...state,ally:{...wing.player,image:shipSprite(wing.ship),beam:wing.beam},bullets:merge('bullets'),missiles:merge('missiles')};
+ return {...state,ally:allyView(wing),bullets:merge('bullets'),missiles:merge('missiles')};
+}
+// What the renderer needs to dress the wingmate like the pilot. The server sends
+// player (box, hp, hurt), beam and extract today; buffs, shieldHits, immuneSeconds
+// and weapon are used when it also sends them, at wing level or inside player.
+export function allyView(wing){
+ const p=wing.player,pick=key=>wing[key]??p[key];
+ const buffs=pick('buffs'),shieldHits=pick('shieldHits');
+ return {...p,image:shipSprite(wing.ship),beam:wing.beam??null,extract:wing.extract??null,
+  buffs:buffs?{...buffs,shield:shieldHits===0?0:buffs.shield}:null,shieldHits:shieldHits??null,
+  immuneSeconds:pick('immuneSeconds')||0,weapon:pick('weapon')??null};
 }
 
 export function offerSpectate(report,state,draw,leave,themeFor){

@@ -37,3 +37,17 @@ test('solo by default, opt in, decline, confirm and transfer only after successf
  assert.deepEqual(actions.map(a=>a.action),['queue','leave','queue','accept','ready']);
  assert.equal(actions.at(-1).ticket,'pair');
 });
+
+test('wingmate carries shield, aegis and buffs to the renderer when the server sends them',async()=>{
+ const {wingVisuals,allyView}=await import('../src/wing.js');
+ const player={x:10,y:20,width:80,height:80,hp:9,maxHP:20,hurt:false};
+ // Today's server payload: no buff data, so no bubble is invented.
+ const today=allyView({ship:{shipNum:1,color:'red'},player,beam:null,extract:null});
+ assert.equal(today.buffs,null);assert.equal(today.immuneSeconds,0);assert.equal(today.image,'/Sprites/playerShip1_red.png');
+ // Full payload at wing level, or nested in player.
+ const full=allyView({ship:{shipNum:2,color:'blue'},player,beam:{x:50,width:8,level:2},extract:{progress:.5,seconds:1.5},buffs:{shield:6,magnet:3,overdrive:0,missiles:0},shieldHits:2,immuneSeconds:4,weapon:{kind:'laser',level:2,seconds:5}});
+ assert.equal(full.buffs.shield,6);assert.equal(full.immuneSeconds,4);assert.equal(full.extract.progress,.5);assert.equal(full.weapon.kind,'laser');
+ assert.equal(allyView({ship:{shipNum:2,color:'blue'},player:{...player,buffs:{shield:5},shieldHits:0}}).buffs.shield,0,'a spent shield shows no bubble');
+ const v=wingVisuals({bullets:[{id:1}],missiles:[],wing:{ship:{shipNum:2,color:'blue'},player,bullets:[{id:1}],missiles:[],beam:null,immuneSeconds:3}});
+ assert.equal(v.ally.immuneSeconds,3);assert.deepEqual(v.bullets.map(b=>b.id),[1,-1]);
+});

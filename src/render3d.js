@@ -248,6 +248,20 @@ function build(renderer, canvas, host) {
   function enginePoint(mesh, record, fit, side) {
     return tailScratch.set(side * record.engine.x * fit.bodyW, record.engine.y * fit.bodyH, 0).applyEuler(mesh.rotation).add(mesh.position);
   }
+  // Shield bubble: flashes red on damage, green on repair, holds a pulse while a
+  // shield buff or aegis is up. Returns the bubble's power (also drives the hull flash).
+  function aura(bubble, memory, hp, buffed, dt) {
+    const u = bubble.material.uniforms;
+    if (Number.isFinite(hp)) {
+      if (memory.hp !== null && hp < memory.hp) { u.tint.value.set(0xff6a4a); u.power.value = 1; }
+      if (memory.hp !== null && hp > memory.hp) { u.tint.value.set(0x6fffae); u.power.value = 1.2; }
+      memory.hp = hp;
+    }
+    const power = u.power.value = Math.max(buffed ? .55 + .12 * Math.sin(clock * 5) : 0, u.power.value - dt * 2.2);
+    if (buffed && power < .9 && u.tint.value.getHex() !== 0x6fd8ff) u.tint.value.set(0x6fd8ff);
+    bubble.visible = power > .01;
+    return power;
+  }
   function aimShip(mesh, record, rimColor, flash) {
     const u = mesh.material.uniforms, hull = record.hull || flatHull;
     if (mesh.geometry !== hull) mesh.geometry = hull;
@@ -667,11 +681,15 @@ function build(renderer, canvas, host) {
   const finishes={blue:0x4ce7ff,orange:0xff9738,purple:0xca73ff,elite:0xffe197};
   const finishColor=new THREE.Color();
   const wingTint=new THREE.Color(0x55ffcb);
-  const wingShip=ships.take(),wingBeam=new THREE.Mesh(quad,new THREE.MeshBasicMaterial({color:wingTint,transparent:true,opacity:.6,depthWrite:false}));
+  const wingShip=ships.take();
   const wingMarker=new THREE.Mesh(new THREE.CircleGeometry(9,3),new THREE.MeshBasicMaterial({color:wingTint}));
   wingMarker.rotation.z=Math.PI/2;
-  wingShip.visible=wingMarker.visible=wingBeam.visible=false;
-  world.add(wingMarker,wingBeam);
+  // The wingmate wears the same shield, aegis, magnet and beam effects as the pilot.
+  const wingShield=new THREE.Mesh(shield.geometry,shield.material.clone());
+  wingShield.visible=false;world.add(wingShield);
+  const wingAura={hp:null};
+  wingShip.visible=wingMarker.visible=false;
+  world.add(wingMarker);
   const playerShip = ships.take(); playerShip.visible = false; playerShip.renderOrder = 3;
   const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
   const bossShip = ships.take(); bossShip.visible = false;
@@ -692,6 +710,9 @@ function build(renderer, canvas, host) {
   tractor.material.uniforms.core.value.set(0xd8fff6); tractor.material.uniforms.tint.value.set(0x3affd0);
   const magnetRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64, 1, 0, Math.PI * 1.6), additive(new THREE.MeshBasicMaterial({ color: 0xffc94a, side: THREE.DoubleSide })));
   magnetRing.visible = false; world.add(magnetRing);
+  const wingMagnet = new THREE.Mesh(magnetRing.geometry, magnetRing.material); wingMagnet.visible = false; world.add(wingMagnet);
+  const wingBeam = new THREE.Mesh(quad, beamMaterial()); wingBeam.visible = false; wingBeam.frustumCulled = false; wingBeam.renderOrder = 4; world.add(wingBeam);
+  const wingTractor = new THREE.Mesh(quad, tractor.material); wingTractor.visible = false; wingTractor.frustumCulled = false; world.add(wingTractor);
   const gemMap=new THREE.CanvasTexture(shardArt());
   gemMap.colorSpace=THREE.SRGBColorSpace;
   const gemMaterial=new THREE.MeshBasicMaterial({map:gemMap,transparent:true,depthWrite:false});
@@ -927,17 +948,14 @@ function build(renderer, canvas, host) {
       playerShip.position.set(gx(cx), gy(cy), lift);
       playerShip.scale.set(fit.width, fit.height, fit.bodyW * .15);
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
-      if (Number.isFinite(p.hp)) {
-        if (pilot.hp !== null && p.hp < pilot.hp) { shake = 1; shield.material.uniforms.tint.value.set(0xff6a4a); shield.material.uniforms.power.value = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
-        if (pilot.hp !== null && p.hp > pilot.hp) { shield.material.uniforms.tint.value.set(0x6fffae); shield.material.uniforms.power.value = 1.2; ring(gx(cx), gy(cy), 20, 110, 0x6fffae, .6); }
-        pilot.hp = p.hp;
+      if (Number.isFinite(p.hp) && pilot.hp !== null) {
+        if (p.hp < pilot.hp) { shake = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
+        if (p.hp > pilot.hp) ring(gx(cx), gy(cy), 20, 110, 0x6fffae, .6);
       }
+      const power = aura(shield, pilot, p.hp, state.immuneSeconds>0||state.buffs?.shield > 0, dt);
       const finish=state.hullLevel>=10?finishes.elite:finishes[state.color];
-      aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, shield.material.uniforms.power.value - .9) * .6);
-      const buffShield = state.immuneSeconds>0||state.buffs?.shield > 0;
-      let power = shield.material.uniforms.power.value = Math.max(buffShield ? .55 + .12 * Math.sin(clock * 5) : 0, shield.material.uniforms.power.value - dt * 2.2);
-      if (buffShield && power < .9 && shield.material.uniforms.tint.value.getHex() !== 0x6fd8ff) shield.material.uniforms.tint.value.set(0x6fd8ff);
-      shield.visible = power > .01; shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
+      aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, power - .9) * .6);
+      shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
       const thrust = 1 - pilot.pitch * .35 + (state.departure||0)*2.5, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
         const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.08:.8) * thrust * flick;
@@ -971,20 +989,29 @@ function build(renderer, canvas, host) {
         ring(x, y, 20, 340, 0xffb070, .8); wave(x, y, PW, 0xff8a4a, .9); spray(x, y, 70, 400, 0xff9a4a, 9, 1); shards(x, y, 90, 0x55606e, 10); shake = 1;
       }
     }
-    wingShip.visible=wingBeam.visible=wingMarker.visible=Boolean(state.ally);
+    wingShip.visible=wingMarker.visible=Boolean(state.ally);
     if(state.ally){
       const ally=state.ally,record=sprite(ally.image,512);
       const fit=fitHull(record,ally.width*PILOT_SCALE,ally.height*PILOT_SCALE,true);
-      wingShip.position.set(gx(ally.x+ally.width/2),gy(ally.y+ally.height/2),0);
+      const acx=ally.x+ally.width/2,acy=ally.y+ally.height/2;
+      const lift=ally.extract?ally.extract.progress**3*40:0;
+      wingShip.position.set(gx(acx),gy(acy),lift);
       wingShip.scale.set(fit.width,fit.height,fit.bodyW*.14);
-      aimShip(wingShip,record,wingTint,ally.hurt?.45:0);
+      const power=aura(wingShield,wingAura,ally.hp,ally.immuneSeconds>0||ally.buffs?.shield>0,dt);
+      aimShip(wingShip,record,wingTint,Math.max(ally.hurt?.45:0,Math.max(0,power-.9)*.6));
+      wingShield.position.copy(wingShip.position);wingShield.scale.setScalar(ally.width*.78);
       wingMarker.position.set(wingShip.position.x,wingShip.position.y-ally.height*.68,2);
+      wingMagnet.visible=ally.buffs?.magnet>0;
+      if(wingMagnet.visible){wingMagnet.position.set(gx(acx),gy(acy),-1);wingMagnet.scale.setScalar(ally.width*(1.05+.06*Math.sin(clock*6+1)));wingMagnet.rotation.z=-clock*2.4;}
       wingBeam.visible=Boolean(ally.beam);
       if(ally.beam){
-        wingBeam.scale.set(ally.beam.width,ally.y,1);
-        wingBeam.position.set(gx(ally.beam.x),gy(ally.y/2),0);
+        const [heat,color]=weaponColor('laser',ally.beam.level||1),top=-40,from=ally.y+6,height=from-top,u=wingBeam.material.uniforms;
+        u.core.value.set(heat);u.tint.value.set(color);u.clock.value=clock;u.power.value=.75+.1*Math.sin(clock*50+2);
+        wingBeam.position.set(gx(ally.beam.x),gy(from-height/2),2);wingBeam.scale.set(ally.beam.width*2.6,height,1);
       }
-    }
+      wingTractor.visible=Boolean(ally.extract);
+      if(ally.extract){wingTractor.position.set(gx(acx),gy(acy)+PH*.5,-2);wingTractor.scale.set(ally.width*(1.4-ally.extract.progress*.6),PH,1);}
+    }else{wingShield.visible=wingBeam.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;}
 
     // Enemies, shots and pickups
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
@@ -1125,7 +1152,7 @@ function build(renderer, canvas, host) {
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
     clear(loot, r => crystals.give(r.mesh)); clear(rockets, boltLeave);
     beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
-    wingShip.visible=wingBeam.visible=wingMarker.visible=false;
+    wingShip.visible=wingBeam.visible=wingMarker.visible=wingShield.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
