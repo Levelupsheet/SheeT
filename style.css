@@ -1046,3 +1046,11 @@ body.spectating #dock,body.spectating #hud-pause,body.spectating #wing-panel{dis
 body.spectating #watch-exit{top:auto;bottom:calc(14px + env(safe-area-inset-bottom))}
 body.spectating #gameCanvas{height:100vh!important;height:100dvh!important}
 body.spectating .hud-top{padding-right:4px}
+
+/* Match found: Extract & join (and the dock's Extract) pulse and glow. */
+#wing-panel #wing-join.is-match{position:relative;color:#1b0b00;background:linear-gradient(#ffe7a8,#ff9a3a);border-color:#fff1c8;box-shadow:0 0 0 0 #ffb45acc,0 0 18px #ff9a3a;animation:matchPulse 1s ease-out infinite}
+#wing-panel[data-phase=offer]{border-color:#ffb45a;box-shadow:0 0 16px #ff9a3a66}
+body.wing-match #extractButton{box-shadow:0 0 0 3px #7fffe0aa,0 0 22px #3affd0;animation:matchBlink .9s steps(2,jump-none) infinite}
+@keyframes matchPulse{0%{box-shadow:0 0 0 0 #ffb45acc,0 0 18px #ff9a3a;transform:scale(1)}50%{transform:scale(1.06)}100%{box-shadow:0 0 0 14px #ffb45a00,0 0 18px #ff9a3a;transform:scale(1)}}
+@keyframes matchBlink{0%{filter:brightness(1.45)}100%{filter:brightness(.9)}}
+@media (prefers-reduced-motion:reduce){#wing-panel #wing-join.is-match,body.wing-match #extractButton{animation:none}}

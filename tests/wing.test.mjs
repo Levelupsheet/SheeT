@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 test('solo by default, opt in, decline, confirm and transfer only after successful extraction',async()=>{
  const nodes=new Map();
  function element(id){
-  if(!nodes.has(id))nodes.set(id,{style:{},dataset:{},classList:{remove(){},add(){}},
+  if(nodes.has(id))return nodes.get(id);
+  const names=new Set();
+  nodes.set(id,{style:{},dataset:{},classList:{names,remove:n=>names.delete(n),add:n=>names.add(n),contains:n=>names.has(n),toggle:(n,on=!names.has(n))=>(on?names.add(n):names.delete(n),on)},
    addEventListener(){},pause(){},getAttribute(k){return this[k];},setAttribute(k,v){this[k]=v;},click(){this.onclick();}});
   return nodes.get(id);
  }
@@ -27,8 +29,10 @@ test('solo by default, opt in, decline, confirm and transfer only after successf
  assert.equal(actions.length,0);
  element('wing-join').click();await flush();
  assert.equal(element('wing-join').textContent,'Extract & join');
+ assert.ok(element('wing-join').classList.contains('is-match'),'match pulse on');assert.ok(element('body').classList.contains('wing-match'));
  element('wing-solo').click();await flush();
  assert.equal(extracts,0);
+ assert.ok(!element('wing-join').classList.contains('is-match'),'pulse off after declining');
  element('wing-join').click();await flush();
  element('wing-join').click();await flush();
  assert.equal(extracts,1);

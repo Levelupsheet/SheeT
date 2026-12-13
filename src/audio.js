@@ -104,6 +104,8 @@ export function playStage() { [523, 659, 784, 1046].forEach((f, i) => tone(f, .2
 export function playBossWarning() { for (let i = 0; i < 3; i++) { tone(440, .32, { type: 'square', volume: .07, delay: i * .7 }); tone(330, .32, { type: 'square', volume: .07, delay: i * .7 + .35 }); } }
 export function playExtractCharge() { tone(180, 3, { type: 'sawtooth', volume: .06, slide: 5 }); tone(360, 3, { type: 'sine', volume: .06, slide: 4 }); }
 export function playExtractDone() { noise(.9, { volume: .3, from: 300, to: 6000 }); tone(300, .9, { type: 'sine', volume: .2, slide: 6 }); }
+// A pilot was found: a bright rising call that cuts through combat.
+export function playMatch() { [660, 880, 1320].forEach((f, i) => tone(f, .22, { type: 'triangle', volume: .16, delay: i * .11 })); tone(1760, .5, { type: 'sine', volume: .08, delay: .33 }); }
 export function playDenied() { tone(160, .14, { type: 'square', volume: .06 }); }
 export function playClick() { tone(900, .04, { type: 'square', volume: .04 }); }
 // A soft hum while the laser beam is held.

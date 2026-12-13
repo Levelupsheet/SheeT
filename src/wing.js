@@ -2,6 +2,8 @@ import {send,shipSprite} from './authority-client.js';
 import {motionFrame} from './render-motion.js';
 import {updateBackground} from './levels.js';
 import {createHud} from './hud.js';
+import {playMatch} from './audio.js';
+import {settings} from './settings.js';
 
 const $=id=>document.getElementById(id);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -31,15 +33,23 @@ export function peerLine(reply){
 export function matchmaking(session){
  const panel=$('wing-panel'),label=$('wing-label'),join=$('wing-join'),solo=$('wing-solo');
  const runId=session.state.runId;
- let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0,card='';
+ let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0,card='',alerted=false;
  const request=action=>send({action,runId,...(['accept','ready'].includes(action)?{ticket}:{})});
  function paint(text,button='',cancel=false){
   if(label.textContent!==text)label.textContent=text;
   join.hidden=!button;join.textContent=button;solo.hidden=!cancel;
   panel.dataset.phase=phase;
  }
+ // Match found: the join button and the dock's Extract button glow and pulse,
+ // with a chime and a buzz. CSS drops the pulse under prefers-reduced-motion.
+ function matchAlert(on){
+  join.classList.toggle('is-match',on);document.body.classList.toggle('wing-match',on);
+  if(!on)return;
+  playMatch();
+  try{if(settings.haptics)navigator.vibrate?.([40,60,40,60,90]);}catch{}
+ }
  function reset(text){
-  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';card='';
+  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';card='';alerted=false;matchAlert(false);
   paint(text,'Join queue');
  }
  async function poll(action='queue'){
@@ -54,7 +64,10 @@ export function matchmaking(session){
     paint('Wing ready · Extracting');
     session.extractForWing();return;
    }
-   if(phase==='offer')paint(card,'Extract & join',true);
+   if(phase==='offer'){
+    paint(card,'Extract & join',true);
+    if(!alerted){alerted=true;matchAlert(true);}
+   }
    else if(phase==='accepted')paint(card.replace('Pilot found','Waiting for'), '',true);
    else paint(session.state.loot<20?'Searching · Need 20 ◆':'Searching for pilot','',true);
    timer=setTimeout(()=>poll(),phase==='search'?1600:650);
@@ -78,6 +91,7 @@ export function matchmaking(session){
  else reset('Solo');
  return {stop(state){
   stopped=true;clearTimeout(timer);panel.hidden=true;join.onclick=solo.onclick=null;
+  join.classList.remove('is-match');document.body.classList.remove('wing-match');
   if(state.status==='extracted'&&ticket&&['extract','accepted'].includes(phase))return request;
   if(searching)void request('leave').catch(()=>{});
  }};
