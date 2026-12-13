@@ -1,0 +1,128 @@
+// Local stand-in for the Onda flight and profile APIs, for browser checks only.
+// Serves dist-guest and runs flights with the shared rules file in this process.
+// Not a security model: no sessions, no limits, one pilot.
+//   node tools/mock-api.mjs [port]
+// Knobs (GET, any time): /mock/config?stage=4&coop=1&peer=0&shards=45&warps=1&level=3
+//   /mock/kill (current flight dies), /mock/buff (wingmate gets shield, aegis and magnet)
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {join,extname,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {createSimulation,stepSimulation,stepWing,continueAlone,publicState,parseInput,NEUTRAL_INPUT,TICK_HZ,RULES_VERSION,DURATIONS} from '../src/abyss-simulation.js';
+
+const root=join(dirname(fileURLToPath(import.meta.url)),'..','dist-guest');
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.mp4':'video/mp4','.gif':'image/gif','.webmanifest':'application/manifest+json'};
+const config={stage:1,coop:false,peer:true,shards:45,warps:1,level:3,peerAccepts:true};
+const ship={shipNum:2,color:'blue'},peerShip={shipNum:3,color:'orange'};
+let run=null,peer=null,match=null,profile=null;
+const seed=()=>1+Math.floor(Math.random()*0xfffffff0);
+function resetProfile(){profile={shards:config.shards,warps:config.warps};}
+resetProfile();
+
+function view(r){return {runId:r.runId,sequence:r.sequence,...publicState(r.sim),ship:r.ship,loaner:false};}
+function wingView(r,p){
+ const state=view(r);state.coop=true;
+ if(p?.sim.status==='active'){
+  const v=publicState(p.sim);
+  // Today's server sends only these fields for the wingmate.
+  state.wing={ship:p.ship,player:v.player,bullets:v.bullets,missiles:v.missiles,beam:v.beam,extract:v.extract};
+  // With ?fullwing=1 also send what a buffed ally needs (proposed server change).
+  if(config.fullwing)Object.assign(state.wing,{buffs:v.buffs,shieldHits:v.shieldHits,immuneSeconds:v.immuneSeconds,weapon:v.weapon});
+ }
+ return state;
+}
+function begin(stage,s=ship){
+ return {runId:randomUUID(),ship:s,startedAt:Date.now(),lastAt:Date.now(),sequence:0,input:{...NEUTRAL_INPUT},sim:createSimulation(seed(),s.color,stage,config.level,0)};
+}
+function advance(r,input,sequence){
+ let goal=Math.floor((Date.now()-r.startedAt)*TICK_HZ/1000);
+ // A long gap (intro, a paused tab) resumes instead of fast-forwarding.
+ if(goal-r.sim.tick>30){r.startedAt+=(goal-r.sim.tick-6)*1000/TICK_HZ;if(r.coop&&peer)peer.startedAt=r.startedAt;goal=r.sim.tick+6;}
+ if(r.coop&&peer){
+  peer.input={dx:Math.round(Math.sin(Date.now()/700)),dy:0,fire:true};
+  while(r.sim.status==='active'&&r.sim.tick<goal){
+   if(peer.sim.status==='active')stepWing(r.sim,peer.sim,r.input,peer.input);
+   else{continueAlone(r.sim);stepSimulation(r.sim,r.input);}
+  }
+ }else while(r.sim.status==='active'&&r.sim.tick<goal)stepSimulation(r.sim,r.input);
+ r.input=parseInput(input)||{...NEUTRAL_INPUT};r.sequence=sequence;r.lastAt=Date.now();
+}
+const json=(res,code,body)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
+async function body(req){let t='';for await(const c of req)t+=c;try{return JSON.parse(t||'{}');}catch{return {};}}
+
+function authority(a){
+ if(a.action==='start'){run=begin(config.stage);match=null;peer=null;return [200,view(run)];}
+ if(!run||a.runId!==run.runId)return [404,{error:'No run'}];
+ if(a.action==='abandon'){if(run.sim.status==='active')run.sim.status='abandoned';return [200,view(run)];}
+ if(a.action==='input'||a.action==='wing'){
+  if(run.sim.status==='active'&&a.sequence===run.sequence+1)advance(run,a.input,a.sequence);
+  return [200,run.coop?wingView(run,peer):view(run)];
+ }
+ if(a.action==='watch'){
+  if(run.sim.status!=='death'||!peer||peer.sim.status!=='active')return [200,{phase:'closed'}];
+  const goal=Math.floor((Date.now()-peer.startedAt)*TICK_HZ/1000);
+  while(peer.sim.status==='active'&&peer.sim.tick<goal){continueAlone(peer.sim);stepSimulation(peer.sim,{dx:Math.round(Math.sin(Date.now()/700)),dy:0,fire:true});}
+  const state=wingView(peer,null);delete state.runId;delete state.sequence;
+  return [200,{phase:'watch',state}];
+ }
+ // Matchmaking
+ if(!config.coop)return [200,{phase:'search'}];
+ if(a.action==='leave'){match=null;return [200,{phase:'closed'}];}
+ const peerCard=config.peer?{peer:{name:'Nova',level:7,shipLevel:3,ship:peerShip}}:{};
+ if(a.action==='queue'){
+  if(!match){match={polls:0,ticket:randomUUID(),accepted:false};return [200,{phase:'search'}];}
+  if(++match.polls<2&&!match.accepted)return [200,{phase:'search'}];
+  return [200,{phase:match.accepted?(config.peerAccepts?'extract':'accepted'):'offer',ticket:match.ticket,stage:run.sim.stage,...peerCard}];
+ }
+ if(a.action==='accept'){if(match)match.accepted=true;return [200,{phase:config.peerAccepts?'extract':'accepted',ticket:match?.ticket,stage:run.sim.stage,...peerCard}];}
+ if(a.action==='ready'){
+  if(run.sim.status!=='extracted')return [200,{phase:'closed'}];
+  const stage=run.sim.stage;run=begin(stage);run.coop=true;peer=begin(stage,peerShip);peer.startedAt=run.startedAt;
+  run.sim.player.x-=110;peer.sim.player.x+=110;
+  return [200,{phase:'joined',state:wingView(run,peer)}];
+ }
+ return [400,{error:'Unknown action'}];
+}
+function profileView(){
+ return {signedIn:true,rewardsEnabled:true,rerollsEnabled:false,rulesVersion:RULES_VERSION,displayName:'Test Pilot',pointsBalance:1200,
+  shards:profile.shards,...(config.nowarps?{}:{warps:profile.warps,warpPrice:30}),ship,
+  ownedShips:[{...ship,progress:{level:config.level,xp:2000,next:3000,gear:0,stage:config.stage,saved:false,disabled:false,cost:25}}]};
+}
+createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://x'),path=url.pathname;
+ if(path==='/mock/config'){
+  for(const [k,v] of url.searchParams)config[k]=/^\d+$/.test(v)?Number(v):v==='true'?true:v==='false'?false:v;
+  for(const k of ['coop','peer','peerAccepts','fullwing','nowarps','signedOut'])if(url.searchParams.has(k))config[k]=['1','true'].includes(url.searchParams.get(k));
+  resetProfile();return json(res,200,config);
+ }
+ if(path==='/mock/kill'){if(run)run.sim.status='death';return json(res,200,{ok:true});}
+ if(path==='/mock/buff'){
+  const target=peer?.sim;if(target){target.buffs.shield=target.tick+DURATIONS.shield;target.shieldHits=3;target.invincible=target.tick+8*60;target.buffs.magnet=target.tick+DURATIONS.magnet;target.buffs.overdrive=target.tick+DURATIONS.overdrive;}
+  if(run?.sim){run.sim.loot=Math.max(run.sim.loot,25);}
+  return json(res,200,{ok:Boolean(target)});
+ }
+ if(path==='/mock/loot'){if(run){run.sim.loot=Math.max(run.sim.loot,25);}return json(res,200,{ok:true});}
+ if(path==='/api/sheet/profile'){
+  if(config.signedOut)return json(res,200,{signedIn:false});
+  if(req.method==='POST'){
+   const a=await body(req);
+   if(a.action==='warp'){
+    if(profile.warps>=3)return json(res,409,{error:'Warp bay full · 3/3'});
+    if(profile.shards<30)return json(res,409,{error:'Not enough shards'});
+    profile.shards-=30;profile.warps++;return json(res,200,{shards:profile.shards,warps:profile.warps});
+   }
+   return json(res,400,{error:'Unsupported in mock'});
+  }
+  return json(res,200,profileView());
+ }
+ if(path==='/api/sheet/authority'&&req.method==='POST'){const [code,out]=authority(await body(req));return json(res,code,out);}
+ if(path.startsWith('/api/'))return json(res,410,{});
+ const file=join(root,path==='/'?'SheeTyGame.html':decodeURIComponent(path));
+ try{
+  if(!file.startsWith(root))throw Error();
+  const info=await stat(file);if(!info.isFile())throw Error();
+  res.writeHead(200,{'Content-Type':types[extname(file).toLowerCase()]||'application/octet-stream','Content-Length':info.size});
+  res.end(await readFile(file));
+ }catch{res.writeHead(404).end();}
+}).listen(Number(process.argv[2]||4180),'127.0.0.1',function(){console.log('mock on http://127.0.0.1:'+this.address().port);});
