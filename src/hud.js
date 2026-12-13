@@ -1,6 +1,6 @@
 // Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
 // Writes to the DOM only when a shown value changes.
-import {DURATIONS,stageAt,SHARD_GATE} from './abyss-simulation.js';
+import {DURATIONS,stageAt,SHARD_GATE,recommendedPower} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 
 const $=id=>document.getElementById(id);
@@ -13,7 +13,7 @@ export function createHud(){
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
-  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
+  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name'),power:$('hud-power'),level:$('hud-level')};
  let chipKey='',chips=new Map(),bannerTimer=0,last={};
  function chipList(s){
   const list=[];
@@ -64,6 +64,14 @@ export function createHud(){
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');el.quota.dataset.mode='quota';}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');el.quota.dataset.mode='quota';}
    renderChips(chipList(s));
+   // Hull level chip and ship power against the stage's recommendation.
+   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
+   if(el.power){
+    const need=recommendedPower(s.stage);
+    set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+'/'+need:'');
+    el.power.dataset.low=String(Number.isFinite(s.power)&&s.power<need);
+   }
+   style(el.fireButton,'--ammo',String(Math.max(0,Math.min(1,s.ammo/Math.max(1,s.maxAmmo)))));
    const weapon=s.weapon?.kind||'blaster';
    set(el.weapon,'textContent',WEAPON_NAMES[weapon]);
    el.fireButton.dataset.weapon=weapon;
