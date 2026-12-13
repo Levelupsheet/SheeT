@@ -10,7 +10,7 @@ import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 import { sculptHull } from './hull.js';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, launch: noop, setQuality: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, spin: noop, launch: noop, setQuality: noop };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, HULL_SIZE = 96, PILOT_SCALE = 1.4;
 const STAGES = [
@@ -64,7 +64,7 @@ function build(renderer, canvas, host) {
   // Graphics quality: 'saver' renders at 1x with half the particles; 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
   let saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
-  const api = { active: true, frame, idle, toGame, showcase, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
+  const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     setQuality(mode) { quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
   const pixelRatio = () => Math.max(.75, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
@@ -716,6 +716,24 @@ function build(renderer, canvas, host) {
   tractor.material.uniforms.core.value.set(0xd8fff6); tractor.material.uniforms.tint.value.set(0x3affd0);
   const magnetRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64, 1, 0, Math.PI * 1.6), additive(new THREE.MeshBasicMaterial({ color: 0xffc94a, side: THREE.DoubleSide })));
   magnetRing.visible = false; world.add(magnetRing);
+  // Hangar hologram pad: glowing rings, a soft disc and a light cone under the menu ship.
+  const pad = new THREE.Group(); pad.visible = false; world.add(pad);
+  const padRingA = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 72), additive(new THREE.MeshBasicMaterial({ color: 0x5fe3f2, side: THREE.DoubleSide, opacity: .9 })));
+  const padRingB = new THREE.Mesh(new THREE.RingGeometry(.62, .66, 72, 1, 0, Math.PI * 1.55), additive(new THREE.MeshBasicMaterial({ color: 0xa8f6ff, side: THREE.DoubleSide, opacity: .8 })));
+  const padRingC = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.14, 72, 1, 0, Math.PI * .7), additive(new THREE.MeshBasicMaterial({ color: 0xff9a3a, side: THREE.DoubleSide, opacity: .7 })));
+  const padDisc = new THREE.Mesh(new THREE.CircleGeometry(.95, 48), additive(new THREE.ShaderMaterial({
+    uniforms: { clock: { value: 0 } },
+    vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float clock;varying vec2 q;void main(){float r=length(q);float grid=step(.92,fract(r*9.-clock*.6))*.25;float a=(1.-smoothstep(.0,.95,r))*.35+grid*(1.-r);gl_FragColor=vec4(vec3(.37,.89,.95)*a,a);}',
+  })));
+  const padCone = new THREE.Mesh(new THREE.CylinderGeometry(.55, .95, 1, 48, 1, true), additive(new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { clock: { value: 0 } },
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float clock;varying vec2 vUv;void main(){float a=pow(1.-vUv.y,1.6)*.22*(.85+.15*sin(vUv.x*60.+clock*3.));gl_FragColor=vec4(vec3(.4,.9,1.)*a,a);}',
+  })));
+  padCone.rotation.x = -Math.PI / 2; padCone.position.z = .5;
+  pad.add(padDisc, padRingA, padRingB, padRingC, padCone);
+  let padYaw = 0, padYawTarget = 0;
   const wingMagnet = new THREE.Mesh(magnetRing.geometry, magnetRing.material); wingMagnet.visible = false; world.add(wingMagnet);
   const wingBeam = new THREE.Mesh(quad, beamMaterial()); wingBeam.visible = false; wingBeam.frustumCulled = false; wingBeam.renderOrder = 4; world.add(wingBeam);
   const wingTractor = new THREE.Mesh(quad, tractor.material); wingTractor.visible = false; wingTractor.frustumCulled = false; world.add(wingTractor);
@@ -925,7 +943,7 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
+    if (!running) { pad.visible = false; running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
     const lvl = state.level || state.stage;
     if (state.stage !== stage || lvl !== level) {
@@ -1187,7 +1205,7 @@ function build(renderer, canvas, host) {
     }
     lastShowcase=now;
     const busy = effects.length > 0 || P.life.some(v => v > 0);
-    if (!showcaseShip) { playerShip.visible = false; engines.forEach(m => { m.visible = false; }); }
+    if (!showcaseShip) { playerShip.visible = false; pad.visible = false; engines.forEach(m => { m.visible = false; }); }
     if (!showcaseShip && !busy) { canvas.style.display = 'none'; return; }
     if (showcaseShip) {
       // Cover the whole viewport while the menu is up; the ship follows its frame as the menu scrolls.
@@ -1210,11 +1228,19 @@ function build(renderer, canvas, host) {
         const center = a.clone(), edge = toWorld(r.left + r.width, r.top + r.height / 2);
         const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .84, span * Math.min(.68,.92*r.height/r.width), true);
         // Launch: the ship straightens, flares its engines and rockets off the top.
-        const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k, turn = Math.sin(clock * .7) * .8 * (1 - k);
+        const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k, turn = Math.sin(clock * .7) * .25 * (1 - k);
+        // Turntable: a slow spin (none with reduced motion) plus drag and the rotate arrows.
+        if (!reduced.matches) padYawTarget += dt * .45 * (1 - k);
+        padYaw += (padYawTarget - padYaw) * Math.min(1, dt * 6);
+        const yaw = padYaw * (1 - k);
         playerShip.visible = record.ready && k < 1;
-        playerShip.position.set(center.x, center.y + span * .1 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260);
+        playerShip.position.set(center.x, center.y + span * .07 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
         playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16);
-        playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, turn * -.1);
+        playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, yaw);
+        pad.visible = k < 1; pad.position.set(center.x, center.y - span * .08, -span * .1); pad.scale.setScalar(span * .25);
+        padCone.scale.set(1, .55, 1); padCone.position.z = .275; padRingB.rotation.z = clock * .8; padRingC.rotation.z = -clock * .5;
+        padDisc.material.uniforms.clock.value = padCone.material.uniforms.clock.value = clock;
+        padRingA.material.opacity = .65 + .25 * Math.sin(clock * 2.4);
         const tail = enginePoint(playerShip, record, fit, 0).clone();
         if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(tail.x + (random() - .5) * fit.bodyW * .3, tail.y, tail.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
         aimShip(playerShip, record, rimColor.set(finishes[document.body.dataset.tier]||0x8fdcff), 0);

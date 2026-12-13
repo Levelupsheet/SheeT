@@ -15,6 +15,21 @@ if (stage3d.active) {
     stage3d.showcase(shown ? image.currentSrc || image.src : null, rect);
   };
   requestAnimationFrame(follow);
+  // Drag the ship (or use the arrows) to turn it on its pad. A drag never opens the
+  // ship manager; a plain tap still does.
+  const slot = document.getElementById('slot');
+  let drag = null, dragged = false;
+  slot?.addEventListener('pointerdown', e => { drag = { x: e.clientX, id: e.pointerId }; dragged = false; });
+  slot?.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 6) dragged = true;
+    if (dragged) { stage3d.spin(dx * .012); drag.x = e.clientX; }
+  });
+  const end = () => { drag = null; };
+  slot?.addEventListener('pointerup', end); slot?.addEventListener('pointercancel', end);
+  slot?.addEventListener('click', e => { if (dragged) { e.stopImmediatePropagation(); e.preventDefault(); dragged = false; } }, true);
+  for (const button of document.querySelectorAll('.holo-rot')) button.addEventListener('click', () => stage3d.spin(Number(button.dataset.rot) * .9));
 }
 
 // Ship readout: rarity badge and stat bars built from the confirmed ship line.
