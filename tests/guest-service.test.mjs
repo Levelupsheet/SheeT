@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-test('guest process serves the game and retires legacy account operations', async t => {
+test('game process serves the live sign-in screen and retires legacy account operations', async t => {
   const child = spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','inherit']});
   t.after(()=>child.kill());
   const [line] = await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
   const url = 'http://127.0.0.1:' + JSON.parse(line).port;
   const home = await fetch(url);
-  assert.match(await home.text(), /Guest play/);
+  assert.equal(home.status,200);
+  const html=await home.text();
+  assert.match(html, /id="play-mode">Live flights</);
+  assert.match(html, /Sign in to fly and earn SP/);
+  assert.doesNotMatch(html, /Guest play|practice flight/i);
   assert.match(home.headers.get('content-security-policy'), /script-src-attr 'none'/);
   for (const path of ['/api/google-login','/api/save-user-wallet','/api/claim-ship','/api/user-claims/example']) {
     for (const method of ['GET','POST']) assert.equal((await fetch(url+path,{method})).status,410);

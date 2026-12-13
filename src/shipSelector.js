@@ -120,14 +120,14 @@ async function spinSlotMachine() {
 
   let rolled;
   try{rolled=findShip((await shipAction('roll')).pendingShip);if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
-  await animateRoll();
+  await animateRoll().catch(()=>{}); // A visual failure must never interrupt a confirmed roll.
   determineResult(rolled);
   spinButton.disabled=true;spinButton.style.opacity=1;
 }
 
 async function animateRoll(){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const frame=new Image();frame.alt='Rolling ship';slot.replaceChildren(frame);
+ const frame=document.createElement('img');frame.alt='Rolling ship';slot.replaceChildren(frame);
  for(let i=0;i<24;i++){
   frame.src=getRandomShip().image;
   await new Promise(resolve=>setTimeout(resolve,45+Math.max(0,i-16)*14));
@@ -150,7 +150,7 @@ async function respinShip(){
  try{
   const data=await shipAction('respin',null,respinRequest);
   const saved=findShip(data.ship);if(!saved)throw Error('Ship unavailable');
-  await animateRoll();
+  await animateRoll().catch(()=>{}); // A visual failure must never interrupt a confirmed roll.
   pendingRespin=saved;selectedShip=saved;
   const preview=document.createElement('img');preview.src=saved.image;preview.alt='Newly unlocked ship';slot.replaceChildren(preview);
   const stats=shipLoadout(saved.color);result.textContent='#'+saved.shipNum+' · '+saved.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;

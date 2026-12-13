@@ -18,9 +18,14 @@ test('paid respin shows Claim Ship and preserves the complete collection without
   }
   return {ok:true,json:async()=>({signedIn:true,displayName:'Pilot',ship:selected,ownedShips:owned,pointsBalance:balance,rerollsEnabled:true,rewardsEnabled:true})};
  };
+ let frames=0;
+ element('slot').replaceChildren=image=>{
+  if(image?.alt==='Rolling ship')Object.defineProperty(image,'src',{set(value){if(value)frames++;}});
+ };
  const module=await import('../src/shipSelector.js');
  await new Promise(resolve=>setImmediate(resolve));
  await element('spin-button').events.get('click')();
+ assert.ok(frames>1,'paid respin cycles through ships');
  assert.equal(element('claim-button').style.display,'inline-block');assert.equal(element('startButton').style.display,'none');
  assert.equal(element('ownedShipCount').textContent,'(2/3)');assert.equal(balance,196);assert.equal(respinCalls,1);
  await element('claim-button').events.get('click')();
