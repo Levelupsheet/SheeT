@@ -1,6 +1,6 @@
 // Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
 // Writes to the DOM only when a shown value changes.
-import {DURATIONS,stageAt,SHARD_GATE} from './abyss-simulation.js';
+import {DURATIONS,recommendedPower,stageAt,SHARD_GATE} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 
 const $=id=>document.getElementById(id);
@@ -13,7 +13,7 @@ export function createHud(){
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
-  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
+  extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),power:$('hud-power'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name')};
  let chipKey='',chips=new Map(),bannerTimer=0,last={};
  function chipList(s){
   const list=[];
@@ -58,6 +58,9 @@ export function createHud(){
    set(el.ammo,'textContent',String(s.ammo));
    style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
    el.ammoFill.dataset.level=s.ammo<=s.maxAmmo*.15?'low':'ok';
+   const target=recommendedPower(s.stage);
+   set(el.power,'textContent',(s.power<target?'▼ ':'')+'PWR '+s.power+'/'+target);
+   el.power.classList.toggle('low',s.power<target);
    if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');el.quota.dataset.mode='boss';}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');el.quota.dataset.mode='quota';}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');el.quota.dataset.mode='quota';}

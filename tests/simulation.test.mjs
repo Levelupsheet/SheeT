@@ -74,7 +74,7 @@ test('shield absorbs three hits, invulnerability prevents double hits, repair an
  m.shards=[{x:20,y:20,width:24,height:24,vx:0,vy:0,value:1,id:1}];for(let i=0;i<140;i++)tick(m);assert.equal(m.loot,1);
 });
 test('fourteen stages: quotas clear ordinary stages, five bosses gate the campaign',()=>{
- const s=quiet(createSimulation(15));
+ const s=quiet(createSimulation(15,'blue',1,12,4));
  const killBoss=()=>{for(let i=0;i<200&&!s.boss?.entered;i++)tick(s);s.boss.hp=1;s.bullets=[{x:s.boss.x+20,y:s.boss.y+40,width:10,height:22,vx:0,vy:0,damage:1,pierce:0,id:9}];tick(s);};
  for(let stage=1;stage<4;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
  tick(s);assert.equal(s.boss.kind,'warden');assert.equal(publicState(s).boss.phase,1);
@@ -145,7 +145,7 @@ test('a stored immunity charge absorbs hits for eight seconds only',()=>{
 test('boss randomness grants exactly one reward, all three are reachable',()=>{
  const outcomes=new Set();
  for(let i=1;i<=80;i++){
-  const s=quiet(createSimulation(i*77777,'blue',4));tick(s);
+  const s=quiet(createSimulation(i*77777,'blue',4,3));tick(s);
   s.boss.hp=1;s.boss.y=145;s.boss.entered=true;
   s.bullets=[{x:s.boss.x+50,y:160,width:10,height:10,vx:0,vy:0,damage:1}];tick(s);
   outcomes.add(s.clear.prize);
@@ -163,4 +163,27 @@ test('later sectors scale without a stage or ship ceiling',()=>{
   assert.equal(publicState(s).stage,n);
  }
  const s=quiet(createSimulation(18,'purple',1,35));s.ammo=70;s.tick=59;tick(s);assert.equal(s.ammo,73);
+});
+test('Eclipse rewards equipment under identical steering and seeds',()=>{
+ function clears(color,level,gear){
+  let wins=0;
+  for(let seed=1;seed<=6;seed++){
+   const s=createSimulation(seed,color,14,level,gear);
+   let input;
+   while(s.status==='active'&&s.stage===14&&s.tick<11000){
+    if(s.tick%6===0){
+     const e=s.boss||s.enemies.filter(e=>e.y<s.player.y).sort((a,b)=>b.y-a.y)[0];
+     input={dx:0,dy:0,fire:true};
+     if(e)input.target={x:Math.max(0,Math.min(WIDTH,e.x+e.width/2+(e.dx||0)*25)),y:1120};
+    }
+    tick(s,input);
+   }
+   assert.ok(Number.isInteger(rewardPoints(s)));
+   if(s.stage>14)wins++;
+  }
+  return wins;
+ }
+ assert.equal(clears('red',1,0),0);
+ assert.ok(clears('blue',10,4)>clears('blue',10,0));
+ assert.ok(clears('red',18,4)>0);
 });

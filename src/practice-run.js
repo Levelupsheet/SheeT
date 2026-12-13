@@ -27,6 +27,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  metric('Enemies destroyed',fmt(stats.kills));metric('Accuracy',stats.shots?Math.min(100,Math.round(stats.hits/stats.shots*100))+'%':'—');
  metric('Bosses defeated',String(stats.bossesDown||0));metric('Flight time',stats.seconds?Math.floor(stats.seconds/60)+':'+String(stats.seconds%60).padStart(2,'0'):'—');
  card.append(metrics);
+ if(stats.modules?.length)card.append(el('p','run-records','Installed · '+stats.modules.join(' · ')));
  if(stats.bonus&&['death','extracted','timeout','completed'].includes(outcome))card.append(el('p','run-records','Boss cache · +'+fmt(stats.bonus)+' SP included'));
  if(records){const r=el('p','run-records',records.newBest?'★ New personal best on this device':'Best on this device: '+fmt(records.best));card.append(r);}
  const sp=el('div','run-ledger');

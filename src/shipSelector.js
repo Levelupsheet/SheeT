@@ -1,4 +1,4 @@
-import {RULES_VERSION,PERKS} from './abyss-simulation.js';
+import {RULES_VERSION,PERKS,MODULES,buildStats,recommendedPower} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -22,7 +22,8 @@ function paintHull(){
  panel.hidden=!h||Boolean(pendingRespin);
  if(panel.hidden)return;
  const base=shipLoadout(claimedShip.color);
- result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+(base.armor+h.level-1)+' · Ammo '+(base.ammo+25*(h.level-1));
+ const gear=h.gear??0,stats=buildStats(claimedShip.color,h.level,gear);
+ result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+(base.armor+h.level-1+stats.armorBonus)+' · Ammo '+(base.ammo+25*(h.level-1));
  document.getElementById('hull-progress').textContent='Lv '+h.level+' · '+(h.next?h.xp+' / '+h.next+' XP':'MAX')+(h.disabled?' · Disabled':'');
  document.getElementById('bank').textContent='◆ '+bank;
  repairButton.hidden=!h.disabled;
@@ -31,7 +32,8 @@ function paintHull(){
  startButton.textContent=h.disabled?'Fly free loaner':'Start Game';
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
  document.body.dataset.tier=h.level>=10?'elite':claimedShip.color;
- document.getElementById('perk').textContent=PERKS[claimedShip.color]||'';
+ document.getElementById('perk').textContent='Power '+stats.power+' · Stage '+h.stage+' target '+recommendedPower(h.stage)+' · Gear '+gear+'/'+MODULES.length;
+ document.getElementById('installed').textContent=[PERKS[claimedShip.color], 'Attack '+stats.attack, ...MODULES.slice(0,gear)].filter(Boolean).join(' · ');
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
 repairButton.onclick=async()=>{

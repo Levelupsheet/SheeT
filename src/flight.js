@@ -1,5 +1,5 @@
 // Live flights use only server snapshots.
-import {TICK_HZ,WIDTH,HEIGHT,stageAt} from './abyss-simulation.js';
+import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
 
 import {stage3d} from './render3d.js';
 import {render2d} from './render2d.js';
@@ -78,7 +78,7 @@ export async function startFlight(fresh=false){
   if(b.shots>a.shots&&!b.beam){const k=b.weapon.kind;(k==='spread'?audio.playSpread:k==='plasma'?audio.playPlasma:audio.playLaser)();}
   if(b.beam)audio.startHum(1+(b.beam.level-1)*.25);else audio.stopHum();
   if(b.missiles.length>a.missiles.length)audio.playMissile();
-  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner('Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:'+75 SP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
+  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:'+75 SP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
   if(b.stage!==a.stage){
    updateBackground(themeFor(b.stage),b.stage);
    const delay=b.clear?.kind==='boss'?2700:0;
@@ -128,7 +128,8 @@ export async function startFlight(fresh=false){
   await new Promise(r=>setTimeout(r,outcome==='death'||outcome==='extracted'||outcome==='completed'?1100:250));
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
-  const stats={bonus:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const modules=outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
+  const stats={modules,bonus:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;

@@ -19,7 +19,7 @@
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
   <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
-  <h1>SheeTy Abyss</h1><small id="build-tag">LIVE · V8</small>
+  <h1>SheeTy Abyss</h1><small id="build-tag">LIVE · V9</small>
   <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
     <p id="ship-account-status" role="status">Sign in to fly and earn SP.</p>
@@ -72,7 +72,7 @@
       <div class="hud-bar hud-armor"><span>Armor</span><i><b id="hud-armor-fill"></b></i><strong id="hud-armor">20/20</strong></div>
       <div class="hud-bar hud-ammo"><span>Ammo</span><i><b id="hud-ammo-fill"></b></i><strong id="hud-ammo">500</strong></div>
     </div>
-    <div class="hud-quota" id="hud-quota"><span id="hud-stage-name">Asteroid Run</span><i><b id="hud-quota-fill"></b></i></div>
+    <div class="hud-quota" id="hud-quota"><span id="hud-stage-name">Asteroid Run</span><i><b id="hud-quota-fill"></b></i><small id="hud-power"></small></div>
     <div class="hud-effects" id="hud-effects"></div>
   </section>
   <div id="hud-toasts" aria-live="polite"></div>
@@ -119,7 +119,12 @@
   </dialog>
   <dialog id="codexSheet" class="abyss-sheet wide" aria-labelledby="codex-title">
     <p class="sheet-kicker">Flight manual</p>
-    <h2 id="codex-title">Power-ups</h2>
+    <h2 id="codex-title">Ship power</h2>
+    <p id="installed"></p>
+    <p>Power combines hull level, rarity and installed gear. The second number in flight is the stage target. Below target, bosses resist your attacks. Five or more points behind, hits also cost extra armor. Extract with 20 shards and replay earlier stages to build power.</p>
+    <p>Extract after a boss kill to install one permanent module per victory on your own ship. Loaners collect shards only.</p>
+    <ol><li>Pulse amplifier · +15 attack</li><li>Reactive plating · +5 armor</li><li>Flux injector · faster fire</li><li>Core breaker · +25 attack against bosses</li></ol>
+    <h2>Power-ups</h2>
     <div id="codex-grid" class="codex-grid"></div>
     <h3>Boss caches</h3>
     <p>Each victory grants one random reward. Tap Aegis for 8 seconds of immunity, or Warp to extract instantly with at least 20 shards. Unused charges expire after the flight. A bonus cache adds 75 SP to the settled run.</p>

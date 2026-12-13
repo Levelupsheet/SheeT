@@ -801,7 +801,9 @@ body.playing #gameCanvas{height:calc(100vh - var(--dock-h))!important;height:cal
 .hud-armor b[data-level=low]{background-image:repeating-linear-gradient(90deg,transparent 0 9px,rgba(0,0,0,.25) 9px 11px),linear-gradient(90deg,#ff3a2a,#ff8a6a);animation:hudPulse .4s ease-in-out infinite alternate}
 .hud-ammo b{background:linear-gradient(90deg,#4a9cff,#a8d8ff)}.hud-ammo b[data-level=low]{background:linear-gradient(90deg,#ff5a3a,#ffb07a)}
 .hud-bar strong{font:800 12px/1 system-ui;font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
-.hud-quota{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;padding:0 4px}
+#hud-power{font:bold 10px system-ui;color:#7cf6ef;white-space:nowrap}
+#hud-power.low{color:#ffb46a}
+.hud-quota{display:grid;grid-template-columns:minmax(0,auto) minmax(12px,1fr) auto;align-items:center;gap:8px;padding:0 4px}
 .hud-quota span{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--abyss-gold);text-shadow:0 1px 3px #000;white-space:nowrap}
 .hud-quota i{height:3px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .hud-quota b{display:block;height:100%;background:linear-gradient(90deg,var(--abyss-gold),#fff1d6);transition:width .3s}
