@@ -1054,3 +1054,6 @@ body.wing-match #extractButton{box-shadow:0 0 0 3px #7fffe0aa,0 0 22px #3affd0;a
 @keyframes matchPulse{0%{box-shadow:0 0 0 0 #ffb45acc,0 0 18px #ff9a3a;transform:scale(1)}50%{transform:scale(1.06)}100%{box-shadow:0 0 0 14px #ffb45a00,0 0 18px #ff9a3a;transform:scale(1)}}
 @keyframes matchBlink{0%{filter:brightness(1.45)}100%{filter:brightness(.9)}}
 @media (prefers-reduced-motion:reduce){#wing-panel #wing-join.is-match,body.wing-match #extractButton{animation:none}}
+#wing-panel[data-auto] #wing-join{font-variant-numeric:tabular-nums}
+#wing-panel[data-auto] #wing-solo{color:#ffd9b0;border-color:#a8683a}
+@media (pointer:coarse){#wing-panel[data-auto] #wing-solo{font-size:0}#wing-panel[data-auto] #wing-solo::after{content:'Cancel';font-size:12px}}

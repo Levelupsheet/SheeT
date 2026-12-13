@@ -28,7 +28,7 @@ test('solo by default, opt in, decline, confirm and transfer only after successf
  const flow=matchmaking(session);
  assert.equal(actions.length,0);
  element('wing-join').click();await flush();
- assert.equal(element('wing-join').textContent,'Extract & join');
+ assert.ok(element('wing-join').textContent.startsWith('Extract & join'));
  assert.ok(element('wing-join').classList.contains('is-match'),'match pulse on');assert.ok(element('body').classList.contains('wing-match'));
  element('wing-solo').click();await flush();
  assert.equal(extracts,0);
@@ -62,4 +62,42 @@ test('match card names the pilot in one line and falls back for older servers',a
  assert.equal(peerLine({phase:'offer',stage:5}),'Pilot found · Stage 5');
  assert.equal(peerLine({stage:2,peer:{name:'  A   very long pilot name indeed  ',level:-1,shipLevel:'9'}}),'Pilot found · A very long pilot · Stage 2');
  assert.equal(peerLine({}),'Pilot found');
+});
+
+test('queued pilots auto-extract after a cancellable countdown',async t=>{
+ const {matchmaking,autoExtractSeconds,AUTO_EXTRACT_SECONDS}=await import('../src/wing.js');
+ assert.equal(AUTO_EXTRACT_SECONDS,5);
+ assert.equal(autoExtractSeconds(0,0),5);
+ assert.equal(autoExtractSeconds(0,18500),2,'shortened to fit the offer window');
+ assert.equal(autoExtractSeconds(0,29000),1);
+ const el=id=>document.getElementById(id),flush=()=>new Promise(r=>setImmediate(r));
+ const actions=[];
+ globalThis.fetch=async(path,opts)=>{const data=JSON.parse(opts.body);actions.push(data.action);
+  return {ok:true,json:async()=>({phase:({queue:'offer',accept:'extract',leave:'closed'})[data.action],stage:4,ticket:'t2',peer:{name:'Nova',level:7,shipLevel:3}})};};
+ t.mock.timers.enable({apis:['setTimeout','setInterval','Date']});
+ // Opted in: the match starts a 5 s countdown that leads into accept and extraction.
+ if(el('wing-mode').getAttribute('aria-pressed')!=='true')el('wing-mode').click();
+ let extracts=0;
+ let flow=matchmaking({state:{loot:25,runId:'a',extractReady:true},extractForWing(){extracts++;}});
+ await flush();
+ assert.equal(el('wing-label').textContent,'Pilot found · Nova · Lv 7 · Hull Lv 3 · Stage 4');
+ assert.equal(el('wing-join').textContent,'Extract & join · 5');
+ t.mock.timers.tick(2100);assert.equal(el('wing-join').textContent,'Extract & join · 3');
+ assert.equal(extracts,0);
+ t.mock.timers.tick(3000);await flush();await flush();
+ assert.equal(extracts,1,'countdown accepted and extracted');
+ assert.equal(actions.at(-1),'accept');assert.ok(actions.every(a=>a==='queue'||a==='accept'),'kept polling while counting down');
+ flow.stop({status:'active'});
+ // Cancel with X: back to solo, queue left, no extraction.
+ actions.length=0;extracts=0;
+ if(el('wing-mode').getAttribute('aria-pressed')!=='true')el('wing-mode').click();
+ flow=matchmaking({state:{loot:25,runId:'b',extractReady:true},extractForWing(){extracts++;}});
+ await flush();
+ assert.equal(el('wing-join').textContent,'Extract & join · 5');
+ window.dispatchEvent(Object.assign(new Event('keydown'),{code:'KeyX'}));await flush();
+ t.mock.timers.tick(6000);await flush();
+ assert.equal(extracts,0);assert.equal(el('wing-label').textContent,'Solo');
+ assert.equal(el('wing-mode').getAttribute('aria-pressed'),'false');
+ assert.equal(actions.at(-1),'leave');assert.ok(!actions.includes('accept'));
+ flow.stop({status:'active'});
 });

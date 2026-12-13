@@ -29,11 +29,19 @@ export function peerLine(reply){
  return parts.join(' · ');
 }
 
+// Queued pilots extract automatically after a short, cancellable countdown. It is
+// shortened when needed so joining, the 3 s warp and the hand-off fit in the
+// server's 30 s offer window.
+export const AUTO_EXTRACT_SECONDS=5;
+export function autoExtractSeconds(offerAt,now,offerMs=30000){
+ return Math.max(1,Math.min(AUTO_EXTRACT_SECONDS,Math.floor((offerAt+offerMs-9000-now)/1000)));
+}
+
 // Waiting never pauses the solo simulation. A ticket is bound to both live runs.
 export function matchmaking(session){
  const panel=$('wing-panel'),label=$('wing-label'),join=$('wing-join'),solo=$('wing-solo');
  const runId=session.state.runId;
- let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0,card='',alerted=false;
+ let searching=mode.getAttribute('aria-pressed')==='true',ticket,phase='',timer,stopped=false,generation=0,card='',alerted=false,offerAt=0,auto=null,wingReady=false,extracting=false,locked=false;
  const request=action=>send({action,runId,...(['accept','ready'].includes(action)?{ticket}:{})});
  function paint(text,button='',cancel=false){
   if(label.textContent!==text)label.textContent=text;
@@ -49,8 +57,38 @@ export function matchmaking(session){
   try{if(settings.haptics)navigator.vibrate?.([40,60,40,60,90]);}catch{}
  }
  function reset(text){
-  generation++;clearTimeout(timer);searching=false;ticket=null;phase='';card='';alerted=false;matchAlert(false);
+  generation++;clearTimeout(timer);stopAuto();searching=false;ticket=null;phase='';card='';alerted=false;offerAt=0;wingReady=extracting=locked=false;matchAlert(false);
   paint(text,'Join queue');
+ }
+ // Countdown: 'Extract & join · 5'. Stay solo, or X, cancels; Extract & join skips it.
+ function startAuto(done){
+  if(auto||stopped)return;
+  auto={until:Date.now()+autoExtractSeconds(offerAt||Date.now(),Date.now())*1000,done,clock:setInterval(()=>tickAuto(),200)};
+  window.addEventListener('keydown',onKey,true);
+  tickAuto();
+ }
+ function stopAuto(){
+  if(!auto)return;
+  clearInterval(auto.clock);auto=null;window.removeEventListener('keydown',onKey,true);delete panel.dataset.auto;solo.textContent='Stay solo';
+  if(!join.hidden&&join.textContent.startsWith('Extract & join'))join.textContent='Extract & join';
+ }
+ function tickAuto(){
+  if(!auto)return;
+  const left=Math.ceil((auto.until-Date.now())/1000);
+  if(left<=0){const done=auto.done;stopAuto();done();return;}
+  const text='Extract & join · '+left;
+  if(join.textContent!==text)join.textContent=text;
+  join.hidden=false;solo.hidden=false;if(solo.textContent!=='Cancel · X')solo.textContent='Cancel · X';
+  panel.dataset.auto=String(left);
+ }
+ function onKey(e){if(e.code==='KeyX'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();solo.onclick?.();}}
+ function acceptNow(){stopAuto();paint('Linking pilots');void poll('accept');}
+ function extractNow(force=false){
+  stopAuto();
+  if(extracting||!wingReady||(!force&&session.state.extractReady===false))return;
+  extracting=true;clearTimeout(timer);generation++;
+  paint('Wing ready · Extracting');
+  session.extractForWing();
  }
  async function poll(action='queue'){
   const id=++generation;clearTimeout(timer);
@@ -61,14 +99,18 @@ export function matchmaking(session){
    if(reply.peer||!card)card=peerLine(reply);
    if(phase==='closed'){reset('Match ended');return;}
    if(phase==='extract'){
-    paint('Wing ready · Extracting');
-    session.extractForWing();return;
+    // Both pilots joined: extract now. If extraction was still locked, update()
+    // runs the countdown once it unlocks.
+    if(!wingReady){wingReady=true;locked=session.state.extractReady===false;}
+    if(!locked){extractNow();return;}
+    if(!auto)paint(card+' · Extract when ready','',true);
    }
-   if(phase==='offer'){
-    paint(card,'Extract & join',true);
-    if(!alerted){alerted=true;matchAlert(true);}
+   else if(phase==='offer'){
+    if(!offerAt)offerAt=Date.now();
+    if(!auto)paint(card,'Extract & join',true);else label.textContent=card;
+    if(!alerted){alerted=true;matchAlert(true);if(searching)startAuto(acceptNow);}
    }
-   else if(phase==='accepted')paint(card.replace('Pilot found','Waiting for'), '',true);
+   else if(phase==='accepted'){stopAuto();paint(card.replace('Pilot found','Waiting for'), '',true);}
    else paint(session.state.loot<20?'Searching · Need 20 ◆':'Searching for pilot','',true);
    timer=setTimeout(()=>poll(),phase==='search'?1600:650);
   }catch{if(!stopped&&id===generation)reset('Queue offline');}
@@ -85,12 +127,16 @@ export function matchmaking(session){
  solo.onclick=()=>{if(mode.getAttribute('aria-pressed')==='true')mode.click();void request('leave').catch(()=>{});reset('Solo');};
  join.onclick=()=>{
   if(!searching){searching=true;paint('Searching for pilot','',true);void poll();}
-  else if(phase==='offer'){paint('Linking pilots');void poll('accept');}
+  else if(phase==='offer')acceptNow();
+  else if(phase==='extract')extractNow(true);
  };
  if(searching){paint('Searching for pilot','',true);void poll();}
  else reset('Solo');
- return {stop(state){
-  stopped=true;clearTimeout(timer);panel.hidden=true;join.onclick=solo.onclick=null;
+ return {update(s){
+  // Matched while extraction was still locked: count down once it unlocks.
+  if(wingReady&&!extracting&&!auto&&s.extractReady&&!stopped){paint(card,'Extract & join',true);startAuto(()=>extractNow(true));}
+ },stop(state){
+  stopAuto();stopped=true;clearTimeout(timer);panel.hidden=true;join.onclick=solo.onclick=null;
   join.classList.remove('is-match');document.body.classList.remove('wing-match');
   if(state.status==='extracted'&&ticket&&['extract','accepted'].includes(phase))return request;
   if(searching)void request('leave').catch(()=>{});
