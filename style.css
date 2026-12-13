@@ -1067,3 +1067,129 @@ body.wing-match #extractButton{box-shadow:0 0 0 3px #7fffe0aa,0 0 22px #3affd0;a
 #buy-warp:not(:disabled):hover{border-color:#b9a8ff}
 #warp-status{margin:0;min-height:0;font:600 11px/1.3 system-ui;color:#ffcf9a;text-align:center}
 #warp-status:empty{display:none}
+
+/* ===== Hangar deck theme (owner mockup, Dec 2026) =====
+   Bevelled sci-fi panels: thin cyan edges with orange accents over a hangar corridor.
+   A panel draws its frame on ::before (edge) and its fill on ::after, both clipped
+   to the chamfer, so the element itself keeps normal layout and text. */
+:root{--deck-cyan:#5fe3f2;--deck-ice:#a8f6ff;--deck-orange:#ff9a3a;--deck-fill:#08111fe8;--deck-cut:11px}
+html body #startScreen{
+  background:
+   radial-gradient(ellipse 60% 38% at 50% 34%,#16345a66,transparent 70%),
+   linear-gradient(90deg,#03060cf0 0,#0a1220d0 9%,transparent 22%,transparent 78%,#0a1220d0 91%,#03060cf0 100%),
+   repeating-linear-gradient(90deg,transparent 0 46px,#5fe3f20a 46px 47px),
+   linear-gradient(180deg,#02040a 0,#07101ccc 30%,#07101ccc 70%,#02040a 100%)!important}
+/* corridor: ceiling and floor panel lines converging, orange strip lights at the sides */
+html body #startScreen::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+   linear-gradient(100deg,transparent 0 5%,#ff9a3a55 5.3%,transparent 5.8%) 0 0/100% 100% no-repeat,
+   linear-gradient(-100deg,transparent 0 5%,#ff9a3a55 5.3%,transparent 5.8%) 0 0/100% 100% no-repeat,
+   repeating-linear-gradient(180deg,transparent 0 86px,#ff9a3a22 86px 88px,transparent 88px 140px),
+   conic-gradient(from 180deg at 50% 38%,#0000 0 160deg,#5fe3f212 170deg,#0000 180deg,#5fe3f212 190deg,#0000 200deg 360deg);
+  -webkit-mask:linear-gradient(90deg,#000 0 18%,#0006 30%,#0000 40% 60%,#0006 70%,#000 82%);mask:linear-gradient(90deg,#000 0 18%,#0006 30%,#0000 40% 60%,#0006 70%,#000 82%)}
+#build-tag{display:grid;gap:3px;line-height:1}
+#build-tag::before{content:"";position:absolute;left:-12px;top:1px;width:7px;height:7px;border-radius:50%;background:#43ff9a;box-shadow:0 0 8px #43ff9a}
+#build-tag[data-server="Server offline"]::before{background:#ff5a4a;box-shadow:0 0 8px #ff5a4a}
+#build-tag::after{content:attr(data-server);font:600 8px system-ui;letter-spacing:.14em;color:#7d93a8;text-transform:uppercase}
+#build-tag{left:28px!important}
+html body #startScreen h1{font:800 clamp(2rem,9vw,3.1rem)/1 system-ui,-apple-system,sans-serif!important;letter-spacing:-.01em!important;margin:0!important;
+  background:linear-gradient(180deg,#ffe3b8 10%,#ffab52 55%,#ff7a2a 90%)!important;-webkit-background-clip:text!important;background-clip:text!important;filter:drop-shadow(0 0 14px #ff8a3a66)!important;animation:none!important}
+html body #startScreen .hangar-sub{margin:-2px 0 2px;font:600 10px/1 system-ui;letter-spacing:.32em;color:#9fb7cc;text-transform:uppercase}
+:is(html body #startScreen .ship-account,#holo-bay,html body #startScreen .ship-readout,html body #startScreen #station,#buy-warp,html body #startScreen #wing-mode,html body #startScreen .ghost-button,html body #startScreen #legend,html body #startScreen #previousClaimsBox,#universe-return){
+  position:relative;isolation:isolate;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+:is(html body #startScreen .ship-account,#holo-bay,html body #startScreen .ship-readout,html body #startScreen #station,#buy-warp,html body #startScreen #wing-mode,html body #startScreen .ghost-button,html body #startScreen #legend,html body #startScreen #previousClaimsBox,#universe-return)::before,
+:is(html body #startScreen .ship-account,#holo-bay,html body #startScreen .ship-readout,html body #startScreen #station,#buy-warp,html body #startScreen #wing-mode,html body #startScreen .ghost-button,html body #startScreen #legend,html body #startScreen #previousClaimsBox,#universe-return)::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  clip-path:polygon(var(--deck-cut) 0,calc(100% - var(--deck-cut)) 0,100% var(--deck-cut),100% calc(100% - var(--deck-cut)),calc(100% - var(--deck-cut)) 100%,var(--deck-cut) 100%,0 calc(100% - var(--deck-cut)),0 var(--deck-cut))}
+:is(html body #startScreen .ship-account,#holo-bay,html body #startScreen .ship-readout,html body #startScreen #station,#buy-warp,html body #startScreen #wing-mode,html body #startScreen .ghost-button,html body #startScreen #legend,html body #startScreen #previousClaimsBox,#universe-return)::before{
+  inset:0;background:linear-gradient(135deg,var(--edge-a,var(--deck-cyan)),#5fe3f240 30%,#5fe3f230 70%,var(--edge-b,var(--deck-orange)))}
+:is(html body #startScreen .ship-account,#holo-bay,html body #startScreen .ship-readout,html body #startScreen #station,#buy-warp,html body #startScreen #wing-mode,html body #startScreen .ghost-button,html body #startScreen #legend,html body #startScreen #previousClaimsBox,#universe-return)::after{
+  inset:1.5px;--deck-cut:10px;background:var(--panel-fill,linear-gradient(180deg,#0c1a2cf2,#060c18f2))}
+html body #startScreen .ship-account{width:min(100%,400px)!important;padding:8px 14px!important;color:#e9f6ff}
+html body #startScreen .ship-account #sheet-points{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+html body #startScreen #sheet-points span{display:none}
+html body #startScreen #sheet-points strong{color:#ffd27a;font:800 18px/1 system-ui}
+html body #startScreen #sheet-points strong::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3c0,#ffb02a 55%,#a55a00);vertical-align:-1px}
+html body #startScreen #sheet-points a{color:var(--deck-ice)!important;font:600 11px system-ui!important}
+html body #startScreen #ship-logout{background:linear-gradient(#2a1608,#1a0e06)!important;color:#ffb979!important;border:1px solid #ff9a3a!important;border-radius:6px!important;box-shadow:0 0 10px #ff9a3a33!important}
+/* 3D hangar bay: a holo frame around the turning ship */
+#holo-bay{width:min(100%,400px);box-sizing:border-box;padding:24px 10px 10px;display:grid;justify-items:center;gap:6px;--panel-fill:radial-gradient(ellipse 70% 60% at 50% 60%,#123c5ccc,#071222f0 70%);--edge-b:var(--deck-cyan)}
+#holo-bay .holo-title{position:absolute;top:-1px;left:0;right:0;margin:0;transform:translateY(-120%);font:600 10px/1 system-ui;letter-spacing:.28em;text-transform:uppercase;color:#9fb7cc;text-align:center}
+#holo-chip{position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:3px 10px;border:1px solid #5fe3f288;border-radius:6px;background:#06142acc;color:var(--deck-ice);font:700 9px/1.2 system-ui;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;z-index:2}
+#holo-chip:empty{display:none}
+#holo-bay .holo-rot{position:absolute;top:44%;z-index:31;width:34px;height:34px;min-height:0!important;margin:0!important;padding:0!important;border-radius:50%!important;border:1px solid #5fe3f255!important;background:#06142a99!important;color:var(--deck-ice)!important;font:400 18px/1 system-ui!important;cursor:pointer;box-shadow:none!important}
+#holo-bay .holo-rot[data-rot="-1"]{left:10px}#holo-bay .holo-rot[data-rot="1"]{right:10px}
+#holo-bay .holo-rot:hover{border-color:var(--deck-cyan)!important}
+body:not(.hangar-3d) #holo-bay .holo-rot{display:none}
+html body #startScreen #holo-bay #slot{width:min(76vw,300px)!important;height:clamp(110px,22dvh,190px)!important;margin:6px 0 0!important;touch-action:pan-y}
+html body.hangar-3d #startScreen #holo-bay #slot::before,html body.hangar-3d #startScreen #holo-bay #slot::after{display:none}
+html body #startScreen #holo-bay #spin-button:not([hidden]){margin:0!important;min-height:32px!important;padding:6px 16px!important;border-radius:8px!important;background:linear-gradient(#103249,#0a1e30)!important;color:var(--deck-ice)!important;border:1px solid var(--deck-cyan)!important;box-shadow:0 0 12px #5fe3f244!important;font:700 12px/1 system-ui!important;letter-spacing:.04em!important;opacity:1}
+html body #startScreen #holo-bay #spin-button:disabled{opacity:.6!important}
+/* stats card */
+html body #startScreen .ship-readout{width:min(100%,400px)!important;box-sizing:border-box;padding:10px 16px!important;border-radius:0!important;--edge-a:var(--tier,var(--deck-cyan));--edge-b:var(--deck-cyan)}
+html body #startScreen .readout-badge{border-radius:6px;background:transparent;border:1px solid var(--tier);color:var(--tier);box-shadow:0 0 10px color-mix(in srgb,var(--tier) 40%,transparent)}
+html body #startScreen .readout-hull{color:#e9f6ff;font-size:12px;font-weight:800}
+html body #startScreen .readout-stat{grid-template-columns:58px 1fr 38px}
+html body #startScreen .readout-stat i{height:8px;border-radius:2px;background:#0b1626;box-shadow:inset 0 0 0 1px #5fe3f222}
+html body #startScreen .readout-stat b{border-radius:1px;background:repeating-linear-gradient(90deg,#7ff6ff 0 6px,transparent 6px 8px)!important;box-shadow:0 0 8px #5fe3f2aa}
+/* progression row, co-op, repair, warp */
+html body #startScreen #progression{width:min(100%,400px)!important;display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important;align-items:center}
+html body #startScreen #progression #hull-progress{grid-column:1;font-weight:800;color:#e9f6ff}
+html body #startScreen #progression #hull-xp{grid-column:1;grid-row:2;width:100%;height:6px;accent-color:var(--deck-cyan)}
+html body #startScreen #progression #bank{grid-column:1;grid-row:1;justify-self:end;color:var(--deck-ice);font-weight:800}
+html body #startScreen #wing-mode{grid-column:2;grid-row:1/3;min-height:40px!important;margin:0!important;color:var(--deck-ice)!important;font:700 13px/1.1 system-ui!important;--edge-b:var(--deck-cyan)}
+html body #startScreen #wing-mode[aria-pressed=true]{color:#06222a!important;--panel-fill:linear-gradient(#90fff4,#44c7f7)}
+html body #startScreen #station{grid-column:1/-1;min-height:40px!important;margin:0!important;font:800 12px/1 system-ui!important;letter-spacing:.1em;text-transform:uppercase;color:#7dffb0!important;--edge-a:#43ff9a;--edge-b:#43ff9a;--panel-fill:linear-gradient(90deg,#0b2a1ef2,#08201af2)}
+html body #startScreen #station::marker{content:none}
+html body #startScreen #station[data-state=ready]{padding-left:30px!important}
+html body #startScreen #station[data-state=ready]{background:radial-gradient(circle at 18px 50%,#43ff9a 0 6px,transparent 7px) no-repeat!important}
+html body #startScreen #station[data-state=repair]{color:#ffc46a!important;--edge-a:#ff9a3a;--edge-b:#ffcf6a;--panel-fill:linear-gradient(90deg,#2e1a06f2,#241406f2)}
+#warp-shop{grid-column:1/-1}
+#buy-warp{color:#e6dcff!important;--edge-a:#b9a8ff;--edge-b:var(--deck-orange);--panel-fill:linear-gradient(90deg,#160f34f2,#0d1a38f2)}
+/* launch */
+html body #startScreen #startButton{min-width:min(100%,300px)!important;min-height:62px!important;padding:10px 24px 22px!important;border-radius:0!important;border:0!important;
+  clip-path:polygon(16px 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,16px 100%,0 50%);
+  background:linear-gradient(180deg,#ffb35a,#f0701f 55%,#c04a10)!important;color:#fff4e0!important;font:900 22px/1 system-ui!important;letter-spacing:.06em!important;text-transform:uppercase;text-shadow:0 1px 0 #7a2a00,0 0 12px #ffd29a88!important;
+  box-shadow:inset 0 0 0 2px #ffd9a0,inset 0 0 24px #ffe0a066!important;filter:drop-shadow(0 0 14px #ff8a3aaa)}
+html body #startScreen #startButton::before{content:"Launch into abyss";position:absolute;left:0;right:0;bottom:8px;font:700 9px/1 system-ui;letter-spacing:.3em;color:#ffe9cc;text-shadow:none;opacity:.9}
+html body #startScreen .hangar-tools{gap:10px}
+html body #startScreen .ghost-button{min-height:38px!important;padding:8px 16px!important;color:#e9f6ff!important;font:700 13px/1 system-ui!important;--deck-cut:8px}
+html body #startScreen :is(#legend,#previousClaimsBox){width:min(100%,400px)!important;max-width:400px!important;box-sizing:border-box;padding:2px 14px!important;--edge-a:var(--deck-orange);--edge-b:var(--deck-orange)}
+html body #startScreen :is(#legend,#previousClaimsBox) summary{color:#ffc27a!important;font:700 14px/36px system-ui!important;display:flex;align-items:center;gap:6px}
+#ownedShipThumbs{margin-left:auto;display:flex;gap:4px}
+#ownedShipThumbs img{width:26px;height:26px;object-fit:contain;padding:2px;border:1px solid #5fe3f255;border-radius:4px;background:#06142a}
+html body #startScreen :is(#legend,#previousClaimsBox)[open]{--panel-fill:#0a1322fa}
+#universe-return{padding:7px 14px!important;color:var(--deck-ice)!important;--edge-b:var(--deck-cyan)}
+@media(min-width:900px) and (pointer:fine){
+ html body #startScreen{gap:8px}
+ html body #startScreen #holo-bay #slot{width:340px!important;height:clamp(150px,24dvh,220px)!important}
+}
+@media(max-height:760px){html body #startScreen .hangar-sub{display:none}html body #startScreen #holo-bay{padding-top:22px}}
+#universe-return{position:fixed!important}
+html body #startScreen #progression #hull-progress{grid-row:1}
+html body #startScreen #progression #station{grid-row:3}
+html body #startScreen #progression #warp-shop{grid-row:4}
+html body #startScreen #holo-bay #slot{height:clamp(96px,17dvh,190px)!important}
+html body #startScreen #startButton{min-height:56px!important;font-size:20px!important}
+@media(max-height:900px){html body #startScreen{gap:6px!important;padding-top:max(40px,env(safe-area-inset-top))!important}html body #startScreen .ship-readout{padding:7px 14px!important}html body #startScreen :is(#station,#wing-mode){min-height:36px!important}#buy-warp{padding:8px 14px}}
+/* Fit the whole deck in a phone screen; scroll rather than clip when it cannot. */
+html body #startScreen:not(:has(.run-results)){overflow-y:auto!important;gap:4px!important;justify-content:safe center!important}
+html body #startScreen h1{font-size:clamp(1.9rem,8vw,2.6rem)!important}
+html body #startScreen .ship-account{padding:5px 12px!important}
+html body #startScreen #holo-bay{padding:22px 10px 0;margin-bottom:14px}
+html body #startScreen #holo-bay #spin-button:not([hidden]){margin:0 0 -16px!important;position:relative;z-index:31}
+html body #startScreen #holo-bay #slot{height:clamp(92px,16dvh,190px)!important;margin:2px 0 0!important}
+html body #startScreen .ship-readout{gap:3px!important;padding:6px 14px!important}
+html body #startScreen :is(#station,#wing-mode){min-height:34px!important}
+#buy-warp{padding:7px 14px}
+html body #startScreen #startButton{min-height:52px!important;margin:2px 0!important}
+html body #startScreen .ghost-button{min-height:34px!important;padding:6px 14px!important;margin:0!important}
+html body #startScreen :is(#legend,#previousClaimsBox) summary{line-height:32px!important;min-height:32px!important}
+html body #startScreen .abyss-copyright{padding:4px 8px!important;margin:0!important;font-size:10px!important}
+html body #startScreen :is(#legend,#previousClaimsBox):not([open]){inset:auto!important}
+html body #startScreen :is(#legend,#previousClaimsBox)[open]{position:absolute!important}
+html body #startScreen #holo-bay{margin-top:14px}
+@media(min-width:900px) and (pointer:fine) and (min-height:760px){
+ html body #startScreen #holo-bay,html body #startScreen :is(.ship-account,.ship-readout,#progression,#legend,#previousClaimsBox){width:min(100%,440px)!important;max-width:440px!important}
+ html body #startScreen #holo-bay #slot{width:380px!important;height:clamp(150px,22dvh,230px)!important}
+}

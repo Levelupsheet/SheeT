@@ -19,7 +19,8 @@
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
   <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
-  <h1>SheeTy Abyss</h1><small id="build-tag">LIVE · V11</small>
+  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V11</small>
+  <p class="hangar-sub">Hangar deck // Hull dispatch</p>
   <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
     <p id="ship-account-status" role="status">Sign in to fly and earn SP.</p>
@@ -29,9 +30,15 @@
   </div>
   <div id="userInfo"></div>
 
-  <div id="slot" role="button" tabindex="0" aria-label="Manage ship" aria-haspopup="dialog"></div>
-  <button id="spin-button">Spin for Ship</button>
-  <button id="claim-button" style="display:none;">Use Ship</button>
+  <section id="holo-bay" aria-label="3D hangar bay">
+    <p class="holo-title">The 3D hangar bay</p>
+    <span id="holo-chip" aria-live="polite"></span>
+    <button type="button" class="holo-rot" data-rot="-1" aria-label="Rotate ship left">⟲</button>
+    <button type="button" class="holo-rot" data-rot="1" aria-label="Rotate ship right">⟳</button>
+    <div id="slot" role="button" tabindex="0" aria-label="Manage ship" aria-haspopup="dialog"></div>
+    <button id="spin-button">Spin for Ship</button>
+    <button id="claim-button" style="display:none;">Use Ship</button>
+  </section>
   <div id="result"></div>
 
   <section id="progression" hidden aria-label="Hull progress">
@@ -50,7 +57,7 @@
   </div>
   <p id="device-records" class="device-records" hidden></p>
 
-    <details id="previousClaimsBox" hidden><summary>My ships <span id="ownedShipCount"></span></summary><div id="previousClaimsList"></div></details>
+    <details id="previousClaimsBox" hidden><summary>My ships <span id="ownedShipCount"></span><span id="ownedShipThumbs" aria-hidden="true"></span></summary><div id="previousClaimsList"></div></details>
     <details id="legend" open>
       <summary>Mission briefing</summary>
       <ol class="briefing">

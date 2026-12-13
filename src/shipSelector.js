@@ -62,7 +62,9 @@ function paintHull(){
  document.getElementById('hull-progress').textContent='Level '+h.level;
  document.getElementById('bank').textContent='◆ '+bank;
  const damaged=ownedShips.filter(s=>progress.get(key(s))?.disabled).length;
- document.getElementById('station').textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');
+ const station=document.getElementById('station');
+ station.textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');station.dataset.state=damaged?'repair':'ready';
+ const chip=document.getElementById('holo-chip');if(chip)chip.textContent='Hull #'+claimedShip.shipNum+' · '+(h.disabled?'Disabled':'Ready')+' · Rotate';
  document.getElementById('condition').textContent='Hull #'+claimedShip.shipNum+' · '+claimedShip.rarity+' · '+(h.disabled?'Disabled':'Ready')+' · ◆ '+bank;
  document.getElementById('repair-info').textContent=h.disabled?(bank<h.cost?'Collect '+(h.cost-bank)+' more shards with a loaner or another ship.':'Repair this ship to fly it again.'):(damaged?'Change ships to select a disabled hull.':'No repairs needed. Restoring a disabled hull costs '+h.cost+' shards.');
  repairButton.hidden=!h.disabled;
@@ -272,6 +274,7 @@ async function loadProfile(){
     const response=await fetch('/api/sheet/profile',{cache:'no-store'});
     if(!response.ok)throw Error('Unavailable');
     const data=await response.json();
+    document.getElementById('build-tag').dataset.server='Server online';
     signedIn=data.signedIn===true;
     startButton.disabled=false;
     spinButton.hidden=!signedIn;
@@ -306,7 +309,7 @@ async function loadProfile(){
       displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
-  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';}
+  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';document.getElementById('build-tag').dataset.server='Server offline';}
 }
 logout.addEventListener('click',async()=>{
   try{
@@ -341,6 +344,8 @@ export function displayUserClaims(claims) {
   box.hidden=!signedIn||!owned.length;
   if(box.hidden)return;
   document.getElementById('ownedShipCount').textContent='('+owned.length+'/3)';
+  const thumbs=document.getElementById('ownedShipThumbs');
+  if(thumbs)thumbs.replaceChildren(...owned.map(ship=>{const i=document.createElement('img');i.src=ship.image;i.alt='';return i;}));
   list.replaceChildren();
   for(const ship of owned){
     const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
