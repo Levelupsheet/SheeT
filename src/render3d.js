@@ -748,10 +748,14 @@ function build(renderer, canvas, host) {
       pose(distance, targetY);
       return targetY;
     };
+    // Wide screens fit the portrait field by height, which used to put its far edge
+    // (where bosses fight) behind the HUD. Keep the HUD's band clear there, plus
+    // room for a boss's raised hull. Portrait phones are width-bound: unchanged.
+    const top = width / height > .75 ? .985 - Math.min(.3, 2 * 150 / height) : .985;
     let lo = 50, hi = 20000;
     for (let i = 0; i < 26; i++) {
       const mid = (lo + hi) / 2; settle(mid);
-      const fits = Math.abs(edge(PW / 2, -PH / 2).x) <= .97 && edge(0, PH / 2).y <= .985 && Math.abs(edge(PW / 2, PH / 2).x) <= .97;
+      const fits = Math.abs(edge(PW / 2, -PH / 2).x) <= .97 && edge(0, PH / 2).y <= top && Math.abs(edge(PW / 2, PH / 2).x) <= .97;
       if (fits) hi = mid; else lo = mid;
     }
     base.distance = hi; base.targetY = settle(hi);
