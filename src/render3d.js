@@ -52,6 +52,8 @@ function create() {
 }
 
 function build(renderer, canvas, host) {
+  // Shader error checks read compile logs synchronously and stall on every new program.
+  renderer.debug.checkShaderErrors = false;
   canvas.id = 'gameCanvas3d';
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, { position: 'fixed', left: '0', top: '0', zIndex: '1', pointerEvents: 'none', display: 'none' });
@@ -70,7 +72,11 @@ function build(renderer, canvas, host) {
     pace += (dt - pace) * Math.min(1, dt * 3);
     strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
     // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
-    if (strain > 1 && scale > .5) { scale = Math.max(.5, scale * .78); strain = 0; pace = 1 / 60; cssW = 0; }
+    if (strain > 1 && scale > .5) {
+      const before = pixelRatio(); scale = Math.max(.5, scale * .78); strain = 0; pace = 1 / 60;
+      // Reallocating the drawing buffer is costly: only when the ratio really changes.
+      if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
+    }
   }
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; });
 
@@ -1223,5 +1229,17 @@ function build(renderer, canvas, host) {
     loop = requestAnimationFrame(idleLoop);
   }
   document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
+  // Compile every shader once while the hangar is idle, so the first kill, pickup,
+  // shield or boss of a flight does not stall a frame on shader compilation.
+  function warmShaders() {
+    if (!api.active || running) return;
+    const lent = [ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips].map(p => [p, p.take()]);
+    const hidden = [];
+    scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+    for (const o of hidden) o.visible = false;
+    for (const [p, m] of lent) p.give(m);
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(warmShaders, { timeout: 4000 }); else setTimeout(warmShaders, 1500);
   return api;
 }
