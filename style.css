@@ -1232,4 +1232,4 @@ html body #startScreen #holo-bay{margin-top:14px}
 #cache-controls #warp{border-color:#b9a8ff!important;color:#e2d6ff!important}
 #fireButton{padding-bottom:0!important}
 #fireButton .fire-text{margin-bottom:4px}
-#fireButton::after{bottom:6px;height:2px;left:22%;right:22%}
+#fireButton::after{top:8px;bottom:auto;height:2px;left:22%;right:22%}
