@@ -26,6 +26,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  }
  function swallow(e){e.preventDefault();e.stopImmediatePropagation();}
  listen(window,'keydown',e=>{
+  if(e.code==='Space'&&e.target.closest?.('.planet-route'))return;
   if(e.code==='Escape'||e.code==='KeyP'){swallow(e);onPause?.();return;}
   if(e.code==='KeyE'){swallow(e);if(!e.repeat)startHold();return;}
   if(e.code==='KeyW'&&e.shiftKey){swallow(e);if(!e.repeat)pending='warp';return;}

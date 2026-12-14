@@ -1,4 +1,5 @@
 // Hangar and shared sheets: settings, flight manual, briefing and device records.
+import {haptic} from './controls.js';
 import {settings,updateSettings,records,onSettings} from './settings.js';
 import {stage3d} from './render3d.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
@@ -15,7 +16,7 @@ for(const sheet of document.querySelectorAll('.abyss-sheet')){
  });
 }
 // Settings
-import {haptic} from './controls.js';
+if(import.meta.env?.VITE_ABYSS_PLANET==='1')$('surface-loadout').hidden=false;
 function hapticSupport(){
  const toggle=document.querySelector('[data-setting="haptics"]');
  if(!toggle)return;

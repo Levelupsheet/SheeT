@@ -14,6 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="/Sprites/sheet-icon.svg" />
   <link rel="apple-touch-icon" href="/icons/abyss-180.png" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/src/instruments.css" />
 </head>
 <body>
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
@@ -72,6 +73,7 @@
 
   <section id="hud" aria-label="Flight instruments" hidden>
     <div class="hud-top">
+      <div class="console-heading"><i></i>Flight systems</div>
       <div class="hud-cell hud-score"><span class="hud-label">Score</span><strong id="hud-score">0</strong></div>
       <div class="hud-cell hud-stage"><span class="hud-label">Stage</span><strong id="hud-stage">1</strong></div>
       <div class="hud-timer" id="hud-timer" role="timer" aria-label="Time left"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="17"/><circle class="fill" cx="20" cy="20" r="17" pathLength="100"/></svg><strong id="hud-seconds">100</strong></div>
@@ -84,6 +86,12 @@
     </div>
     <div class="hud-quota" id="hud-quota"><span id="hud-stage-name">Asteroid Run</span><i><b id="hud-quota-fill"></b></i><em id="hud-power" title="Ship power / recommended"></em></div>
     <div class="hud-row3"><span id="hud-level" class="hud-lv" hidden></span><div class="hud-effects" id="hud-effects"></div></div>
+    <aside id="flight-scan">
+      <div class="console-heading"><i></i>Local scan</div>
+      <canvas id="contacts" width="480" height="396" aria-label="Local hulls, hostiles and shards"></canvas>
+      <div class="scan-data"><span>Eliminations</span><b id="hud-kills">0</b><span>Shots fired</span><b id="hud-shots">0</b></div>
+    </aside>
+    <div id="helm-keys"><kbd>W A S D</kbd> Steer <kbd>Esc</kbd> Menu</div>
     <div id="wing-panel" hidden><span id="wing-label" role="status"></span><button id="wing-join" hidden>Join queue</button><button id="wing-solo" hidden>Stay solo</button></div>
   </section>
   <div id="hud-toasts" aria-live="polite"></div>
@@ -125,8 +133,8 @@
   </dialog>
   <nav id="dock"  hidden aria-label="Flight controls">
     <div id="cache-controls"><button id="immune" hidden>Aegis</button><button id="warp" hidden>Warp</button></div>
-    <button id="extractButton"  type="button" aria-label="Hold to extract" disabled><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="18"/><circle class="fill" cx="20" cy="20" r="18" pathLength="100"/></svg><span class="ex-icon" aria-hidden="true">⇧</span><span class="ex-label">Extract</span></button>
-    <button id="fireButton" type="button" aria-label="Fire" data-weapon="blaster"><span class="fire-sight" aria-hidden="true"></span><span class="fire-text"><span class="fire-label">FIRE</span><span class="fire-weapon" id="fire-weapon">Blaster</span></span><span class="fire-pips" id="fire-pips"></span></button>
+    <button id="extractButton"  type="button" aria-label="Hold to extract" disabled><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="18"/><circle class="fill" cx="20" cy="20" r="18" pathLength="100"/></svg><span class="ex-icon" aria-hidden="true"></span><span class="ex-label">Extract</span><kbd>Hold E</kbd></button>
+    <button id="fireButton" type="button" aria-label="Fire" data-weapon="blaster"><span class="fire-sight" aria-hidden="true"></span><span class="fire-text"><span class="fire-label">FIRE</span><span class="fire-weapon" id="fire-weapon">Blaster</span></span><span class="fire-pips" id="fire-pips"></span><kbd>Space</kbd></button>
   </nav>
   <div id="transfer" hidden><strong id="transfer-message" role="status"></strong><button id="transfer-cancel">Return to results</button></div>
   <button id="watch-exit" hidden>Watching · Hangar</button>
@@ -152,6 +160,7 @@
     <label class="setting"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
     <label class="setting"><span>Vibration</span><input type="checkbox" data-setting="haptics" /></label>
     <small id="haptic-support"></small>
+    <label class="setting" id="surface-loadout" hidden><span>Landing suit</span><select data-setting="suit"><option value="scout">Scout · 120 HP</option><option value="warden">Warden · 155 HP</option></select></label>
     <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="high">High</option><option value="saver">Battery saver</option></select></label>
     <button type="button" data-close class="primary">Done</button>
   </dialog>

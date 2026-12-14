@@ -1,3 +1,4 @@
+import {tracerArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
 // existing engine; this module only draws the state it is handed each frame.
@@ -67,7 +68,7 @@ function build(renderer, canvas, host) {
   let overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => Math.max(.6, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
+  const pixelRatio = () => Math.max(COARSE ? .6 : .5, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
     // Severe, sustained stalls on the lowest tier can break the input lease.
@@ -82,7 +83,7 @@ function build(renderer, canvas, host) {
     strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
     // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
     if (strain > 1 && scale > .5) {
-      const before = pixelRatio(); scale = Math.max(.5, scale * .78); strain = 0; pace = 1 / 60;
+      const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
       if(scale<.72)document.body.classList.add('abyss-strained');
       if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
@@ -193,6 +194,17 @@ function build(renderer, canvas, host) {
     c.fillStyle = g; c.beginPath(); c.arc(0, 0, s / 2, 0, Math.PI * 2); c.fill();
   });
   const quad = new THREE.PlaneGeometry(1, 1);
+  // All basic fire, including the halo, uses a single instanced draw.
+  const streakMap = new THREE.CanvasTexture(tracerArt());
+  streakMap.colorSpace = THREE.SRGBColorSpace;
+  const basicShots = new THREE.InstancedMesh(quad,new THREE.MeshBasicMaterial({
+    map:streakMap,transparent:true,depthWrite:false,toneMapped:false
+  }),128);
+  const stamp = new THREE.Matrix4();
+  basicShots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  basicShots.frustumCulled=false; basicShots.visible=false; basicShots.renderOrder=5;
+  world.add(basicShots);
+
   function pool(make) {
     const free = [];
     return {
@@ -936,7 +948,7 @@ function build(renderer, canvas, host) {
       return { mesh, halo, cx: 0, cy: 0, color, fresh: true };
     };
   }
-  function boltLeave(record, silent) { bolts.give(record.mesh); glows.give(record.halo); return !silent && inside(record); }
+  function boltLeave(record, silent) { if(record.basic)return !silent && inside(record); bolts.give(record.mesh); glows.give(record.halo); return !silent && inside(record); }
 
   // ---------- frame ----------
   function show() { if (canvas.style.display !== 'block') canvas.style.display = 'block'; }
@@ -951,18 +963,30 @@ function build(renderer, canvas, host) {
       rail.visible = running; rail.position.set(rail.userData.side * (PW / 2 + 3), 0, -2); rail.scale.set(7, PH, 1);
       rail.material.uniforms.tint.value.copy(rimColor); rail.material.uniforms.travel.value = travel * 9;
     }
-    for (const mesh of farRocks) {
+    // Shed layers with high overdraw before dropping the whole renderer.
+    // Keep the streak shader, ship detail, pickups and all hazard effects.
+    const thin=running&&(saver||scale<.8);
+    for (let i=0;i<farRocks.length;i++) {
+      const mesh=farRocks[i];
+      mesh.visible=!thin||i<3;
+      if(!mesh.visible)continue;
       const u = mesh.userData; u.y = (u.y + u.speed * dt * mood.speed * (1 + warp * 4)) % 1;
       const wide = 1 - u.z / 900;
       mesh.position.set(u.x * PW * .6 * wide, (1 - u.y * 2) * PH * .75 * wide, u.z); mesh.scale.setScalar(u.size); mesh.rotateOnAxis(u.axis, u.spin * dt);
     }
-    for (const sheet of dustSheets) {
+    for (let i=0;i<dustSheets.length;i++) {
+      const sheet=dustSheets[i];
+      sheet.visible=!thin||i===0;
+      if(!sheet.visible)continue;
       const u = sheet.userData, wide = 1 - u.z / 700;
       sheet.position.set(0, 0, u.z); sheet.scale.set(PW * 1.9 * wide, PH * 1.9 * wide, 1);
       sheet.material.map.offset.y += u.speed * dt * mood.speed * (1 + warp * 5) * (reduced.matches ? .1 : 1);
       sheet.material.color.set(mood.streak);
     }
-    for (const mesh of clouds) {
+    for (let i=0;i<clouds.length;i++) {
+      const mesh=clouds[i];
+      mesh.visible=!thin||i<2;
+      if(!mesh.visible)continue;
       const u = mesh.userData; u.y = (u.y + u.speed * dt * mood.speed * (1 + warp * 4)) % 1;
       const wide = 1 - u.z / 900;
       mesh.position.set(u.x * PW * .7 * wide, (1 - u.y * 2) * PH * 1.1 * wide, u.z); mesh.scale.set(u.size, u.size * 1.5, 1);
@@ -1079,7 +1103,9 @@ function build(renderer, canvas, host) {
 
     // Enemies, shots and pickups
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
+    basicShots.count=0;
     sync(state.bullets, shots, b => {
+      if(!b.kind||b.kind==='blaster')return {basic:true,color:0x62efff};
       const [heat, color] = weaponColor(b.kind || 'blaster', b.level || 1), r = boltEnter(color, heat)();
       r.plasma = b.kind === 'plasma';
       // The bolt texture already has a feathered edge. Skip the second pass on mobile.
@@ -1087,6 +1113,13 @@ function build(renderer, canvas, host) {
       return r;
     }, (r, b) => {
       r.cx = b.x + b.width / 2; r.cy = b.y + b.height / 2;
+      if (r.basic) {
+        if(basicShots.count<basicShots.instanceMatrix.count){
+          stamp.makeScale(48,80,1).setPosition(gx(r.cx),gy(r.cy+8),2);
+          basicShots.setMatrixAt(basicShots.count++,stamp);
+        }
+        return;
+      }
       if (r.fresh) { r.fresh = false; if(r.halo.visible)burst(gx(r.cx), gy(r.cy + 14), r.plasma ? 70 : 34, r.color, .12); }
       const angle = Math.atan2(b.vx || 0, -(b.vy || -1));
       if (r.plasma) {
@@ -1099,9 +1132,11 @@ function build(renderer, canvas, host) {
         r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(34, 72, 1); r.halo.rotation.z = -angle;
       }
     }, (r, silent) => {
-      r.mesh.material.map = boltMap; r.mesh.rotation.z = r.halo.rotation.z = 0;
+      if(!r.basic){r.mesh.material.map = boltMap; r.mesh.rotation.z = r.halo.rotation.z = 0;}
       if (boltLeave(r, silent) && r.cy > 6 && (r.plasma || !COARSE || shots.size<24)) { spray(gx(r.cx), gy(r.cy), r.plasma ? 16 : 7, r.plasma ? 260 : 190, r.color, r.plasma ? 9 : 6, .28); burst(gx(r.cx), gy(r.cy), r.plasma ? 90 : 44, 0xffffff, .2); }
     });
+    basicShots.visible=basicShots.count>0;
+    if(basicShots.visible)basicShots.instanceMatrix.needsUpdate=true;
     // Homing missiles leave a smoke and flame trail.
     sync(state.missiles, rockets, boltEnter(0xffb02a, 0xfff2c0), (r, m) => {
       const cx = m.x + m.width / 2, cy = m.y + m.height / 2, angle = Math.atan2(m.vx || 0, -(m.vy || -1));
@@ -1205,7 +1240,9 @@ function build(renderer, canvas, host) {
       bossGlow.visible = !collapsed; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
-      placeBar(bossBar, b.x, b.y - (collapsed?51:15), b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
+      // The event horizon has no hull. Its health already fills the stage meter.
+      if(collapsed)bossBar.group.visible=false;
+      else placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
     } else if (bossState) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
@@ -1238,6 +1275,7 @@ function build(renderer, canvas, host) {
     renderer.render(scene, camera);
   }
   function idle() {
+    basicShots.visible=false;
     if (!running) return;
     if (pilot.seen && pilot.hp !== null && pilot.hp <= 0 && finalStatus !== 'death') {
       // The ship is lost: let it go out properly before the report comes up.

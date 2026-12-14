@@ -21,7 +21,7 @@ function syncPlayback() {
   video.muted = true;
   video.defaultMuted = true;
   video.playsInline = true;
-  // Re-entering stage 1 reuses the already-playing menu video. 'playing'
+  // A return to the menu can reuse the paused video. 'playing'
   // need not fire again, so reveal its decoded frame explicitly.
   const reveal=()=>{if(!procedural&&!video.paused&&video.readyState>=2&&!document.hidden&&!reducedMotion.matches&&!navigator.connection?.saveData)video.classList.add('active');};
   reveal();
@@ -44,8 +44,9 @@ new MutationObserver(syncPlayback).observe(document.body,{attributes:true,attrib
 syncPlayback();
 
 // theme: 1-5 are the five stage films; 6 is the boss core, which reuses film 3.
-export function updateBackground(theme = 1, level=1) {
-  procedural=useSky(level);
+export function updateBackground(theme = 1, level=0) {
+  // Level zero is the hangar. Flight levels one and two generate their sky.
+  procedural=level===1||level===2||useSky(level);
   stage = theme >= 6 ? 3 : Math.max(1,Math.min(5,theme));
   if(video.getAttribute('src')!=='/Levels/stage'+stage+'.mp4')video.classList.remove('active');
   backdrop.style.backgroundImage = "url('/Levels/stage" + stage + ".jpg')";

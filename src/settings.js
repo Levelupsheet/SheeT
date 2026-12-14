@@ -1,6 +1,6 @@
 // Device-only preferences. Nothing here is sent to a server.
 const KEY='abyss.settings.v1';
-const DEFAULTS=Object.freeze({sound:true,volume:.8,haptics:true,quality:'auto'});
+const DEFAULTS=Object.freeze({sound:true,volume:.8,haptics:true,quality:'auto',suit:'scout'});
 function load(){
  try{const saved=JSON.parse(globalThis.localStorage?.getItem(KEY)||'{}');return Object.fromEntries(Object.entries(DEFAULTS).map(([k,v])=>[k,saved?.[k]??v]));}
  catch{return {...DEFAULTS};}

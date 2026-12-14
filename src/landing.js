@@ -1,7 +1,8 @@
 // The browser retains only a recovery handle. All verified state lives on the flight service.
 import {send} from './authority-client.js';
 import {playExtractCharge,playExtractDone} from './audio.js';
-import {TICK_HZ} from './abyss-simulation.js';
+import {approach} from './approach.js';
+import {settings} from './settings.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
@@ -37,6 +38,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve()){
   const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
+  if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);
   frame.title='Kestrel IX expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
   let settled=false;
   function close(space,error){
@@ -69,29 +71,71 @@ function expedition(info,ship,loadout,rising=Promise.resolve()){
   document.body.append(frame);
  });
 }
-export function routes(extract,land,advance){
- const card=document.createElement('section');card.className='planet-route';card.hidden=true;
- card.innerHTML='<small></small><h2>Kestrel IX</h2><p>Refinery · Standard · Vent flares. Defeat the Keeper and extract its epic core at your ship.</p><select aria-label="Suit"><option value="scout">Scout · Fast · 120 HP</option><option value="warden">Warden · Armored · 155 HP</option></select><button type="button" class="go">Land</button><div><button type="button">Continue</button><button type="button">Extract</button></div>';
- document.body.append(card);
- const [go,next,exit]=card.querySelectorAll('button'),kit=card.querySelector('select');
- let last=0,hidden=0,clock='';
- next.onclick=()=>{hidden=last;card.hidden=true;advance();};
- exit.onclick=()=>{card.hidden=true;extract();};
- go.onclick=()=>{hidden=last;card.hidden=true;land(last,kit.value);};
- for(const event of ['pointerdown','pointerup','click'])card.addEventListener(event,e=>e.stopPropagation());
+export function routes({land,advance,returnedStage,holding}){
+ const clock=approach(returnedStage);
+ const prompt=document.createElement('section');
+ prompt.className='planet-route';prompt.hidden=true;
+ prompt.setAttribute('aria-label','Planetary approach');
+ prompt.innerHTML=`
+  <div class="arrival" role="status">
+   <span class="kicker">Planet approaching</span>
+   <h2>Kestrel IX</h2>
+   <small>Refinery · Standard · Vent flares</small>
+  </div>
+  <button type="button" aria-label="Cancel landing">
+   <span>Cancel landing</span><kbd>C</kbd><strong></strong>
+  </button>`;
+ const button=prompt.querySelector('button'),time=button.querySelector('strong');
+ document.body.append(prompt);
+ let prev=0,held=false,skipStage=0,orbitOnly=false,stage=0;
+ const label=button.querySelector('span');
+ const hide=()=>{if(!prompt.hidden){prompt.hidden=true;document.body.classList.remove('approaching');}prev=0;};
+ function cancel(){
+  if(prompt.hidden)return;
+  clock.cancel();skipStage=stage;hide();advance(!orbitOnly);
+ }
+ button.onclick=cancel;
+ const key=e=>{
+  if(prompt.hidden||e.repeat||!(e.code==='KeyC'||e.target===button&&e.code==='Space'))return;
+  e.preventDefault();e.stopPropagation();cancel();
+ };
+ window.addEventListener('keydown',key,true);
  return {
-  update(s,solo,guest,paused){
-   const e=s.encounter;
-   card.hidden=paused||!e||e.phase!=='choice'||!!s.extract||e.cleared===hidden;
-   if(card.hidden)return;
-   last=e.cleared;
-   const eligible=enabled&&solo&&!s.coop;
-   for(const item of [kit,go,card.querySelector('p')])item.hidden=!eligible;
-   card.querySelector('h2').textContent=eligible?'Kestrel IX':'Stage '+last+' secured';
-   const msg=(guest?'Practice':'Flight '+last)+'  /  Next wave in '+Math.ceil((e.until-s.tick)/TICK_HZ)+'s';
-   if(msg!==clock){clock=msg;card.querySelector('small').textContent=msg;}
-   exit.disabled=!s.extractReady;
+  pause(s){clock.update(performance.now(),s,true,true);hide();},
+  update(s,solo,paused,now){
+   const eligible=enabled&&solo;
+   const offer=clock.update(now,s,eligible,paused||document.hidden);
+   stage=s.encounter?.cleared;
+   // Co-op follows the shared clock. When landing is unavailable a solo pilot
+   // can still skip the remaining quiet interval or use the dock to extract.
+   if(!offer){
+    if(s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&stage!==skipStage&&
+       !s.extract&&!holding()&&!paused&&!document.hidden&&s.status==='active'){
+     if(!orbitOnly||prompt.hidden){
+      hide();orbitOnly=true;prompt.classList.add('orbit-only');
+      label.textContent='Continue flight';button.setAttribute('aria-label','Continue flight');
+      prompt.hidden=false;
+     }
+    }else hide();
+    return;
+   }
+   // A deliberate extraction hold (including warp) takes precedence over descent.
+   if(holding()){clock.cancel();hide();return;}
+   if(!offer.seconds){hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
+   if(prompt.hidden){
+    orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
+    prompt.hidden=false;document.body.classList.add('approaching');
+   }
+   if(prev!==offer.seconds){
+    prev=offer.seconds;time.textContent='T−0'+prev;
+    button.setAttribute('aria-label','Cancel landing, '+prev+' seconds remaining');
+    prompt.style.setProperty('--remaining',prev/6);
+   }
+   let pressed=false;
+   try{pressed=!!Array.from(navigator.getGamepads?.()||[]).find(Boolean)?.buttons?.[1]?.pressed;}catch{}
+   if(pressed&&!held)cancel();
+   held=pressed;
   },
-  dispose(){card.remove();}
+  dispose(){hide();window.removeEventListener('keydown',key,true);prompt.remove();}
  };
 }

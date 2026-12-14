@@ -1,0 +1,191 @@
+/* Flight instruments share the hangar's dark titanium, cold light and amber brass. */
+#hud,#dock,.planet-route{
+ --edge:#76d9f466;--brass:#ffbe77;--glass:linear-gradient(114deg,#132d41fa,#081628f5 55%,#08121fee);
+ --bevel:polygon(0 9px,9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px));
+ font-variant-numeric:tabular-nums;
+}
+#hud{gap:4px}
+#hud-toasts{top:calc(max(6px,env(safe-area-inset-top)) + 112px)}
+.hud-top,.hud-bar,#flight-scan{
+ box-sizing:border-box;position:relative;clip-path:var(--bevel);border-radius:0;
+ background:var(--glass);border:1px solid var(--edge);
+ box-shadow:inset 0 1px 0 #aee7ff1f,inset 0 -1px 0 #0008;
+ -webkit-backdrop-filter:none;backdrop-filter:none
+}
+.hud-top{padding:4px 6px 4px 11px;gap:clamp(4px,1.75vw,9px)}
+.hud-top::before,#flight-scan::before{
+ content:"";position:absolute;top:0;left:10px;right:10px;height:1px;
+ background:linear-gradient(90deg,#94faff,transparent 38%,transparent 70%,#ffcd8eaa)
+}
+.hud-label,.hud-bar span{color:#a5c2d4;font-weight:650;letter-spacing:.15em;font-size:9px}
+.hud-cell strong,.hud-timer strong,.hud-bar strong{color:#f3f8fa;letter-spacing:.005em}
+.hud-stage strong{color:var(--brass)}
+.hud-timer .fill{stroke:#ffa34a;stroke-width:3}
+#hud-timer.dilated:not(.low) .fill{stroke:#70efbc}
+.hud-loot,#hud-pause,.hud-lv{
+ background:linear-gradient(155deg,#07111f,#0b2235);
+ border:1px solid #59b1cf73;border-radius:6px;box-shadow:inset 0 1px 4px #0009
+}
+.hud-loot{padding:7px 8px;overflow:hidden}
+.hud-loot strong{color:#c2f6ff}
+.shard-icon{
+ flex:none;background:conic-gradient(from 0deg,#b8ffff 0 24%,#2098ee 25% 50%,#5af3ff 50% 75%,#f5ffff 76%);
+ clip-path:polygon(50% 0,100% 47%,50% 100%,0 47%)
+}
+#hud-pause{border-color:#6fb3c69c;box-shadow:inset 0 1px 9px #66cdef21}
+#hud-pause:hover{background:#1e4661}
+.hud-bar{--hud-cut:5px;--bevel:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);padding:5px 8px;border-color:#74bdd83b;gap:5px}
+.hud-bar i,.hud-quota i{border-radius:1px;background:#010916;box-shadow:0 1px 0 #a1ddff30}
+.hud-bar b,.hud-quota b{border-radius:1px}
+.hud-armor i{mask:repeating-linear-gradient(90deg,black 0 calc(10% - 1.5px),transparent calc(10% - 1.5px) 10%)}
+.hud-armor b{background:linear-gradient(#afffdf,#4df7b7 44%,#24c993)}
+.hud-armor b[data-level=mid]{background:#ffbb59}
+.hud-armor b[data-level=low]{background:#ff5647}
+.hud-ammo b{background:linear-gradient(90deg,#367eff,#74f4ff)}
+.hud-quota{grid-template-columns:minmax(0,auto) minmax(12px,1fr) auto;padding:3px 6px;gap:6px;background:linear-gradient(90deg,#071324e8,#09132285,#071324d9);border-radius:2px}
+.hud-quota span{color:var(--brass);font-weight:700;font-size:10px}
+.hud-quota[data-mode=route] span{color:#86fadc}
+.hud-quota[data-mode=route] b{background:#72e2ce}
+.hud-quota i{height:4px}
+.hud-quota b{background:linear-gradient(90deg,#ff8531,#ffd397)}
+.hud-lv{display:flex;gap:5px;font-size:10px}
+.hud-lv::before{content:"";width:9px;height:11px;background:#ffc369;clip-path:polygon(55% 0,100% 0,62% 39%,100% 39%,17% 100%,39% 56%,0 56%)}
+#dock{background:linear-gradient(#081521f5,#030912);border-color:#70b5ce60}
+#extractButton{background:radial-gradient(circle,#0a4549,#071b23 64%,#286765 66%,#091c24 72%);box-shadow:0 0 0 1px #72cfce9c,0 0 16px #47ffc623}
+#extractButton:disabled{opacity:.8}
+#extractButton .ex-icon{position:relative;width:20px;height:18px}
+.ex-icon::before,.ex-icon::after{content:"";position:absolute;left:0;top:0;width:20px;height:11px;clip-path:polygon(50% 0,100% 67%,100% 100%,50% 39%,0 100%,0 67%);background:currentColor}
+.ex-icon::after{top:7px;opacity:.5}
+#fireButton{clip-path:var(--bevel);border-radius:0;border:0;padding:0 10px;gap:12px;box-shadow:inset 0 0 0 1px #baeaffaa,inset 0 0 12px #4ce6ff38}
+#fireButton[data-weapon=blaster]{
+ color:#cffbff;background:linear-gradient(90deg,#40c5fd22,transparent 32%,transparent 68%,#40c5fd22),linear-gradient(#184666,#0b2a46 49%,#092540 50%,#071d34);
+ box-shadow:inset 0 0 0 1px #8de9ff9c,inset 0 0 12px #4ce6ff33
+}
+#fireButton::before{content:"";position:absolute;top:0;bottom:0;left:0;width:100%;background:linear-gradient(90deg,#96f4ff 2px,transparent 2px,transparent calc(100% - 2px),#96f4ff calc(100% - 2px));opacity:.8}
+#fireButton::after{content:"";position:absolute;left:23%;right:23%;top:5px;height:2px;background:linear-gradient(90deg,#93eeff calc(var(--ammo,1)*100%),#5495b273 0)}
+#fireButton .fire-sight{border-width:2px;width:25px;height:25px;box-shadow:0 0 7px #6ff1ff63}
+#fireButton .fire-sight::before{content:"";position:absolute;inset:-6px;background:linear-gradient(currentColor,currentColor) center/2px 100% no-repeat,linear-gradient(currentColor,currentColor) center/100% 2px no-repeat;mask:radial-gradient(transparent 6px,black 7px)}
+#fireButton .fire-sight::after{inset:8px;width:5px;height:5px;transform:none;margin:0}
+#fireButton .fire-label{letter-spacing:.24em;font-size:19px}
+#fireButton .fire-weapon{letter-spacing:.18em}
+#fireButton .fire-pips:empty{display:none}
+#fireButton.is-firing{transform:scale(.986);box-shadow:inset 0 0 0 2px #92efff,inset 0 0 25px #3ee9ff4d}
+.console-heading,#flight-scan,#helm-keys,#dock kbd,.planet-route kbd,#surface-loadout[hidden]{display:none}
+#hud-banner,#hud-banner.play,.planet-route .arrival{
+ border:0;border-radius:0;color:#f2fcff;text-align:center;pointer-events:none;
+ background:linear-gradient(90deg,transparent,#041122e8 18%,#07111df5 50%,#041122e8 82%,transparent);
+ text-shadow:0 2px 5px #000
+}
+#hud-banner:not([hidden]){top:max(155px,26%);padding:9px 38px;max-width:98vw;flex-direction:column;gap:4px}
+#hud-banner[hidden],.planet-route[hidden],.planet-route [hidden]{display:none}
+#hud-banner h2{font:750 17px/1.2 system-ui;color:#fff2da;background:none}
+#hud-banner .kicker,.planet-route .kicker{font:700 10px/1.2 system-ui;letter-spacing:.21em;color:#8ae9fd;text-transform:uppercase}
+#hud-banner[data-tone=boss] .kicker{color:#ffa875}
+#hud-banner[data-tone=win] .kicker{color:#77ffd7}
+body.approaching #hud-banner{top:max(130px,19%)}
+.planet-route{
+ position:fixed;z-index:24;left:50%;top:43%;transform:translate(-50%,-50%);width:min(100%,480px);
+ display:grid;justify-items:center;gap:12px;pointer-events:none;font-family:system-ui,sans-serif
+}
+.planet-route .arrival{padding:9px 0 12px;width:100%;position:relative}
+.arrival::before,.arrival::after{
+ content:"";position:absolute;top:0;left:7%;right:7%;height:1px;
+ background:linear-gradient(90deg,transparent,#60939e,#acfcff,#60939e,transparent)
+}
+.arrival::after{top:auto;bottom:0}
+.planet-route h2{margin:4px 0;color:#fff4db;font:500 clamp(25px,5.6vw,34px)/1 Georgia,serif;letter-spacing:.035em}
+.planet-route small{color:#bdd3de;font-size:11px;letter-spacing:.04em}
+.planet-route button{
+ pointer-events:auto;touch-action:manipulation;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+ background:linear-gradient(#142b40,#071320);border:1px solid #ffc378;border-radius:7px;min-height:46px;
+ color:#ffdfb0;padding:0 13px;margin:0;gap:12px;font:700 13px/1 system-ui;letter-spacing:.02em;cursor:pointer;
+ animation:approachBeacon .88s ease-in-out infinite alternate
+}
+.planet-route button strong{font:700 15px/1 ui-monospace,monospace;border-left:1px solid #ffbb6d73;padding-left:12px;color:#fff3df}
+.planet-route button::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:#ffc180;transform-origin:left;transform:scaleX(var(--remaining));transition:transform .22s ease}
+.planet-route button:active{transform:translateY(1px)}
+@keyframes approachBeacon{from{box-shadow:inset 0 0 2px #ffad4055,0 2px 9px #000c}to{box-shadow:inset 0 0 15px #ffad4055,0 0 15px #ff9d407d;border-color:#fff1bd}}
+@media(prefers-reduced-motion:reduce){.planet-route button{animation:none}.planet-route button::after{transition:none}}
+@media(max-width:370px){
+ .hud-loot{padding:6px 4px;gap:3px}.hud-loot strong{font-size:14px}
+ .hud-top{gap:4px}.hud-label,.hud-bar span{font-size:8px}.hud-quota span,#hud-power{font-size:9px}
+}
+@media(max-height:540px){
+ body.playing{--dock-h:calc(62px + env(safe-area-inset-bottom,0px))}
+ #dock{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+ #extractButton{width:50px;height:50px}#extractButton .ex-label{font-size:7px}
+ #fireButton{height:50px}#fireButton::after{top:2px}
+ #hud{width:min(475px,75vw);gap:1px}
+ .hud-top{padding:1px 8px}.hud-bar{padding:3px 6px}
+ .planet-route{top:53%;gap:5px}
+ .planet-route .arrival{padding:4px 0}.planet-route small{display:none}
+ .planet-route h2{font-size:21px}
+ body.approaching #hud-banner{display:none}
+}
+@media(pointer:fine){
+ #dock kbd,.planet-route kbd,#helm-keys kbd{
+  display:inline-block;background:#050e19bf;border:1px solid #c9f4ff52;border-bottom-width:2px;border-radius:4px;
+  color:#d5efff;font:650 10px/1 system-ui;letter-spacing:.11em;padding:5px 7px;text-transform:uppercase
+ }
+ #extractButton kbd{position:absolute;right:calc(100% + 10px);white-space:nowrap}
+ @media(max-width:959px),(max-height:554px){#extractButton kbd{display:none}}
+}
+@media(min-width:960px) and (min-height:555px) and (pointer:fine){
+ body.playing{--dock-h:0px}
+ #hud{
+  width:calc(100% - 48px);max-width:1900px;top:24px;
+  grid-template-columns:clamp(220px,22vw,318px) 1fr clamp(200px,18vw,264px);
+  grid-template-rows:auto auto auto auto;gap:8px 16px
+ }
+ .hud-top{
+  grid-column:1;grid-row:1;display:grid;grid-template-columns:1fr auto auto;gap:10px 12px;
+  padding:14px 15px;align-items:center
+ }
+ .console-heading{
+  grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:0 0 4px;
+  font:700 10px/1 system-ui;letter-spacing:.19em;text-transform:uppercase;color:#9ed7ec
+ }
+ .console-heading::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#5ac7ec88,transparent)}
+ .console-heading i{width:9px;height:10px;background:repeating-linear-gradient(90deg,#75eaff 0 3px,transparent 3px 5px);transform:skewX(-20deg)}
+ .hud-score strong{font-size:clamp(21px,2vw,30px)}
+ .hud-stage strong{font-size:20px}.hud-timer{width:54px;height:54px}.hud-timer strong{font-size:17px}
+ .hud-loot{grid-column:1/3;justify-content:flex-start;gap:9px}
+ .hud-loot::before{content:'Shards';order:2;color:#9bb9cf;font-size:9px;letter-spacing:.12em;text-transform:uppercase;margin-left:auto}
+ #hud-pause{width:100%;height:36px}
+ .hud-bars{grid-column:1;grid-row:2;grid-template-columns:1fr;gap:4px}
+ .hud-bar{padding:10px;grid-template-columns:46px 1fr 47px}
+ .hud-row3{grid-column:1;grid-row:3;flex-wrap:wrap}
+ #wing-panel{grid-column:1;grid-row:4;justify-self:start;max-width:100%}
+ .hud-quota{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(38vw,540px);box-sizing:border-box;gap:10px 14px;grid-template-columns:1fr auto;padding:12px 24px;background:linear-gradient(90deg,transparent,#051323ef 8%,#051323ef 92%,transparent)}
+ .hud-quota span{font-size:13px;letter-spacing:.12em}
+ .hud-quota i{grid-column:1/-1;grid-row:2;height:5px}
+ #hud-power{font-size:11px}
+ #flight-scan{display:block;position:absolute;right:0;top:0;width:clamp(200px,18vw,264px);padding:14px}
+ #contacts{position:static;display:block;width:100%;height:auto;aspect-ratio:240/198;background:radial-gradient(ellipse at center,#12607855,transparent 67%)}
+ .scan-data{display:grid;grid-template-columns:1fr auto;gap:9px;border-top:1px solid #6e97aa50;padding-top:12px;color:#b7d0de;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+ .scan-data b{color:#fff4dc;font-size:13px}
+ #helm-keys{display:flex;align-items:center;gap:9px;position:fixed;top:calc(100dvh - 89px);color:#d9f5ff;text-shadow:0 2px 4px #000}
+ #hud-toasts{top:106px;justify-items:center}
+ #dock{left:auto;right:24px;transform:none;width:clamp(208px,21vw,310px);height:70px;bottom:12px;gap:10px;border:0;padding:0;background:none}
+ #fireButton .fire-label{font-size:15px}
+ #fireButton .fire-weapon{font-size:9px}
+ #fireButton .fire-pips:not(:empty){position:absolute;bottom:2px;font-size:7px}
+ #fireButton .fire-sight{display:none}
+ #fireButton kbd{font-size:9px}
+ #extractButton kbd{right:50%;transform:translateX(50%);bottom:calc(100% + 6px)}
+ #extractButton .ex-label{font-size:8px}
+ #fireButton{height:55px}
+ #extractButton{width:58px;height:58px}
+ #hud-extract{bottom:94px}
+ #cache-controls{bottom:calc(100% + 25px);right:0;width:max-content}
+ #hud-banner:not([hidden]){top:20%}
+ #hud-banner h2{font-size:24px}
+ #hud-banner .sub{display:block}
+}
+
+.planet-route.orbit-only .arrival,.planet-route.orbit-only kbd,.planet-route.orbit-only strong,.planet-route.orbit-only button::after{display:none}
+.planet-route.orbit-only button{animation:none;border-color:#87e6ff;color:#c8f6ff}
+@media(min-width:1280px) and (pointer:fine){#dock #fireButton .fire-sight{display:block}}
+@media(max-height:635px){
+ body.approaching #hud-banner:not([hidden]){display:none}
+}

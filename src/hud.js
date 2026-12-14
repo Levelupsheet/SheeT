@@ -1,3 +1,4 @@
+import {scanner} from './scanner.js';
 // Flight HUD: instruments, effect chips, toasts, stage banners and the extraction meter.
 // Writes to the DOM only when a shown value changes.
 import {DURATIONS,stageAt,SHARD_GATE,recommendedPower} from './abyss-simulation.js';
@@ -9,6 +10,7 @@ function set(el,key,value){if(el&&el[key]!==value)el[key]=value;}
 function style(el,name,value){if(el&&el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);}
 
 export function createHud(){
+ const refreshScanner=scanner();
  const immune=$('immune'),warp=$('warp'),label=$('extractButton').querySelector('.ex-label');
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
@@ -41,13 +43,14 @@ export function createHud(){
   }
  }
  return {
-  show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
+  show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';chips.clear();el.effects.replaceChildren();el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
   hide(){el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
   update(s){
    // Interpolation changes positions between server snapshots, not instruments.
    if(Number.isFinite(s.tick)&&last.tick===s.tick)return;
    if(s.tick>last.tick&&s.tick-last.tick<4&&s.player.hp===last.hp&&s.stage===last.stage&&
       s.extractReady===last.ready&&!!s.extract===last.charging&&s.boss?.phase===last.phase)return;
+   refreshScanner(s);
    set(el.score,'textContent',s.score.toLocaleString());
    set(el.stage,'textContent',String(s.stage));
    set(el.seconds,'textContent',String(s.seconds));
@@ -56,7 +59,7 @@ export function createHud(){
    el.timer.classList.toggle('dilated',!!s.chrono);
    set(el.timer,'title',s.chrono?'Time dilation active on this hull':'Mission clock');
    set(el.loot,'textContent',s.loot.toLocaleString());
-   if(last.loot!==undefined&&s.loot>last.loot){el.lootBox.classList.remove('bump');void el.lootBox.offsetWidth;el.lootBox.classList.add('bump');}
+   if(last.loot!==undefined&&s.loot>last.loot){el.lootBox.animate?.([{transform:'scale(1)'},{transform:'scale(1.09)'},{transform:'scale(1)'}],240);}
    const hp=s.player.hp/Math.max(1,s.player.maxHP);
    set(el.armor,'textContent',s.player.hp+'/'+s.player.maxHP);
    style(el.armorFill,'width',Math.round(hp*100)+'%');
@@ -73,9 +76,10 @@ export function createHud(){
      warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message||waiting[e.phase]){
-     set(el.stageName,'textContent',message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
+     const landing=e.phase==='choice'&&document.body.classList.contains('approaching');
+     set(el.stageName,'textContent',landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
-     set(el.quota.dataset,'mode','boss');
+     set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
     }else if(s.quota){set(el.stageName,'textContent',s.stageName+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    }else if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
