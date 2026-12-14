@@ -47,9 +47,9 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
   try{
    // Retry only a transient failure, with the exact sequence and input.
    // A five-second fetch timeout used to outlive the two-second lease.
-   let next;
+   let next,lastAttempt;
    for(let retry=0; ; retry++){
-    try{next=await send(payload);break;}
+    try{lastAttempt=performance.now();next=await send(payload);break;}
     catch(e){
      if(done)return;
      if(retry>=2||performance.now()-sentAt>1150||e.status<500&&e.status!==429)throw e;
@@ -60,7 +60,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
    if(next.runId!==state.runId||next.sequence!==payload.sequence&&next.status==='active')throw Error('Stale flight response');
    accept(next);
    if(done)return;
-   timer=setTimeout(poll,Math.max(0,75-(performance.now()-sentAt)));
+   timer=setTimeout(poll,Math.max(8,75-(performance.now()-lastAttempt)));
   }catch{if(!done){done=true;onLost(state);}}
  }
  function accept(next){

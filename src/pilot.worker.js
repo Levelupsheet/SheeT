@@ -27,10 +27,11 @@ async function poll(){
   if(queuedUse&&start-received<250)input.use=queuedUse;
   queuedUse=null;
   const body=JSON.stringify({...command,sequence:command.sequence+1,input});
-  let state;
+  let state,lastAttempt;
   for(let n=0; ; n++){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),800);
    try{
+    lastAttempt=performance.now();
     const res=await fetch('/api/sheet/authority',{method:'POST',body,signal:controller.signal,headers:{'Content-Type':'application/json'}});
     if(!res.ok)throw Object.assign(Error('Flight unavailable'),{status:res.status});
     state=await res.json();break;
@@ -43,7 +44,7 @@ async function poll(){
   command.sequence=state.sequence;
   pending={state,rtt:performance.now()-start};flush();
   if(state.status!=='active')return;
-  await wait(Math.max(0,75-(performance.now()-start)));
+  await wait(Math.max(8,75-(performance.now()-lastAttempt)));
  }
 }
 postMessage({ready:true});
