@@ -1260,3 +1260,9 @@ html body #startScreen #holo-bay .holo-rot{width:40px;height:40px;top:40%}
  #wing-panel.queue-hint{animation:wingHint .55s ease-out both}
  @keyframes wingHint{from{opacity:0;transform:translateX(70%)}65%{box-shadow:0 0 26px #5fe3f2}to{opacity:1;transform:none}}
 }
+
+/* A hidden progression panel must take precedence over the hangar grid. */
+html body #startScreen #progression[hidden],#guest-note[hidden],#pause-queue[hidden]{display:none!important}
+html body #startScreen #guest-note{margin:4px auto 8px;max-width:34ch;color:#bcdae8;font:500 13px/1.45 system-ui;text-align:center}
+html body #startScreen:has(#guest-note:not([hidden])) #holo-bay #spin-button:not([hidden]){min-height:46px!important;min-width:190px;background:linear-gradient(120deg,#85fff1,#55cfff)!important;color:#072039!important;font:800 16px/1.2 system-ui!important}
+html body #startScreen:has(#guest-note:not([hidden])) #startButton::before{content:'SOLO FLIGHT'!important}

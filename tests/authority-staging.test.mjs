@@ -15,7 +15,7 @@ test('live client sends only input commands, not score or positions',async()=>{
  assert.match(js,/action:'input',runId:state.runId,sequence:sequence\+1,input:input\(true\)/);
  assert.match(js,/action:'claim',runId:state.runId/);
  assert.match(await readFile(new URL('../src/flight.js',import.meta.url),'utf8'),/updateFlightReceipt/);
- assert.match(await readFile(new URL('../src/engine.js',import.meta.url),'utf8'),/if\(!authorityPreviewAllowed\(\)\)/);
+ assert.match(await readFile(new URL('../src/engine.js',import.meta.url),'utf8'),/if\(!getGuestShip\(\)&&!authorityPreviewAllowed\(\)\)/);
 });
 test('visual sampling never consumes a queued boss item',async()=>{
  const {createControls}=await import('../src/controls.js');

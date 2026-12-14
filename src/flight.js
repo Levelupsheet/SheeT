@@ -12,7 +12,8 @@ import {createVerifiedSession} from './authority-client.js';
 import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practice-run.js';
 
 import {openSheet,paintRecords} from './menus.js';
-import {refreshAccount,showBalance} from './shipSelector.js';
+import {localSession} from './local-session.js';
+import {refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
 const $=id=>document.getElementById(id);
 // Backdrop theme for each stage (the five stage films plus the boss core look).
@@ -23,19 +24,21 @@ export const flightActive=()=>Boolean(current);
 export async function startFlight(fresh=false,joined=null){
 
  if(current)return;
+ const guest=joined?null:getGuestShip();
  const canvas=$('gameCanvas'),hud=createHud();
  const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0};
  current=flight;
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
   onExtractHold:()=>{audio.playClick();},onPause:()=>togglePause()});
  try{
-  flight.session=await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+  flight.session=guest?localSession(guest,()=>controls.input(true)):await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
  }catch(error){controls.dispose();current=null;throw error;}
  if(flight.done)return;
  $('startScreen').style.display='none';
- document.body.classList.add('playing','verified-flight');
+ document.body.classList.add('playing');
+ if(!guest)document.body.classList.add('verified-flight');
  hud.show();
- const match=matchmaking(flight.session);
+ const match=guest?{stop(){}}:matchmaking(flight.session);
  const initial=flight.session.state.stage;
  updateBackground(themeFor(initial),initial);
  if(joined)hud.banner('Co-op · Stage '+initial,stageAt(initial).name,'','win');
@@ -43,7 +46,7 @@ export async function startFlight(fresh=false,joined=null){
  audio.playStage();
  const pauseButton=$('hud-pause');
  const onPause=()=>togglePause();pauseButton.addEventListener('click',onPause);
- const onHidden=()=>{if(!document.hidden)return;finish({...flight.session.state,status:'interrupted'});};
+ const onHidden=()=>{if(!document.hidden)return;if(guest){togglePause(true);return;}finish({...flight.session.state,status:'interrupted'});};
  document.addEventListener('visibilitychange',onHidden);
  const onLeave=()=>{if(!flight.done)finish({...flight.session.state,status:'abandoned'},{silent:true});};
  window.addEventListener('pagehide',onLeave);
@@ -65,8 +68,8 @@ export async function startFlight(fresh=false,joined=null){
  function togglePause(force){
   if(flight.done)return;
   const want=force??!flight.paused;
-  $('pause-kicker').textContent='Flight menu';$('pause-title').textContent='Menu';
-  $('pause-note').textContent='Your live flight keeps running while this menu is open.';
+  $('pause-kicker').textContent=guest?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
+  $('pause-note').textContent=guest?'Solo flight paused.':'Your live flight keeps running while this menu is open.';
   if(want){const queue=$('pause-queue');if(queue){queue.hidden=!match.toggle;queue.textContent=match.searching?.()?'Leave co-op queue':'Join co-op queue';}flight.paused=true;controls.release();audio.stopHum();openSheet('pauseMenu');document.body.classList.add('flight-paused');}
   else{flight.paused=false;pauseMenu.open&&pauseMenu.close();document.body.classList.remove('flight-paused');}
  }
@@ -83,7 +86,7 @@ export async function startFlight(fresh=false,joined=null){
   if(b.shots>a.shots&&!b.beam){const k=b.weapon.kind;(k==='spread'?audio.playSpread:k==='plasma'?audio.playPlasma:audio.playLaser)();}
   if(b.beam)audio.startHum(1+(b.beam.level-1)*.25);else audio.stopHum();
   if(b.missiles.length>a.missiles.length)audio.playMissile();
-  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:'+75 hull XP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
+  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!guest&&!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:guest?'Bonus cache':'+75 hull XP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
   if(b.stage!==a.stage){
    updateBackground(themeFor(b.stage),b.stage);
    const delay=b.clear?.kind==='boss'?2700:0;
@@ -113,7 +116,8 @@ export async function startFlight(fresh=false,joined=null){
  function loop(now){
   if(flight.done)return;
   flight.raf=requestAnimationFrame(loop);
-  const v=flight.session.frame(now);
+  const v=flight.session.frame(now,flight.paused);
+  if(guest&&v.status!=='active'){void finish(v);return;}
   present(v,now);
   const authoritative=flight.session.state;
   feedback(flight.prev,authoritative);flight.prev=authoritative;
@@ -149,8 +153,8 @@ export async function startFlight(fresh=false,joined=null){
   }
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
-  const modules=outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
-  const stats={modules,bonus:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
+  const stats={guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
@@ -181,14 +185,14 @@ export async function startFlight(fresh=false,joined=null){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(state.status==='death'&&(!session.loaner||state.wing)){
+ if(session.mode==='verified'&&state.status==='death'&&(!session.loaner||state.wing)){
   again.hidden=true;hangar.textContent=session.loaner?'Hangar':'Hangar · Repair';
   hangar.focus();
  }
- if(state.status==='extracted'&&!session.loaner)again.textContent='Start Game';
+ if(session.mode==='verified'&&state.status==='extracted'&&!session.loaner)again.textContent='Start Game';
  const leave=async start=>{
   again.disabled=hangar.disabled=true;
-  await refreshAccount();
+  if(session.mode==='verified')await refreshAccount();
   closeFlightReport();
   if(start)$('startButton').click();
  };

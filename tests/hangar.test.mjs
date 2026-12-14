@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RULES_VERSION} from '../src/abyss-simulation.js';
 
-test('ship tap, disabled hull selection, repair and XP progress',async()=>{
+function mockHangar(){
  const nodes=new Map();
  function element(id){
   if(nodes.has(id))return nodes.get(id);
@@ -13,6 +13,37 @@ test('ship tap, disabled hull selection, repair and XP progress',async()=>{
   nodes.set(id,e);return e;
  }
  globalThis.document={body:element('body'),getElementById:element,querySelector:element,createElement:()=>element(Symbol())};
+ return element;
+}
+
+test('guest rolls and rerolls require no claims or account writes',async()=>{
+ const element=mockHangar(),requests=[];
+ globalThis.location={search:''};
+ globalThis.matchMedia=()=>({matches:true});
+ globalThis.fetch=async(url,opts)=>{
+  requests.push([url,opts?.method||'GET']);
+  return {ok:true,json:async()=>({signedIn:false})};
+ };
+ const game=await import('../src/shipSelector.js?guest');
+ await new Promise(resolve=>setImmediate(resolve));
+ const roll=element('spin-button');
+ assert.equal(roll.hidden,false);
+ assert.equal(game.getSelectedShip(),null);
+ for(let i=0;i<2;i++){
+  await roll.onclick();
+  assert.ok(game.getGuestShip()?.image);
+  assert.equal(game.getSelectedShip(),game.getGuestShip());
+  assert.equal(game.claimedShip,null);
+  assert.equal(game.rewardFlightsEnabled(),false);
+  assert.equal(element('startButton').disabled,false);
+  assert.equal(element('startButton').textContent,'Play as guest');
+  assert.equal(element('progression').hidden,true);
+ }
+ assert.deepEqual(requests,[['/api/sheet/profile','GET']]);
+});
+
+test('ship tap, disabled hull selection, repair and XP progress',async()=>{
+ const element=mockHangar();
  const ships=[1,2].map(shipNum=>({shipNum,color:'blue',progress:{level:3,xp:1301,next:1500,cost:25,gear:0,stage:3,saved:true,disabled:shipNum===2}}));
  const profile={ship:ships[0],ownedShips:ships,signedIn:true,rulesVersion:RULES_VERSION,rewardsEnabled:true,shards:295};
  const actions=[];

@@ -4,7 +4,7 @@
 import {stageAt} from './abyss-simulation.js';
 import { stage3d } from './render3d.js';
 import { prepareSoundEffects } from './audio.js';
-import { getSelectedShip } from './shipSelector.js';
+import {getSelectedShip,getGuestShip} from './shipSelector.js';
 import { authorityPreviewAllowed } from './authority-client.js';
 
 const button = document.getElementById('startButton');
@@ -24,7 +24,7 @@ if (button && overlay) {
     if (releasing) return;
     if (playing) { event.stopImmediatePropagation(); return; }
     if (button.disabled) return;
-    if (!getSelectedShip() || !authorityPreviewAllowed()) return;   // let the original handler explain
+    if (!getSelectedShip() || (!getGuestShip()&&!authorityPreviewAllowed())) return;   // let the original handler explain
     event.stopImmediatePropagation(); event.preventDefault();
     playing = true;
     prepareSoundEffects();   // inside the tap, for Safari's audio unlock

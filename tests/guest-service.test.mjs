@@ -11,8 +11,8 @@ test('game process serves the live sign-in screen and retires legacy account ope
   assert.equal(home.status,200);
   const html=await home.text();
   assert.match(html, /id="play-mode">Live flights</);
-  assert.match(html, /Sign in to fly and earn SP/);
-  assert.doesNotMatch(html, /Guest play|practice flight/i);
+  assert.match(html, /Sign in to save progress/);
+  assert.match(html, /Guest flights are solo/);
   assert.match(home.headers.get('content-security-policy'), /script-src-attr 'none'/);
   for (const path of ['/api/google-login','/api/save-user-wallet','/api/claim-ship','/api/user-claims/example']) {
     for (const method of ['GET','POST']) assert.equal((await fetch(url+path,{method})).status,410);

@@ -1,7 +1,7 @@
 // Abyss entry point: the Start button launches a flight. Rules live in
 // abyss-simulation.js, the flight loop in flight.js.
 import {authorityPreviewAllowed} from './authority-client.js';
-import {getSelectedShip} from './shipSelector.js';
+import {getSelectedShip,getGuestShip} from './shipSelector.js';
 import {loadShipImage} from './ship-image.js';
 import {startFlight,flightActive} from './flight.js';
 import * as audio from './audio.js';
@@ -15,7 +15,7 @@ startButton.addEventListener('click',async()=>{
  audio.prepareSoundEffects();
  starting=true;startButton.disabled=true;const label=startButton.textContent;startButton.textContent='Launching…';
  try{
-  if(!authorityPreviewAllowed()){status().textContent='Live flights unavailable. Refresh and sign in again.';return;}
+  if(!getGuestShip()&&!authorityPreviewAllowed()){status().textContent='Live flights unavailable. Refresh and sign in again.';return;}
   const ship=getSelectedShip();
   if(!ship){status().textContent='Confirm a ship first.';return;}
   await loadShipImage(new Image(),ship.image);

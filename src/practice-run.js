@@ -13,13 +13,13 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 export function renderFlightReport({level,outcome,runId,receipt,stats={},records=null,note=null}){
  const host=document.getElementById('flightReport');
  document.body.classList.remove('playing');
- const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=['extracted','completed','timeout'].includes(outcome);
+ const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=!stats.guest&&['extracted','completed','timeout'].includes(outcome);
  const card=el('section','run-results');card.dataset.outcome=outcome;card.dataset.tone=info.tone;
- card.append(el('div','run-kicker','SHEETY ABYSS · '+info.kicker.toUpperCase()));
- card.append(el('h1','',info.title));
+ card.append(el('div','run-kicker',stats.guest?'SHEETY ABYSS · GUEST FLIGHT':'SHEETY ABYSS · '+info.kicker.toUpperCase()));
+ card.append(el('h1','',stats.guest&&outcome==='death'?'Ship destroyed':info.title));
  const loot=el('div','run-loot');
- loot.append(el('span','run-loot-label',kept?'Shards banked':'Shards lost'));
- const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
+ loot.append(el('span','run-loot-label',stats.guest?'Shards collected':kept?'Shards banked':'Shards lost'));
+ const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(stats.guest||kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
  card.append(loot);
  const metrics=el('div','run-metrics');
  const metric=(label,value,id)=>{const m=el('div');m.append(el('span','',label));const b=el('b','',value);if(id)b.id=id;m.append(b);metrics.append(m);};
@@ -42,7 +42,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  actions.append(again,hangar);card.append(actions);
  host.replaceChildren(card);host.hidden=false;
  document.getElementById('startScreen').style.display='none';
- updateFlightReceipt(receipt,runId,note);
+ updateFlightReceipt(receipt,runId,stats.guest?'Guest result only. Sign in before flying to save ships and bank shards.':note);
  again.focus({preventScroll:true});
  return host;
 }

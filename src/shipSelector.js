@@ -11,6 +11,8 @@ const result = document.getElementById('result');
 const accountStatus=document.getElementById('ship-account-status');
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
+let guest=false,guestShip=null;
+export const getGuestShip=()=>guest&&!signedIn?guestShip:null;
 let signedIn=false,bank=0,warps=null,warpPrice=30;
 export const WARP_CAP=3;
 const repairButton=document.getElementById('repair');
@@ -204,9 +206,43 @@ function determineResult(finalShip) {
   slot.innerHTML = `<img src="${finalShip.image}" style="width:80px;height:auto;">`;
 }
 
+function guestHangar(){
+ guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;
+ claimedShip=selectedShip=pendingRespin=guestShip=null;
+ setStartingImage();result.textContent='';
+ login.hidden=false;logout.hidden=true;
+ for(const id of ['progression','sheet-points','previousClaimsBox','warp-shop'])document.getElementById(id).hidden=true;
+ document.getElementById('guest-note').hidden=false;
+ document.getElementById('holo-chip').textContent='Guest · Solo flight';
+ accountStatus.textContent='Sign in to save progress.';
+ spinButton.hidden=false;spinButton.disabled=false;spinButton.style.opacity=1;
+ spinButton.textContent='Roll a guest ship';spinButton.title='Free guest roll';
+ claimButton.style.display=startButton.style.display='none';
+ startButton.dataset.checkpoint='';startButton.disabled=true;
+ slot.setAttribute('aria-label','Guest ship preview');
+ slot.removeAttribute?.('aria-haspopup');
+}
+async function rollGuest(){
+ spinButton.disabled=true;spinButton.textContent='Rolling…';
+ startButton.disabled=true;startButton.style.display='none';
+ const ship=getRandomShip();
+ await animateRoll().catch(()=>{});
+ if(!guest||signedIn)return;
+ guestShip=ship;
+ const stats=shipLoadout(ship.color);
+ const image=document.createElement('img');image.src=ship.image;image.alt=ship.rarity+' guest ship';
+ slot.replaceChildren(image);
+ result.textContent='#'+ship.shipNum+' · '+ship.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
+ document.body.dataset.tier=ship.color;
+ document.getElementById('holo-chip').textContent=ship.rarity+' · Guest hull #'+ship.shipNum;
+ spinButton.textContent='Roll again · Free';spinButton.disabled=false;
+ startButton.textContent='Play as guest';startButton.disabled=false;startButton.style.display='inline-block';
+}
 async function spinSlotMachine() {
   await profileReady;
-  if (!signedIn||spinButton.disabled||saving)return;
+  if(spinButton.disabled||saving)return;
+  if(guest)return rollGuest();
+  if(!signedIn)return;
   if(claimedShip){await respinShip();return;}
   if(selectedShip)return;
 
@@ -318,7 +354,9 @@ async function loadProfile(){
     serverState('Server online');
     signedIn=data.signedIn===true;
     startButton.disabled=false;
-    spinButton.hidden=!signedIn;
+    spinButton.hidden=false;
+    guest=false;guestShip=null;
+    document.getElementById('guest-note').hidden=true;
     bank=data.shards??0;
     warps=Number.isSafeInteger(data.warps)?Math.max(0,data.warps):null;
     warpPrice=Number.isSafeInteger(data.warpPrice)&&data.warpPrice>0?data.warpPrice:30;
@@ -329,9 +367,7 @@ async function loadProfile(){
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
-      paintWarp();
-      startButton.style.display='none';
-      document.getElementById('progression').hidden=true;
+      guestHangar();
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Please retry.';
       return;
     }
@@ -350,7 +386,9 @@ async function loadProfile(){
       displayUserClaims(Array.isArray(data.ownedShips)?data.ownedShips:[saved]);
       lockConfirmed();
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
-  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';serverState('Server offline');}
+  }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';serverState('Server offline');
+    if(!signedIn){guestHangar();accountStatus.textContent='Account offline · Guest only';}
+  }
 }
 logout.addEventListener('click',async()=>{
   try{
@@ -371,7 +409,7 @@ export function showBalance(balance){setBalance(balance);}
 export function refreshAccount(){return loadProfile();}
 
 export function getSelectedShip() {
-  return claimedShip;
+  return getGuestShip()||claimedShip;
 }
 
 export function setClaimedShip(ship) {

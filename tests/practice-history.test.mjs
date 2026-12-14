@@ -7,7 +7,9 @@ test('local flights never contact a server or persist account scores; every endi
  for(const src of [local,practice])assert.doesNotMatch(src,/fetch\(|sendBeacon|localStorage/);
  assert.doesNotMatch(settings,/fetch\(|sendBeacon/);
  assert.match(flight,/renderFlightReport\(\{level:state\.stage,outcome,runId,receipt:state\.reward\|\|null,stats,records\}\)/);
- assert.doesNotMatch(flight,/localSession|__abyss|Practice flight/);
+ assert.match(flight,/guest\?localSession/);
+ assert.match(flight,/if\(guest&&v.status!=='active'\)/);
+ assert.doesNotMatch(flight,/__abyss/);
  assert.match(flight,/flight\.session\.mode==='verified'\?state\.runId:null/);
  for(const outcome of ['extracted','completed','timeout','death','abandoned','interrupted'])assert.match(practice,new RegExp(outcome+':\\{title'));
 });

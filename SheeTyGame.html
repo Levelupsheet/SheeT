@@ -23,8 +23,8 @@
   <p class="hangar-sub">Hangar deck // Hull dispatch</p>
   <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
-    <p id="ship-account-status" role="status">Sign in to fly and earn SP.</p>
-    <a id="ship-login" href="/api/sheet/login?select_account=1">Sign in with Google ↗</a>
+    <p id="ship-account-status" role="status">Sign in to save progress.</p>
+    <a id="ship-login" href="/api/sheet/login?select_account=1">Sign in with Google</a>
     <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong><a style="font-size:.8em;color:inherit" href="https://www.sheethole.net/pay.html">SP bundles ↗</a></div>
     <button id="ship-logout" type="button" hidden>Sign out</button>
   </div>
@@ -35,9 +35,10 @@
     <button type="button" class="holo-rot" data-rot="-1" aria-label="Rotate ship left">⟲</button>
     <button type="button" class="holo-rot" data-rot="1" aria-label="Rotate ship right">⟳</button>
     <div id="slot" role="button" tabindex="0" aria-label="Manage ship" aria-haspopup="dialog"></div>
-    <button id="spin-button">Spin for Ship</button>
+    <button id="spin-button" hidden>Spin for Ship</button>
     <button id="claim-button" style="display:none;">Use Ship</button>
   </section>
+  <p id="guest-note" hidden>Guest flights are solo. Ships, shards and progress won’t be saved.</p>
   <div id="result"></div>
 
   <section id="progression" hidden aria-label="Hull progress">
