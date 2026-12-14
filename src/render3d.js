@@ -63,12 +63,20 @@ function build(renderer, canvas, host) {
   let launchAt = 0;
   // Graphics quality: 'saver' renders at 1x with half the particles; 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
-  let saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
+  let overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
-    setQuality(mode) { document.body.classList.remove('abyss-strained'); quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+    setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
   const pixelRatio = () => Math.max(.6, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
+    // Severe, sustained stalls on the lowest tier can break the input lease.
+    // Switch the existing presentation only. Timers, controls and rules are unchanged.
+    overload=scale<=.51 && dt>.083 ? overload+1 : Math.max(0,overload-2);
+    if(overload>=14){
+      idle(); lightweight=true; api.active=false; canvas.style.display='none';
+      document.body.classList.add('abyss-strained');
+      return;
+    }
     pace += (dt - pace) * Math.min(1, dt * 3);
     strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
     // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
@@ -79,7 +87,7 @@ function build(renderer, canvas, host) {
       if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
     }
   }
-  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; document.body.classList.remove('stage-3d'); });
+  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lightweight=false; api.active = false; canvas.style.display = 'none'; document.body.classList.remove('stage-3d'); });
   canvas.addEventListener('webglcontextrestored',()=>{
     // Three has rebuilt its GL state. Invalidate the fitted viewport and baked sky.
     nebulaTarget?.dispose(); nebulaTarget=null; api.active=true; cssW=0; last=0; paceAt=0;
@@ -967,6 +975,7 @@ function build(renderer, canvas, host) {
     const wall = paceAt ? Math.min(.1, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
     const dt = step(lastFrame);
     if (wall && lastFrame - flightClock > 800) watchPace(wall);
+    if(!api.active)return;
 
     // Player
     const p = state.player;

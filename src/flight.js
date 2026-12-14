@@ -118,6 +118,8 @@ export async function startFlight(fresh=false,joined=null){
   flight.raf=requestAnimationFrame(loop);
   const v=flight.session.frame(now,flight.paused);
   if(guest&&flight.paused)return;
+  if(flight.hadGL&&!stage3d.active)hud.toast('Lightweight graphics','#7fffe0','Flight continues');
+  flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
   present(v,now);
   const authoritative=flight.session.state;

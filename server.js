@@ -33,6 +33,7 @@ const server = createServer(async (req, res) => {
     const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
     let start = 0, end = info.size - 1, status = 200;
     if(game){headers['Cache-Control']='no-store';headers['X-Abyss-Build']='v12';headers['X-Abyss-Live']=managedIdentity()?.earning?'1':'0';}
+    if (asset && /-[A-Za-z0-9_-]{8,}\./.test(path)) headers['Cache-Control']='public, max-age=31536000, immutable';
     if (media) headers['Cache-Control'] = 'public, max-age=3600';
     if (ext === '.mp4') {
       headers['Accept-Ranges'] = 'bytes';

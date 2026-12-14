@@ -58,18 +58,47 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
     }
    }
    if(next.runId!==state.runId||next.sequence!==payload.sequence&&next.status==='active')throw Error('Stale flight response');
-   if(done)return;const arrived=performance.now();
-   sample=motionFrame(state,next,arrived-received,sample(arrived-received));received=arrived;state={...next,ship:state.ship};sequence=state.sequence;shipMotion.accept(state.player,arrived);
-   if(TERMINAL.includes(state.status)||state.status==='abandoned'){done=true;onTerminal(state);return;}
+   accept(next);
+   if(done)return;
    timer=setTimeout(poll,Math.max(0,75-(performance.now()-sentAt)));
   }catch{if(!done){done=true;onLost(state);}}
  }
- timer=setTimeout(poll,55);
+ function accept(next){
+   if(done)return;const arrived=performance.now();
+   sample=motionFrame(state,next,arrived-received,sample(arrived-received));received=arrived;state={...next,ship:state.ship};sequence=state.sequence;shipMotion.accept(state.player,arrived);
+   if(TERMINAL.includes(state.status)||state.status==='abandoned'){done=true;onTerminal(state);return;}
+ }
+ let worker=null,sent=Infinity;
+ function push(now,initial=false){
+  if(!worker||done||!initial&&now-sent<16)return;
+  const value=input(true);if(wingExtract)value.extract=true;
+  worker.postMessage({input:value,...(initial?{runId:state.runId,action:state.coop?'wing':'input',sequence}:{})});
+  sent=now;
+ }
+ function fallback(){worker?.terminate();worker=null;if(!done)timer=setTimeout(poll,0);}
+ try{
+  worker=new Worker(new URL('./pilot.worker.js',import.meta.url),{type:'module'});
+  let running=false;
+  timer=setTimeout(fallback,450);
+  worker.onerror=()=>{
+   if(!worker||done)return;
+   clearTimeout(timer);
+   if(!running)fallback();else{done=true;onLost(state);}
+  };
+  worker.onmessage=({data})=>{
+   if(!worker||done)return;
+   if(data.ready){clearTimeout(timer);running=true;push(performance.now(),true);return;}
+   if(data.lost){done=true;onLost(state);return;}
+   accept(data.state);
+   if(!done)worker.postMessage({ack:true});
+  };
+ }catch{fallback();}
  return {
   mode:'verified',loaner:state.loaner,ship:state.ship,image:shipSprite(state.ship),
   extractForWing(){wingExtract=true;},
   get state(){return state;},
   frame(now){
+   push(now);
    const visual=sample(now-received),pilot=shipMotion.step(input(),now);
    return {...visual,player:{...state.player,x:pilot.x,y:pilot.y}};
   },
@@ -77,6 +106,6 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
    const next=await send({action:'claim',runId:state.runId});
    return next.reward;
   },
-  stop(){done=true;clearTimeout(timer);abandon();}
+  stop(){done=true;worker?.terminate();worker=null;clearTimeout(timer);abandon();}
  };
 }
