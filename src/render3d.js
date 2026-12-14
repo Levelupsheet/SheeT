@@ -65,9 +65,9 @@ function build(renderer, canvas, host) {
   let launchAt = 0;
   // Graphics quality: 'saver' renders at 1x with half the particles; 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
-  let overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
+  let headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
-    setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+    setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
   const pixelRatio = () => Math.max(COARSE ? .6 : .5, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
@@ -79,11 +79,21 @@ function build(renderer, canvas, host) {
       document.body.classList.add('abyss-strained');
       return;
     }
+    // A brief overload should not keep a fast device at half resolution for
+    // the entire session. Require sustained headroom before each small rise.
+    headroom = dt < .020 ? headroom + dt : Math.max(0,headroom - dt * 3);
+    if (headroom > 6 && scale < 1) {
+      const before = pixelRatio();
+      scale = Math.min(1,scale + .125);
+      headroom = 0;
+      if(scale>=.8)document.body.classList.remove('abyss-strained');
+      if(Math.abs(pixelRatio()-before)>.02)cssW=0;
+    }
     pace += (dt - pace) * Math.min(1, dt * 3);
     strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
     // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
     if (strain > 1 && scale > .5) {
-      const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
+      headroom=0; const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
       if(scale<.72)document.body.classList.add('abyss-strained');
       if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
@@ -577,7 +587,8 @@ function build(renderer, canvas, host) {
         #include <colorspace_fragment>
       }`,
   });
-  const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, COARSE?48:80, COARSE?48:80), backMaterial);
+  const reliefPlane = new THREE.PlaneGeometry(1, 1, COARSE?48:80, COARSE?48:80);
+  const backPlane = new THREE.Mesh(reliefPlane, backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
   // The stage 2 nebula is drawn once into a texture instead of every frame.
   let nebulaTarget = null;
@@ -609,7 +620,15 @@ function build(renderer, canvas, host) {
     backMaterial.uniforms.grade.value.set(...look.grade); backMaterial.uniforms.contrast.value = look.contrast;
     backMaterial.uniforms.relief.value = reduced.matches ? 0 : look.relief;
     const playing = backVideo && backVideo.readyState >= 2 && !backVideo.paused && backVideo.videoWidth > 0 && (backVideo.currentSrc || backVideo.src || '').includes('stage' + n + '.');
-    if(useSky(level)){
+    // Stage one is a procedural field, with zero displacement. Interpolated
+    // UVs on two triangles yield the same projection as the full relief grid.
+    const warpField = backMaterial.uniforms.mode.value === 1;
+    backPlane.geometry = warpField ? quad : reliefPlane;
+    if (warpField) {
+      backMaterial.uniforms.map.value = blank;
+      backMaterial.uniforms.ready.value = 0;
+      backAspect = 16 / 9;
+    } else if(useSky(level)){
       if(skyLevel!==level){
         const image=sky(level);
         if(!skyMap){skyMap=new THREE.CanvasTexture(image);skyMap.colorSpace=THREE.SRGBColorSpace;}
@@ -1015,7 +1034,7 @@ function build(renderer, canvas, host) {
       if (novaSeq || state.novaSeq === 1) { wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.6, 0xffe27a, 1); ring(gx(pilot.x), gy(pilot.y), 30, 600, 0xfff2c0, .8); burst(gx(pilot.x), gy(pilot.y), 500, 0xffe9a0, .6); shake = 1; }
       novaSeq = state.novaSeq;
     }
-    const wall = paceAt ? Math.min(.1, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
+    const wall = paceAt ? Math.min(.25, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
     const dt = step(lastFrame);
     if (wall && lastFrame - flightClock > 800) watchPace(wall);
     if(!api.active)return;

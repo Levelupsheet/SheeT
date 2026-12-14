@@ -189,3 +189,9 @@ body.approaching #hud-banner{top:max(130px,19%)}
 @media(max-height:635px){
  body.approaching #hud-banner:not([hidden]){display:none}
 }
+
+#pauseMenu .frame-result{margin:4px 0 10px;color:#9adcec;font:600 12px/1.35 system-ui;font-variant-numeric:tabular-nums}
+
+/* Keep the input surface interactive. A stale fallback frame must not
+   cover a restored WebGL context or a return from lightweight mode. */
+body.stage-3d #gameCanvas{opacity:0}

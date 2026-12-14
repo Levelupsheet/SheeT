@@ -12,6 +12,7 @@ import {createVerifiedSession} from './authority-client.js';
 import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practice-run.js';
 
 import {openSheet,paintRecords} from './menus.js';
+import {frameMeter} from './frame-meter.js';
 import {routes,takeOff} from './landing.js';
 import {localSession} from './local-session.js';
 import {refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
@@ -29,6 +30,7 @@ export async function startFlight(fresh=false,joined=null){
  const canvas=$('gameCanvas'),hud=createHud();
  const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0};
  current=flight;
+ const timing=frameMeter();
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
   onExtractHold:()=>{audio.playClick();},onPause:()=>togglePause()});
  try{
@@ -71,6 +73,12 @@ export async function startFlight(fresh=false,joined=null){
   const want=force??!flight.paused;
   $('pause-kicker').textContent=guest?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
   $('pause-note').textContent=guest?'Solo flight paused.':'Your live flight keeps running while this menu is open.';
+  if(want){
+   const report=$('flight-rate');
+   report.textContent=timing.read(stage3d.active?'3D WebGL':'Canvas');
+   report.hidden=!report.textContent;
+  }
+  timing.reset();
   if(want){route.pause(flight.session.state);const queue=$('pause-queue');if(queue){queue.hidden=!match.toggle;queue.textContent=match.searching?.()?'Leave co-op queue':'Join co-op queue';}flight.paused=true;controls.release();audio.stopHum();openSheet('pauseMenu');document.body.classList.add('flight-paused');}
   else{flight.paused=false;pauseMenu.open&&pauseMenu.close();document.body.classList.remove('flight-paused');}
  }
@@ -143,7 +151,7 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done||flight.planet||flight.paused||match.searching?.())return;
   const s=flight.session.state;
   if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop||s.extract)return;
-  flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  timing.reset();flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{
@@ -164,6 +172,8 @@ export async function startFlight(fresh=false,joined=null){
   flight.raf=requestAnimationFrame(loop);
   const v=flight.session.frame(now,flight.paused);
   if(guest&&flight.paused)return;
+  if(flight.hadGL!==stage3d.active)timing.reset();
+  if(!flight.paused&&!document.hidden)timing.sample(now);
   if(flight.hadGL&&!stage3d.active)hud.toast('Lightweight graphics','#7fffe0','Flight continues');
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}

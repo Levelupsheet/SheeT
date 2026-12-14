@@ -4,7 +4,7 @@ import {TICK_HZ} from './abyss-simulation.js';
 export function approach(returnedStage=0){
  let stage=0,closed=returnedStage,deadline=0,pausedAt=null;
  const cancel=()=>{closed=stage;deadline=0;pausedAt=null;};
- function update(now,s,eligible,paused){
+ function update(now,s,eligible,paused,visible=true){
   const e=s.encounter;
   if(!e||e.phase!=='choice'||s.extract||s.status!=='active'){
    if(stage)cancel();
@@ -21,8 +21,12 @@ export function approach(returnedStage=0){
   // Never shorten a countdown after joining late or opening a live-flight menu.
   // Leave 750 ms to send the landing request before the next wave.
   const remaining=(e.until-s.tick)*1000/TICK_HZ;
+  const required=deadline?Math.max(0,deadline-now):6000;
+  if(remaining<required+750){cancel();return null;}
+  // Present T−06 first. A slow first draw must not consume the pilot's
+  // cancellation time before the button is visible.
+  if(!deadline&&!visible)return {stage,seconds:6};
   if(!deadline)deadline=now+6000;
-  if(remaining<Math.max(0,deadline-now)+750){cancel();return null;}
   const seconds=Math.ceil((deadline-now)/1000);
   if(seconds<=0){cancel();return {stage,seconds:0};}
   return {stage,seconds};

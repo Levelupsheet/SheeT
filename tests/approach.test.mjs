@@ -30,3 +30,14 @@ test('last instant cancellation, returned visits and authority changes cannot tr
  }
  assert.equal(approach(1).update(1,sample(),true,false),null);
 });
+test('a delayed first paint does not spend the time to cancel landing',()=>{
+ const c=approach(),s=sample();
+ assert.equal(c.update(0,s,true,false,false).seconds,6);
+ assert.equal(c.update(431,s,true,false,true).seconds,6);
+ assert.equal(c.update(6000,s,true,false,true).seconds,1);
+ assert.equal(c.update(6430,s,true,false,true).seconds,1);
+ assert.deepEqual(c.update(6431,s,true,false,true),{stage:1,seconds:0});
+ const late=approach();
+ assert.equal(late.update(0,s,true,false,false).seconds,6);
+ assert.equal(late.update(9100,sample(1,992),true,false,true),null);
+});

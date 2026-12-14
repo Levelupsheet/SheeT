@@ -104,7 +104,8 @@ export function routes({land,advance,returnedStage,holding}){
   pause(s){clock.update(performance.now(),s,true,true);hide();},
   update(s,solo,paused,now){
    const eligible=enabled&&solo;
-   const offer=clock.update(now,s,eligible,paused||document.hidden);
+   const visible=!prompt.hidden&&!orbitOnly&&stage===s.encounter?.cleared;
+   const offer=clock.update(now,s,eligible,paused||document.hidden,visible);
    stage=s.encounter?.cleared;
    // Co-op follows the shared clock. When landing is unavailable a solo pilot
    // can still skip the remaining quiet interval or use the dock to extract.

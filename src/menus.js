@@ -55,5 +55,10 @@ export function paintRecords(){
 paintRecords();
 
 // Graphics quality drives the 3D stage's resolution and particle density.
-stage3d.setQuality(settings.quality);
-onSettings(next=>stage3d.setQuality(next.quality));
+let graphics=settings.quality;
+stage3d.setQuality(graphics);
+onSettings(next=>{
+ if(next.quality===graphics)return;
+ graphics=next.quality;
+ stage3d.setQuality(graphics);
+});
