@@ -1266,3 +1266,15 @@ html body #startScreen #progression[hidden],#guest-note[hidden],#pause-queue[hid
 html body #startScreen #guest-note{margin:4px auto 8px;max-width:34ch;color:#bcdae8;font:500 13px/1.45 system-ui;text-align:center}
 html body #startScreen:has(#guest-note:not([hidden])) #holo-bay #spin-button:not([hidden]){min-height:46px!important;min-width:190px;background:linear-gradient(120deg,#85fff1,#55cfff)!important;color:#072039!important;font:800 16px/1.2 system-ui!important}
 html body #startScreen:has(#guest-note:not([hidden])) #startButton::before{content:'SOLO FLIGHT'!important}
+
+.planet-surface{position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;background:#030916;border:0}
+.planet-route{position:fixed;z-index:900;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,360px);max-height:88dvh;overflow:auto;box-sizing:border-box;color:#eaf9ff;padding:18px;border:1px solid #64d8ef70;background:linear-gradient(125deg,#102036fa,#080b20fa);border-radius:18px;box-shadow:0 18px 55px #000b;text-align:left;font:14px/1.5 system-ui}
+.planet-route[hidden],.planet-route [hidden]{display:none!important}
+.planet-route small{color:#71f7ff;text-transform:uppercase;letter-spacing:1.2px;font:700 11px monospace}
+.planet-route h2{margin:5px 0;font:800 29px system-ui;color:#effaff}
+.planet-route p{margin:6px 0;color:#c5d9ef}
+.planet-route button,.planet-route select{background:#162d46;color:#eafbff;box-shadow:none;margin:7px 0 0;padding:0 10px;font:700 14px system-ui;border:1px solid #88b5db58;border-radius:10px;min-height:44px;width:100%;cursor:pointer;touch-action:manipulation}
+.planet-route div{display:flex;gap:8px}
+.planet-route button.go{background:#7af5ff;color:#051527}
+.planet-route button:disabled{opacity:.48}
+@media(max-height:450px){.planet-route{padding:10px 16px;width:min(92vw,510px)}.planet-route h2{font-size:22px}.planet-route p{font-size:13px}.planet-route select{width:60%}.planet-route button.go{width:37%;margin-left:3%}}

@@ -1,11 +1,12 @@
 // Local guest flight: the shared simulation stepped in the browser at a fixed 60 Hz.
 // Nothing here is sent anywhere; scores stay on this device.
-import {createSimulation,stepSimulation,publicState,TICK_HZ} from './abyss-simulation.js';
+import {enableEncounters,createSimulation,stepSimulation,publicState,TICK_HZ} from './abyss-simulation.js';
 const STEP=1000/TICK_HZ;
 const lists=['enemies','bullets','missiles','enemyBullets','shards','powerups'];
 export function localSession(ship,input,seed=(globalThis.crypto.getRandomValues(new Uint32Array(1))[0]>>>0)||1){
  const sim=createSimulation(seed,ship.color);
- let acc=0,last=0,prev=publicState(sim),next=prev;
+ if(import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1')enableEncounters(sim);
+ let advance=false,warp=false,acc=0,last=0,prev=publicState(sim),next=prev;
  // Render one step behind and blend, so motion stays smooth at any refresh rate.
  function blend(a,b,k){
   if(k>=.999||a.tick===b.tick)return b;
@@ -24,14 +25,17 @@ export function localSession(ship,input,seed=(globalThis.crypto.getRandomValues(
   return out;
  }
  return {
-  mode:'local',image:ship.image,sim,
+  mode:'local',image:ship.image,sim,proceed(){advance=true;},extractForWing(){warp=true;},
   get state(){return next;},
   frame(now,paused){
    if(!last)last=now;
    const dt=Math.min(now-last,100);last=now;
    if(paused)return blend(prev,next,1);
    acc+=dt;let steps=0;
-   while(acc>=STEP&&steps<6&&sim.status==='active'){stepSimulation(sim,input());acc-=STEP;steps++;
+   while(acc>=STEP&&steps<6&&sim.status==='active'){const command=input();
+    if(advance)command.use='continue';
+    if(warp)command.extract=true;
+    advance=warp=false;stepSimulation(sim,command);acc-=STEP;steps++;
     // Only the last two steps can be presented. Never omit a simulation tick.
     if(acc<2*STEP||steps>=5||sim.status!=='active'){prev=next;next=publicState(sim);}}
    if(steps===6)acc=0;

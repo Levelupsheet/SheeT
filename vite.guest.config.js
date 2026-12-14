@@ -17,6 +17,15 @@ export default defineConfig({
           }
         }
       }
+      if(process.env.VITE_ABYSS_PLANET==='1'){
+        if(!process.env.SHEETY_ORBIT_DIST||process.env.VITE_ABYSS_ENCOUNTERS!=='1')throw Error('Build Orbit and enable encounters before packaging Kestrel IX');
+        const orbit=resolve(process.env.SHEETY_ORBIT_DIST);
+        await cp(resolve(orbit,'planet.html'),resolve(dir,'orbit','planet.html'));
+        for(const file of await readdir(resolve(orbit,'assets'))){
+          if(/^(?:hull-|renderer-|planet-)[\w-]+\.(?:js|css|glb)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
+        }
+        await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
+      }
       // Home-screen install: manifest and app icons.
       await copyFile(resolve('public','manifest.webmanifest'), resolve(dir,'manifest.webmanifest'));
       await cp(resolve('public','icons'), resolve(dir,'icons'), { recursive: true });

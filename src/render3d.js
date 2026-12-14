@@ -1,3 +1,4 @@
+import {sentinelArt} from './sentinel-art.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
 // existing engine; this module only draws the state it is handed each frame.
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
@@ -116,6 +117,15 @@ function build(renderer, canvas, host) {
   }
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true;
   const sprites = new Map();
+  function encounterHull(kind) {
+    const key='sentinel/'+kind;
+    if(!sprites.has(key)){
+      const surface=sentinelArt(kind);if(!surface)return null;
+      const texture=new THREE.CanvasTexture(surface);texture.colorSpace=THREE.SRGBColorSpace;
+      sprites.set(key,{texture,aspect:1,ready:true,hull:null,bounds:FULL_BOUNDS});
+    }
+    return sprites.get(key);
+  }
   function spritePath(source) {
     if (!source) return '';
     try { return new URL(source, location.href).pathname; } catch { return String(source); }
@@ -713,6 +723,14 @@ function build(renderer, canvas, host) {
   world.add(wingMarker);
   const playerShip = ships.take(); playerShip.visible = false; playerShip.renderOrder = 3;
   const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
+  const warnings=[0,1].map(()=>{
+    const marker=new THREE.Mesh(new THREE.PlaneGeometry(70,1280),new THREE.MeshBasicMaterial({color:0xff6b22,transparent:true,opacity:.32,depthWrite:false}));
+    world.add(marker);marker.visible=false;return marker;
+  });
+  const satellites=Array.from({length:7},()=>{
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.77,1,32),additive(new THREE.MeshBasicMaterial({color:0xffcd70,side:THREE.DoubleSide})));
+    ring.visible=false;world.add(ring);return ring;
+  });
   const bossShip = ships.take(); bossShip.visible = false;
   const bossGlow = glows.take(); bossGlow.visible = false;
   // Laser beam: a hot core with a coloured sheath that crawls upward.
@@ -1147,6 +1165,19 @@ function build(renderer, canvas, host) {
 
     // Boss
     const b = state.boss;
+    for(let i=0;i<satellites.length;i++){
+      const m=satellites[i],n=b?.nodes?.[i],seg=b?.segments?.[i-2];
+      const field=i===6&&b?.major&&(b.open||b.guarded||b.warning?.mode==='well');
+      m.visible=!!(field||n?.hp||seg);if(!m.visible)continue;
+      const r=field?b.width*.66:seg?40-(i-2)*6:25;
+      m.position.set(gx(field?b.x+b.width/2:seg?seg.x:n.x+23),gy(field?b.y+b.height/2:seg?seg.y:n.y+23),field?-6:3);
+      m.material.color.setHex(field?(b.open?0x44ffdb:b.guarded?0xb989ff:0xff9442):seg&&!b.echo?0x78cdff:0xffbf67);
+      m.scale.setScalar(r);
+    }
+    for(let i=0;i<warnings.length;i++){
+      const x=b?.warning?.lanes[i],m=warnings[i];m.visible=Number.isFinite(x);
+      if(m.visible){m.position.set(gx(x),0,-4);m.material.opacity=reduced.matches?.36:.28+.09*Math.sin(clock*11);}
+    }
     if (b) {
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
       const drift = bossState ? cx - bossState.cx : 0;
@@ -1156,10 +1187,11 @@ function build(renderer, canvas, host) {
       bossState.roll += (Math.max(-1, Math.min(1, drift * .4)) - bossState.roll) * .08;
       const art = b.art || 'enemyBlack5.png', ratio = b.hp / (b.maxHP || 300), saucer = b.kind === 'warden';
       bossShip.visible = true; bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
-      const fit = fitHull(sprite('/Sprites/' + art, 512), b.width, b.height, false);
+      const record=(state.encounter&&encounterHull(b.kind))||sprite('/Sprites/'+art,512);
+      const fit = fitHull(record, b.width, b.height, false);
       bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
       bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
-      aimShip(bossShip, sprite('/Sprites/' + art, 512), rimColor, bossState.flash * .7);
+      aimShip(bossShip, record, rimColor, bossState.flash * .7);
       bossGlow.visible = true; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
@@ -1211,6 +1243,7 @@ function build(renderer, canvas, host) {
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
+    for(const m of warnings)m.visible=false;
     coreRing.visible = burnWall.visible = false; bossState = null;
   }
   // Menu: turn the chosen ship in 3D inside its frame.

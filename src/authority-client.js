@@ -24,7 +24,8 @@ export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+s
 // presentation of the latest verified snapshot; the snapshot itself is never altered.
 export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joined}){
  if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
- let wingExtract=false;
+ let wingExtract=false,forward=false;
+ const move=()=>{const v=input(true);if(forward){v.use="continue";forward=false;}return v;};
  let state=joined??await send({action:'start',requestId:requestId(),...(fresh?{fresh:true}:{})}),sequence=state.sequence,done=false,timer=0;
  if(state.version!==RULES_VERSION){
   // The flight server is on different rules (mid-update). Release its run and
@@ -42,6 +43,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
  }
  async function poll(){
   if(done)return;const sentAt=performance.now();const payload={action:'input',runId:state.runId,sequence:sequence+1,input:input(true)};
+  if(forward){payload.input.use="continue";forward=false;}
   if(state.coop)payload.action='wing';
   if(wingExtract)payload.input.extract=true;
   try{
@@ -57,6 +59,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
      if(done)return;
     }
    }
+   if(done)return;
    if(next.runId!==state.runId||next.sequence!==payload.sequence&&next.status==='active')throw Error('Stale flight response');
    accept(next);
    if(done)return;
@@ -71,7 +74,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
  let worker=null,sent=Infinity;
  function push(now,initial=false){
   if(!worker||done||!initial&&now-sent<16)return;
-  const value=input(true);if(wingExtract)value.extract=true;
+  const value=move();if(wingExtract)value.extract=true;
   worker.postMessage({input:value,...(initial?{runId:state.runId,action:state.coop?'wing':'input',sequence}:{})});
   sent=now;
  }
@@ -106,6 +109,8 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
    const next=await send({action:'claim',runId:state.runId});
    return next.reward;
   },
-  stop(){done=true;worker?.terminate();worker=null;clearTimeout(timer);abandon();}
+  proceed(){if(!state.coop)forward=true;},
+  suspend(){done=true;worker?.terminate();worker=null;clearTimeout(timer);},
+  stop(){if(done&&state.status==='active')return;done=true;worker?.terminate();worker=null;clearTimeout(timer);abandon();}
  };
 }

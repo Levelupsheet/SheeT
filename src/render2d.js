@@ -1,3 +1,4 @@
+import {sentinelArt} from './sentinel-art.js';
 // Fallback renderer for devices without WebGL. Draws the same public flight state
 // the 3D stage receives, in world coordinates fitted to the canvas.
 import {shardArt} from './shard-art.js';
@@ -63,7 +64,31 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  const p=state.player;
  if(state.beam&&p){const g=ctx.createLinearGradient(state.beam.x-state.beam.width/2,0,state.beam.x+state.beam.width/2,0);g.addColorStop(0,'rgba(255,60,120,0)');g.addColorStop(.5,'rgba(255,230,240,.95)');g.addColorStop(1,'rgba(255,60,120,0)');ctx.fillStyle=g;ctx.fillRect(state.beam.x-state.beam.width/2,0,state.beam.width,p.y);}
  const b=state.boss;
- if(b){draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
+ if(b?.warning){
+  ctx.fillStyle='rgba(255,117,51,.31)';ctx.strokeStyle='#ffcf74';ctx.lineWidth=3;
+  for(const x of b.warning.lanes){ctx.fillRect(x-35,0,70,HEIGHT);ctx.strokeRect(x-35,0,70,HEIGHT);}
+ }
+ if(b?.major){
+  ctx.save();ctx.lineWidth=6;
+  for(const [i,seg] of b.segments.entries()){
+   const r=40-i*6;ctx.strokeStyle=b.echo?'#fdc054':'#78cdff';ctx.fillStyle='#0e204a';
+   ctx.beginPath();ctx.arc(seg.x,seg.y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.drawImage(sentinelArt(b.kind),seg.x-r*.8,seg.y-r*.8,r*1.6,r*1.6);
+  }
+  for(const n of b.nodes)if(n.hp){
+   ctx.strokeStyle='#ffbf67';ctx.beginPath();ctx.arc(n.x+23,n.y+23,23,0,Math.PI*2);ctx.stroke();
+   ctx.fillStyle='#f4c857';ctx.fillRect(n.x+10,n.y+10,26,26);ctx.fillRect(n.x,n.y-9,46*n.hp/12,4);
+  }
+  if(b.open||b.guarded||b.warning?.mode==='well'){
+   ctx.strokeStyle=b.open?'#44ffdb':b.guarded?'#b989ff':'#ff9442';
+   ctx.beginPath();ctx.ellipse(b.x+b.width/2,b.y+b.height/2,b.width*.63,b.height*.6,0,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+ }
+ if(b){
+  const art=state.encounter&&sentinelArt(b.kind);
+  if(art)ctx.drawImage(art,b.x,b.y,b.width,b.height);
+  else draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
   ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);}
  if(state.ally){
   const a=state.ally;draw(ctx,a.image,a.x,a.y,a.width,a.height);

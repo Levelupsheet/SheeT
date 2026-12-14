@@ -1,4 +1,5 @@
 // Guest service. Historical database and wallet handlers are archived in Git at 023c53b.
+import {createGzip} from 'node:zlib';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -10,28 +11,40 @@ const identity=abyssIdentity();
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'dist-guest');
 await stat(join(root, 'SheeTyGame.html'));
-const types = { '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
+const types = { '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  const planet=path==='/orbit/planet.html';
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; manifest-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+(planet?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'");
   if (path.startsWith('/api/sheet/')) return identity(req,res);
   if (path.startsWith('/api/')) { res.writeHead(410).end(); return; }
   if (!['HEAD','GET'].includes(req.method)) { res.writeHead(405, {Allow:'GET, HEAD'}).end(); return; }
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
   const game = path === '/' || path === '/SheeTyGame.html';
-  const asset = /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg)$/.test(path);
+  const bundle=/^\/orbit\/assets\/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|glb)$/.test(path);
+  const asset = bundle || /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg)$/.test(path);
   if (/^\/Sounds\/Sonic(?:-audio)?\./i.test(path)) { res.writeHead(404).end(); return; }
   const media = path==='/manifest.webmanifest' || /^\/icons\/abyss-[\w-]+\.png$/.test(path) || path==='/Sprites/sheet-icon.svg' || /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
-  if (!(game || asset || media)) { res.writeHead(404).end(); return; }
+  if (!(game || asset || media || planet)) { res.writeHead(404).end(); return; }
   const file = join(root, game ? 'SheeTyGame.html' : path);
   try {
     const info = await stat(file);
     if (!info.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(file).toLowerCase();
     const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
+    if(bundle&&ext!=='.glb'&&!req.headers.range){
+      headers.Vary='Accept-Encoding';
+      if(/(?:^|,)[ ]*gzip(?:,|$)/.test(req.headers['accept-encoding']||'')){
+        delete headers['Content-Length'];headers['Content-Encoding']='gzip';
+        headers['Cache-Control']='public, max-age=31536000, immutable';res.writeHead(200,headers);
+        if(req.method==='HEAD')return res.end();
+        return await pipeline(createReadStream(file),createGzip({level:2}),res);
+      }
+    }
     let start = 0, end = info.size - 1, status = 200;
+    if(planet)headers['Cache-Control']='no-store';
     if(game){headers['Cache-Control']='no-store';headers['X-Abyss-Build']='v12';headers['X-Abyss-Live']=managedIdentity()?.earning?'1':'0';}
     if (asset && /-[A-Za-z0-9_-]{8,}\./.test(path)) headers['Cache-Control']='public, max-age=31536000, immutable';
     if (media) headers['Cache-Control'] = 'public, max-age=3600';

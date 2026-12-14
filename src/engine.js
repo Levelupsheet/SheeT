@@ -1,5 +1,6 @@
 // Abyss entry point: the Start button launches a flight. Rules live in
 // abyss-simulation.js, the flight loop in flight.js.
+import {recoverVisit} from './landing.js';
 import {authorityPreviewAllowed} from './authority-client.js';
 import {getSelectedShip,getGuestShip} from './shipSelector.js';
 import {loadShipImage} from './ship-image.js';
@@ -19,7 +20,8 @@ startButton.addEventListener('click',async()=>{
   const ship=getSelectedShip();
   if(!ship){status().textContent='Confirm a ship first.';return;}
   await loadShipImage(new Image(),ship.image);
-  if(!document.hidden)await startFlight(startButton.dataset.fresh==='true');
+  const recovered=!getGuestShip()?await recoverVisit():null;
+  if(!document.hidden)await startFlight(startButton.dataset.fresh==='true',recovered);
  }catch(error){
   console.error('Abyss startup failed',error);
   document.body.classList.remove('playing');

@@ -62,7 +62,17 @@ export function createHud(){
    set(el.ammo,'textContent',String(s.ammo));
    style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
    set(el.ammoFill.dataset,'level',s.ammo<=s.maxAmmo*.15?'low':'ok');
-   if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
+   if(s.encounter){
+    const e=s.encounter,warning=s.boss?.warning;
+    const hints={fan:'Fan · evade',swarm:'Drone launch',ring:'Shockwave',lance:'Lance · move sideways',well:'Gravity well · move sideways',solar:'Heat lanes · shift',rift:'Rift pulse',void:'Twin lanes · shift'};
+    const message=warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
+    const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
+    if(message||waiting[e.phase]){
+     set(el.stageName,'textContent',message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
+     style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
+     set(el.quota.dataset,'mode','boss');
+    }else if(s.quota){set(el.stageName,'textContent',s.stageName+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
+   }else if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
@@ -85,7 +95,7 @@ export function createHud(){
    set(immune,'disabled',s.immuneSeconds>0);
    set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
    set(warp,'hidden',!s.warp);
-   set(warp,'disabled',!s.warp);
+   set(warp,'disabled',!s.warp||!!s.encounter&&s.encounter.phase!=='choice');
    set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
