@@ -4,8 +4,9 @@ import { stage3d } from './render3d.js';
 
 if (stage3d.active) {
   const follow = () => {
-    requestAnimationFrame(follow);
+    queued=false;
     if (!stage3d.active || document.body.classList.contains('playing')) { document.body.classList.remove('hangar-3d'); return; }
+    resume();
     const slot = document.getElementById('slot'), image = slot?.querySelector('img');
     const rect = image && slot.getClientRects().length ? slot.getBoundingClientRect() : null;
     const shown = Boolean(rect && rect.bottom > 0 && rect.top < window.innerHeight && !document.querySelector('dialog[open]'));
@@ -14,7 +15,11 @@ if (stage3d.active) {
     document.body.classList.toggle('ship-confirmed', document.getElementById('startButton').style.display !== 'none');
     stage3d.showcase(shown ? image.currentSrc || image.src : null, rect);
   };
-  requestAnimationFrame(follow);
+  let queued=false;
+  function resume(){if(!queued){queued=true;requestAnimationFrame(follow);}}
+  new MutationObserver(()=>{if(!document.body.classList.contains('playing'))resume();})
+   .observe(document.body,{attributes:true,attributeFilter:['class']});
+  resume();
   // Drag the ship (or use the arrows) to turn it on its pad. A drag never opens the
   // ship manager; a plain tap still does.
   const slot = document.getElementById('slot');

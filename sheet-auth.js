@@ -1,3 +1,17 @@
+import {gzip} from 'node:zlib';
+import {promisify} from 'node:util';
+const compress=promisify(gzip);
+// Forward the trusted internal snapshot directly. Avoid parsing and serializing
+// it again on the proxy. Compress only flight data, never tokens or sign-in.
+export async function flightResponse(req,res,response){
+ const bytes=Buffer.from(await response.arrayBuffer());
+ const headers={'Content-Type':'application/json','Cache-Control':'no-store',Vary:'Accept-Encoding'};
+ const encoded=bytes.length>1024 && response.status===200 &&
+  (req.headers['accept-encoding']||'').split(',').some(v=>/^gzip$/i.test(v.trim()));
+ const body=encoded?await compress(bytes,{level:1}):bytes;
+ if(encoded)headers['Content-Encoding']='gzip';
+ res.writeHead(response.status,headers);res.end(body);
+}
 import {createHash,randomBytes} from 'node:crypto';
 const random=()=>randomBytes(32).toString('base64url');
 const hash=value=>createHash('sha256').update(value).digest('base64url');
@@ -65,6 +79,7 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         const body=await readJson(req);
         if(!body)return reply(res,400,{error:'Invalid input'});
         const response=await exchange('abyss-authority','POST',body,session);
+        if(['input','wing','watch'].includes(body.action)&&response.arrayBuffer)return await flightResponse(req,res,response);
         return reply(res,response.status,await response.json());
       }
       if(path==='/api/sheet/practice')return reply(res,410,{error:'Score submission retired'});

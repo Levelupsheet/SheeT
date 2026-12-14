@@ -65,8 +65,8 @@ function build(renderer, canvas, host) {
   // and steps the resolution down only if this device cannot hold a steady frame rate.
   let saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
-    setQuality(mode) { quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => Math.max(.75, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
+    setQuality(mode) { document.body.classList.remove('abyss-strained'); quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+  const pixelRatio = () => Math.max(.6, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
     pace += (dt - pace) * Math.min(1, dt * 3);
@@ -75,10 +75,17 @@ function build(renderer, canvas, host) {
     if (strain > 1 && scale > .5) {
       const before = pixelRatio(); scale = Math.max(.5, scale * .78); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
+      if(scale<.72)document.body.classList.add('abyss-strained');
       if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
     }
   }
-  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; });
+  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); api.active = false; canvas.style.display = 'none'; document.body.classList.remove('stage-3d'); });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    // Three has rebuilt its GL state. Invalidate the fitted viewport and baked sky.
+    nebulaTarget?.dispose(); nebulaTarget=null; api.active=true; cssW=0; last=0; paceAt=0;
+    if(running)document.body.classList.add('stage-3d');
+    if(!running && !loop)loop=requestAnimationFrame(idleLoop);
+  });
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 6000);
@@ -1048,7 +1055,7 @@ function build(renderer, canvas, host) {
       const [heat, color] = weaponColor(b.kind || 'blaster', b.level || 1), r = boltEnter(color, heat)();
       r.plasma = b.kind === 'plasma';
       // The bolt texture already has a feathered edge. Skip the second pass on mobile.
-      if(!r.plasma && (saver || (COARSE && quality==='auto')))r.halo.visible=false; if (r.plasma) r.mesh.material.map = glowMap;
+      if(!r.plasma && (saver || scale<.8 || (COARSE && quality==='auto')))r.halo.visible=false; if (r.plasma) r.mesh.material.map = glowMap;
       return r;
     }, (r, b) => {
       r.cx = b.x + b.width / 2; r.cy = b.y + b.height / 2;
@@ -1175,7 +1182,6 @@ function build(renderer, canvas, host) {
     poseCamera(dt);
     placeBackdrop(state.core);
     renderer.render(scene, camera);
-    if (!loop) loop = requestAnimationFrame(idleLoop);
   }
   function idle() {
     if (!running) return;
@@ -1185,7 +1191,9 @@ function build(renderer, canvas, host) {
       for (let i = 0; i < 4; i++) burst(x + (random() - .5) * 50, y + (random() - .5) * 50, 130 + random() * 90, 0xffffff, .5 + random() * .3);
       ring(x, y, 20, 320, 0xffb070, .8); spray(x, y, 60, 380, 0xff9a4a, 9, .9); shards(x, y, 90, 0x55606e, 9);
     }
-    running = false; pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
+    running = false;
+    if(!loop && api.active)loop=requestAnimationFrame(idleLoop);
+    pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
     clear(enemies, enemyLeave); clear(shots, boltLeave); clear(hostile, boltLeave);
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
     clear(loot, r => crystals.give(r.mesh)); clear(rockets, boltLeave);
@@ -1207,8 +1215,8 @@ function build(renderer, canvas, host) {
   function idleLoop(now) {
     loop = 0;
     if (!api.active || document.hidden) return;
-    const playing = running && now - lastFrame < 120;
-    if (playing) { loop = requestAnimationFrame(idleLoop); return; }
+    // A slow GPU frame is still a flight. Only one loop may draw this canvas.
+    if (running && document.body.classList.contains('playing')) return;
     if (running && !document.body.classList.contains('playing')) idle();
     if(showcaseShip&&!launchAt&&now-lastShowcase<(saver?50:32)){
       loop=requestAnimationFrame(idleLoop);return;

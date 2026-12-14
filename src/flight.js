@@ -117,6 +117,7 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done)return;
   flight.raf=requestAnimationFrame(loop);
   const v=flight.session.frame(now,flight.paused);
+  if(guest&&flight.paused)return;
   if(guest&&v.status!=='active'){void finish(v);return;}
   present(v,now);
   const authoritative=flight.session.state;
@@ -130,7 +131,7 @@ export async function startFlight(fresh=false,joined=null){
   pauseButton.removeEventListener('click',onPause);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
   pauseMenu.removeEventListener('click',onPauseAction);pauseMenu.removeEventListener('cancel',onCancel);
   for(const id of ['settingsSheet','codexSheet'])if($(id)?.open)$(id).close();
-  if(pauseMenu.open)pauseMenu.close();document.body.classList.remove('flight-paused','verified-flight');
+  if(pauseMenu.open)pauseMenu.close();document.body.classList.remove('flight-paused','verified-flight','abyss-strained');
   if(silent)return;
   const outcome=state.status==='active'?'abandoned':state.status;
   if(outcome==='extracted'||outcome==='completed'){audio.playExtractDone();haptic([40,30,120]);}

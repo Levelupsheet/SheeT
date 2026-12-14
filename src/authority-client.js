@@ -7,10 +7,10 @@ import {TERMINAL,RULES_VERSION} from './abyss-simulation.js';
 export const authorityPreviewAllowed=()=>rewardFlightsEnabled();
 export async function send(input){
  // Older Safari has no AbortSignal.timeout; build the same deadline by hand.
- const limit=input.action==='claim'?6500:5000,abort=new AbortController(),timer=setTimeout(()=>abort.abort(),limit);
- let res;try{res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:abort.signal});}finally{clearTimeout(timer);}
+ const limit=input.action==='claim'?6500:['input','wing'].includes(input.action)?850:5000,abort=new AbortController(),timer=setTimeout(()=>abort.abort(),limit);
+ let res;try{res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:abort.signal});
  if(!res.ok){const error=new Error('Flight server unavailable ('+res.status+')');error.status=res.status;throw error;}
- return res.json();
+ return await res.json();}finally{clearTimeout(timer);}
 }
 function requestId(){
  if(crypto.randomUUID)return crypto.randomUUID();
@@ -45,14 +45,26 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
   if(state.coop)payload.action='wing';
   if(wingExtract)payload.input.extract=true;
   try{
-   let next;try{next=await send(payload);}catch(e){if(e.status===429)await new Promise(r=>setTimeout(r,80));next=await send(payload);}
+   // Retry only a transient failure, with the exact sequence and input.
+   // A five-second fetch timeout used to outlive the two-second lease.
+   let next;
+   for(let retry=0; ; retry++){
+    try{next=await send(payload);break;}
+    catch(e){
+     if(done)return;
+     if(retry>=2||performance.now()-sentAt>1150||e.status<500&&e.status!==429)throw e;
+     await new Promise(r=>setTimeout(r,e.status===429?55:35*(retry+1)));
+     if(done)return;
+    }
+   }
+   if(next.runId!==state.runId||next.sequence!==payload.sequence&&next.status==='active')throw Error('Stale flight response');
    if(done)return;const arrived=performance.now();
    sample=motionFrame(state,next,arrived-received,sample(arrived-received));received=arrived;state={...next,ship:state.ship};sequence=state.sequence;shipMotion.accept(state.player,arrived);
    if(TERMINAL.includes(state.status)||state.status==='abandoned'){done=true;onTerminal(state);return;}
    timer=setTimeout(poll,Math.max(0,75-(performance.now()-sentAt)));
   }catch{if(!done){done=true;onLost(state);}}
  }
- timer=setTimeout(poll,0);
+ timer=setTimeout(poll,55);
  return {
   mode:'verified',loaner:state.loaner,ship:state.ship,image:shipSprite(state.ship),
   extractForWing(){wingExtract=true;},

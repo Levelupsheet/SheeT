@@ -20,7 +20,13 @@ function sprite(path){
 }
 function draw(ctx,path,x,y,w,h){const img=sprite(path);if(img.complete&&img.naturalWidth)ctx.drawImage(img,x,y,w,h);}
 
+let slowSince=0,lastFrame=0;
 export function render2d(canvas,state,shipImage,now=performance.now()){
+ if(now-lastFrame>35 && now-lastFrame<300){
+  if(!slowSince)slowSince=now;
+  if(now-slowSince>1200&&!document.body.classList.contains('abyss-strained'))document.body.classList.add('abyss-strained');
+ }else if(now-lastFrame<24||now-lastFrame>300)slowSince=0;
+ lastFrame=now;
  const ctx=canvas.getContext('2d');
  const rect=canvas.getBoundingClientRect(),w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height));
  if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;

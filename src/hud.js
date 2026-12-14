@@ -45,6 +45,8 @@ export function createHud(){
   update(s){
    // Interpolation changes positions between server snapshots, not instruments.
    if(Number.isFinite(s.tick)&&last.tick===s.tick)return;
+   if(s.tick>last.tick&&s.tick-last.tick<4&&s.player.hp===last.hp&&s.stage===last.stage&&
+      s.extractReady===last.ready&&!!s.extract===last.charging&&s.boss?.phase===last.phase)return;
    set(el.score,'textContent',s.score.toLocaleString());
    set(el.stage,'textContent',String(s.stage));
    set(el.seconds,'textContent',String(s.seconds));
@@ -55,26 +57,26 @@ export function createHud(){
    const hp=s.player.hp/Math.max(1,s.player.maxHP);
    set(el.armor,'textContent',s.player.hp+'/'+s.player.maxHP);
    style(el.armorFill,'width',Math.round(hp*100)+'%');
-   el.armorFill.dataset.level=hp<=.35?'low':hp<=.7?'mid':'ok';
+   set(el.armorFill.dataset,'level',hp<=.35?'low':hp<=.7?'mid':'ok');
    document.body.classList.toggle('hud-danger',hp<=.35);
    set(el.ammo,'textContent',String(s.ammo));
    style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
-   el.ammoFill.dataset.level=s.ammo<=s.maxAmmo*.15?'low':'ok';
-   if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');el.quota.dataset.mode='boss';}
-   else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');el.quota.dataset.mode='quota';}
-   else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');el.quota.dataset.mode='quota';}
+   set(el.ammoFill.dataset,'level',s.ammo<=s.maxAmmo*.15?'low':'ok');
+   if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
+   else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
+   else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
    // Hull level chip and ship power against the stage's recommendation.
    if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
    if(el.power){
     const need=recommendedPower(s.stage);
     set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+'/'+need:'');
-    el.power.dataset.low=String(Number.isFinite(s.power)&&s.power<need);
+    set(el.power.dataset,'low',String(Number.isFinite(s.power)&&s.power<need));
    }
    style(el.fireButton,'--ammo',String(Math.max(0,Math.min(1,s.ammo/Math.max(1,s.maxAmmo)))));
    const weapon=s.weapon?.kind||'blaster';
    set(el.weapon,'textContent',WEAPON_NAMES[weapon]);
-   el.fireButton.dataset.weapon=weapon;
+   set(el.fireButton.dataset,'weapon',weapon);
    const pips=weapon==='blaster'?'':'●'.repeat(s.weapon.level)+'○'.repeat(3-s.weapon.level);
    set(el.pips,'textContent',pips);
    set(el.extractButton,'disabled',!s.extractReady||Boolean(s.extract));
@@ -89,7 +91,7 @@ export function createHud(){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
     set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
    }else el.extract.hidden=true;
-   last={tick:s.tick,loot:s.loot};
+   last={tick:s.tick,loot:s.loot,hp:s.player.hp,stage:s.stage,ready:s.extractReady,charging:!!s.extract,phase:s.boss?.phase};
   },
   // A short red edge flash when the hull takes damage (the camera shake is in render3d).
   hit(){el.vignette.classList.remove('hit');void el.vignette.offsetWidth;el.vignette.classList.add('hit');},
@@ -107,7 +109,7 @@ export function createHud(){
   banner(kicker,title,sub,tone=''){
    clearTimeout(bannerTimer);
    el.banner.querySelector('.kicker').textContent=kicker;el.banner.querySelector('h2').textContent=title;el.banner.querySelector('.sub').textContent=sub;
-   el.banner.dataset.tone=tone;el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
+   set(el.banner.dataset,'tone',tone);el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
    bannerTimer=setTimeout(()=>{el.banner.hidden=true;},1450);
   },
   stage(n){const st=stageAt(n);this.banner((st.boss?'Boss · ':'')+'Stage '+n,st.name,'',st.boss?'boss':'');}
