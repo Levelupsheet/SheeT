@@ -51,6 +51,7 @@ export function motionFrame(previous,next,interval=100,displayed=previous,tickGa
    result.player.y=clamp(p.y+glide.vy*t+(glide.from.y-p.y)*decay,0,HEIGHT-(p.height||0));
   }
   for(const key of keys)for(let i=0;i<tracks[key].length;i++)sample(tracks[key][i],result[key][i],age);
+  if(next.core&&previous.core){const t=clamp(age/duration,0,1);result.core={...next.core,x:previous.core.x+(next.core.x-previous.core.x)*t,y:previous.core.y+(next.core.y-previous.core.y)*t};}
   if(next.boss&&previous.boss){const t=clamp(age/duration,0,1);result.boss={...next.boss,x:previous.boss.x+(next.boss.x-previous.boss.x)*t,y:previous.boss.y+(next.boss.y-previous.boss.y)*t};}
   return result;
  };
@@ -68,8 +69,15 @@ export function createShipMotion(initial,now){
   accept(player,time){anchor=player;received=time;},
   step(input,time){
    const dt=clamp(time-last,0,50);last=time;
-   const ideal=move(anchor,input,clamp(time-received,0,140));
-   visual=move(visual,input,dt);
+   const age=clamp(time-received,0,140);
+   const drifting=(anchor.vx||anchor.vy)&&input.target&&Math.hypot(input.target.x-anchor.x-anchor.width/2,input.target.y-anchor.y-anchor.height/2)<110;
+   const steer=drifting?{dx:0,dy:0}:input;
+   const ideal=move(anchor,steer,age);
+   visual=move(visual,steer,dt);
+   for(const axis of ['x','y']){
+    const v=(anchor['v'+axis]||0)*.06;
+    ideal[axis]+=v*age;visual[axis]+=v*dt;
+   }
    const correction=1-Math.exp(-dt/140);
    const dx=ideal.x-visual.x,dy=ideal.y-visual.y;
    // Tiny reconciliation differences are invisible rather than oscillating every poll.

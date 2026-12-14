@@ -721,15 +721,16 @@ function build(renderer, canvas, host) {
   const padRingA = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 72), additive(new THREE.MeshBasicMaterial({ color: 0x5fe3f2, side: THREE.DoubleSide, opacity: .9 })));
   const padRingB = new THREE.Mesh(new THREE.RingGeometry(.62, .66, 72, 1, 0, Math.PI * 1.55), additive(new THREE.MeshBasicMaterial({ color: 0xa8f6ff, side: THREE.DoubleSide, opacity: .8 })));
   const padRingC = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.14, 72, 1, 0, Math.PI * .7), additive(new THREE.MeshBasicMaterial({ color: 0xff9a3a, side: THREE.DoubleSide, opacity: .7 })));
+  const padTint=new THREE.Color(),tints={common:0xd7e1ef,uncommon:0x42fc9c,rare:0x398aff,epic:0xff9c37,sheet:0xc35aff};
   const padDisc = new THREE.Mesh(new THREE.CircleGeometry(.95, 48), additive(new THREE.ShaderMaterial({
-    uniforms: { clock: { value: 0 } },
+    uniforms: { tint: { value: padTint }, clock: { value: 0 } },
     vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform float clock;varying vec2 q;void main(){float r=length(q);float grid=step(.92,fract(r*9.-clock*.6))*.25;float a=(1.-smoothstep(.0,.95,r))*.35+grid*(1.-r);gl_FragColor=vec4(vec3(.37,.89,.95)*a,a);}',
+    fragmentShader: 'uniform vec3 tint;uniform float clock;varying vec2 q;void main(){float r=length(q);float grid=step(.92,fract(r*9.-clock*.6))*.25;float a=(1.-smoothstep(.0,.95,r))*.35+grid*(1.-r);gl_FragColor=vec4(tint*a,a);}',
   })));
   const padCone = new THREE.Mesh(new THREE.CylinderGeometry(.55, .95, 1, 48, 1, true), additive(new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { clock: { value: 0 } },
+    side: THREE.DoubleSide, uniforms: { tint: { value: padTint }, clock: { value: 0 } },
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform float clock;varying vec2 vUv;void main(){float a=pow(1.-vUv.y,1.6)*.22*(.85+.15*sin(vUv.x*60.+clock*3.));gl_FragColor=vec4(vec3(.4,.9,1.)*a,a);}',
+    fragmentShader: 'uniform vec3 tint;uniform float clock;varying vec2 vUv;void main(){float a=pow(1.-vUv.y,1.6)*.22*(.85+.15*sin(vUv.x*60.+clock*3.));gl_FragColor=vec4(tint*a,a);}',
   })));
   padCone.rotation.x = -Math.PI / 2; padCone.position.z = .5;
   pad.add(padDisc, padRingA, padRingB, padRingC, padCone);
@@ -1243,10 +1244,12 @@ function build(renderer, canvas, host) {
         padYaw += (padYawTarget - padYaw) * Math.min(1, dt * 6);
         const yaw = padYaw * (1 - k);
         playerShip.visible = record.ready && k < 1;
-        playerShip.position.set(center.x, center.y + span * .07 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
+        playerShip.position.set(center.x, center.y + span * .035 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
         playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16);
         playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, yaw);
-        pad.visible = k < 1; pad.position.set(center.x, center.y - span * .08, -span * .1); pad.scale.setScalar(span * .25);
+        padTint.setHex(tints[document.body.dataset.rarity]??0x5fe3f2);
+        padRingA.material.color.copy(padTint);padRingB.material.color.copy(padTint).multiplyScalar(1.6);padRingC.material.color.copy(padTint);
+        pad.visible = k < 1; pad.position.set(center.x, center.y - r.height * .10, -span * .1); pad.scale.setScalar(Math.min(span * .25,r.height*.35));
         padCone.scale.set(1, .55, 1); padCone.position.z = .275; padRingB.rotation.z = clock * .8; padRingC.rotation.z = -clock * .5;
         padDisc.material.uniforms.clock.value = padCone.material.uniforms.clock.value = clock;
         padRingA.material.opacity = .65 + .25 * Math.sin(clock * 2.4);

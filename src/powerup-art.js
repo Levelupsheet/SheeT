@@ -9,12 +9,12 @@ export const POWERUP_INFO=Object.freeze({
  plasma:{name:'Plasma Cannon',color:'#a6ff4a',text:'Heavy orbs that hit three times as hard and punch through enemies. Higher levels fire faster and pierce more.'},
  missiles:{name:'Seeker Missiles',color:'#ffd34a',text:'Homing rockets launch alongside your gun while you fire. Free of ammo. Stacks to level 3.'},
  overdrive:{name:'Overdrive',color:'#7dff9a',text:'Doubles your fire rate for 8 seconds.'},
- shield:{name:'Deflector',color:'#6ec8ff',text:'Absorbs the next three hits for 12 seconds.'},
+ shield:{name:'Deflector',color:'#6ec8ff',text:'Absorbs the next two hits for 12 seconds.'},
  magnet:{name:'Tractor Magnet',color:'#ffc94a',text:'Pulls shards and pickups to your ship for 14 seconds.'},
  nova:{name:'Nova Charge',color:'#ffe27a',text:'Detonates on pickup: clears enemy fire and blasts everything on screen.'},
- time:{name:'Chrono Core',color:'#5dff8a',text:'+25 seconds and +4 armor. Up to three per stage.'},
+ time:{name:'Chrono Core',color:'#5dff8a',text:'+25 seconds. Up to three per stage.'},
  ammo:{name:'Ammo Cell',color:'#58b0ff',text:'Restores 55% of capacity, minimum 200 rounds.'},
- repair:{name:'Armor Patch',color:'#6fffae',text:'Restores 30% of your armor.'}
+ repair:{name:'Armor Patch',color:'#6fffae',text:'Repairs 10% armor, or 15% for SHEET. Minimum 2 armor. Cooldown 20 seconds.'}
 });
 // Shot colours per weapon and level: [hot core, glow].
 export const WEAPON_COLORS=Object.freeze({

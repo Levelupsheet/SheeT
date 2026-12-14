@@ -45,6 +45,7 @@ if (button && overlay) {
     document.getElementById('resumeStage').textContent='Resume stage '+saved;
     choice.addEventListener('close',()=>{
       if(choice.returnValue==='cancel'){playing=false;return;}
+      if(choice.returnValue==='fresh'&&!window.confirm('Erase this ship’s stage '+saved+' checkpoint and restart at stage 1? Damage, gear, level and banked shards stay with you.')){playing=false;return;}
       begin(choice.returnValue==='fresh');
     },{once:true});
     choice.showModal();

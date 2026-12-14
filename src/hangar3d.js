@@ -46,6 +46,7 @@ if (result) {
     const [, num, rarity, armor, ammo] = m;
     panel.hidden = false;
     panel.dataset.rarity = RARITY[rarity] || 'common';
+    document.body.dataset.rarity=panel.dataset.rarity;
     panel.innerHTML = '<div class="readout-head"><span class="readout-badge"></span><span class="readout-hull"></span></div>' +
       '<div class="readout-stat"><span>Armor</span><i><b style="width:' + Math.min(100, armor / 32 * 100) + '%"></b></i><strong></strong></div>' +
       '<div class="readout-stat"><span>Ammo</span><i><b style="width:' + Math.min(100, ammo / 800 * 100) + '%"></b></i><strong></strong></div>';

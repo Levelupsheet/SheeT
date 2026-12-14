@@ -15,13 +15,24 @@ for(const sheet of document.querySelectorAll('.abyss-sheet')){
  });
 }
 // Settings
+import {haptic} from './controls.js';
+function hapticSupport(){
+ const toggle=document.querySelector('[data-setting="haptics"]');
+ if(!toggle)return;
+ let available=typeof navigator.vibrate==='function';
+ try{available||=Array.from(navigator.getGamepads?.()||[]).some(p=>p?.vibrationActuator?.playEffect);}catch{}
+ toggle.disabled=!available;
+ if(!available)toggle.checked=false;
+ const note=$('haptic-support');
+ if(note)note.textContent=available?'':'Vibration is unavailable in this browser. Hit flashes and audio remain active.';
+}
 const controls=[...document.querySelectorAll('[data-setting]')];
 function paint(){for(const input of controls){const key=input.dataset.setting;if(input.type==='checkbox')input.checked=Boolean(settings[key]);else input.value=String(settings[key]);}}
 for(const input of controls)input.addEventListener(input.type==='range'?'input':'change',()=>{
- const key=input.dataset.setting;updateSettings({[key]:input.type==='checkbox'?input.checked:input.type==='range'?Number(input.value):input.value});playClick();
+ const key=input.dataset.setting;updateSettings({[key]:input.type==='checkbox'?input.checked:input.type==='range'?Number(input.value):input.value});playClick();if(key==='haptics'&&input.checked)haptic([35,45,65]);
 });
 paint();
-$('open-settings')?.addEventListener('click',()=>{paint();openSheet('settingsSheet');});
+$('open-settings')?.addEventListener('click',()=>{paint();hapticSupport();openSheet('settingsSheet');});
 // Flight manual and briefing
 function card(kind){
  const info=POWERUP_INFO[kind],item=document.createElement('div');item.className='codex-card';item.style.setProperty('--c',info.color);

@@ -959,7 +959,9 @@ html body #startScreen{
 #build-tag{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;font:700 10px system-ui;letter-spacing:.17em;color:#91e7ff}
 #perk{flex-basis:100%;color:#bbd3ed;font-size:11px;text-align:left}
 #perk:empty{display:none}
-body[data-tier=blue]{--aura:#50daff}
+body[data-tier=red]{--aura:#d7e1ef}
+body[data-tier=green]{--aura:#42fc9c}
+body[data-tier=blue]{--aura:#398aff}
 body[data-tier=orange]{--aura:#ff9738}
 body[data-tier=purple]{--aura:#cf7aff}
 body[data-tier=elite]{--aura:#ffe197}
@@ -1238,3 +1240,23 @@ html body #startScreen #holo-bay{margin-top:14px}
 @keyframes hudHit{0%{opacity:.95}100%{opacity:0}}
 body.playing.hud-danger #hud-vignette.hit{animation:hudHit .32s ease-out,hudPulse .7s ease-in-out .32s infinite alternate}
 @media (prefers-reduced-motion:reduce){#hud-vignette.hit{animation:hudHitSoft .6s ease-out!important}@keyframes hudHitSoft{0%{opacity:.4}100%{opacity:0}}}
+/* Keep the model, ship controls and account actions in separate rows. */
+html body #startScreen #holo-bay{margin:3px 0;padding:27px 10px 9px;gap:4px}
+html body #startScreen #holo-bay #slot{width:min(68vw,300px,38dvh)!important;height:clamp(122px,21dvh,220px)!important;margin:0!important}
+html body #startScreen #holo-bay #spin-button:not([hidden]){min-height:36px!important;margin:0!important;font-size:13px!important}
+html body #startScreen #holo-bay .holo-rot{width:40px;height:40px;top:40%}
+#holo-chip{font-size:10px;letter-spacing:.1em}
+#mission-intel{white-space:pre-line;line-height:1.6;padding:12px;background:#072235;color:#b2f6ff;border-left:3px solid #71f6f0;text-align:left}
+#repairDock{max-height:86dvh;overflow-y:auto;overscroll-behavior:contain}
+#repairDock h3{margin:14px 0 6px;color:#ffd39a;font-size:16px}
+#repairDock p{font-size:14px;line-height:1.35;margin-block:6px}
+#repairDock #buy-warp{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;align-items:center}
+#repairDock #repair,#sell-shards{background:linear-gradient(110deg,#50ddd7,#b4ffec);color:#001c2a}
+#sale-count{width:5rem;min-height:40px;text-align:center;background:#071a30;color:white;border:1px solid #5fe3f2;border-radius:7px;font-size:17px}
+#sale-status,#haptic-support{color:#ffcd95}
+#wing-panel[hidden]{display:none!important}
+#cache-controls button{touch-action:none;min-height:44px;min-width:74px}
+@media(prefers-reduced-motion:no-preference){
+ #wing-panel.queue-hint{animation:wingHint .55s ease-out both}
+ @keyframes wingHint{from{opacity:0;transform:translateX(70%)}65%{box-shadow:0 0 26px #5fe3f2}to{opacity:1;transform:none}}
+}

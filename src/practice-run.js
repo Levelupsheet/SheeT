@@ -28,14 +28,14 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  metric('Bosses defeated',String(stats.bossesDown||0));metric('Flight time',stats.seconds?Math.floor(stats.seconds/60)+':'+String(stats.seconds%60).padStart(2,'0'):'—');
  card.append(metrics);
  if(stats.modules?.length)card.append(el('p','run-records','Installed · '+stats.modules.join(' · ')));
- if(stats.bonus&&['death','extracted','timeout','completed'].includes(outcome))card.append(el('p','run-records','Boss cache · +'+fmt(stats.bonus)+' SP included'));
+ if(stats.bonus&&['death','extracted','timeout','completed'].includes(outcome))card.append(el('p','run-records','Boss cache · +'+fmt(stats.bonus)+' hull XP'));
  if(records){const r=el('p','run-records',records.newBest?'★ New personal best on this device':'Best on this device: '+fmt(records.best));card.append(r);}
  const sp=el('div','run-ledger');
  const spRow=el('div','run-sp');spRow.append(el('span','','SheeT Points'));const points=el('strong','','—');points.id='run-points';spRow.append(points);
  const balanceRow=el('div','run-sp');balanceRow.append(el('span','','SP balance'));const balance=el('strong','','—');balance.id='run-balance';balanceRow.append(balance);
  const id=el('code','',runId||'');id.id='run-id';
  const status=el('p','',' ');status.id='run-save-status';status.setAttribute('role','status');
- sp.append(spRow,balanceRow,id,status);card.append(sp);
+ spRow.hidden=balanceRow.hidden=!receipt;sp.append(spRow,balanceRow,id,status);card.append(sp);
  const actions=el('div','run-actions');
  const again=el('button','primary','Fly again');again.dataset.restart='';again.dataset.action='again';
  const hangar=el('button','','Hangar');hangar.dataset.action='hangar';
@@ -50,11 +50,12 @@ export function updateFlightReceipt(receipt,runId,note=null){
  const host=document.getElementById('flightReport'),status=host.querySelector('#run-save-status');
  if(!status)return;
  if(receipt?.status==='saved'){
+  for(const row of host.querySelectorAll?.('.run-sp')||[])row.hidden=false;
   host.querySelector('#run-points').textContent='+'+receipt.points.toLocaleString()+' SP';
   host.querySelector('#run-balance').textContent=receipt.balance.toLocaleString()+' SP';
   status.textContent='✓ SP saved to your account';
  }else if(receipt?.status==='pending'){status.textContent='Saving SP…';}
- else {status.textContent=note||(runId?'No SP awarded for this flight.':'Connection interrupted.');}
+ else {status.textContent=note||(runId?'Sell banked shards in Inventory Station. 200 shards earn 1 SP.':'Connection interrupted.');}
 }
 export function closeFlightReport(){
  const host=document.getElementById('flightReport');host.hidden=true;host.replaceChildren();

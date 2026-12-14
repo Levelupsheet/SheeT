@@ -28,6 +28,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  listen(window,'keydown',e=>{
   if(e.code==='Escape'||e.code==='KeyP'){swallow(e);onPause?.();return;}
   if(e.code==='KeyE'){swallow(e);if(!e.repeat)startHold();return;}
+  if(e.code==='KeyW'&&e.shiftKey){swallow(e);if(!e.repeat)pending='warp';return;}
   if(!STEER_KEYS.includes(e.code)&&e.code!=='Space')return;
   swallow(e);keys.add(e.code);if(e.code!=='Space')target=null;
  },true);
@@ -62,7 +63,9 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  let pending=null;
  for(const kind of ['immune','warp']){
   const button=document.getElementById(kind);
-  listen(button,'click',()=>{if(!button.disabled&&!button.hidden)pending=kind;});
+  const use=()=>{if(!button.disabled&&!button.hidden){pending=kind;haptic(26);}};
+  listen(button,'pointerdown',e=>{swallow(e);use();},true);
+  listen(button,'click',e=>{if(!e.detail)use();});
  }
  const release=()=>{pending=null;keys.clear();target=null;pointer=null;fire=false;fireButton?.classList.remove('is-firing');endHold();};
  listen(window,'blur',release);
@@ -82,7 +85,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
     }
    }catch{}
    if(dx||dy)target=aimAt=null;
-   const shoot=fire||firePad||keys.has('Space')||settings.autofire;
+   const shoot=fire||firePad||keys.has('Space');
    const command=aimAt?{dx:0,dy:0,fire:shoot,target:{x:aimAt.x,y:aimAt.y}}:{dx,dy,fire:shoot};
    if(send&&pending){command.use=pending;pending=null;}
    if(extract)command.extract=true;
@@ -95,5 +98,10 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
 }
 export function haptic(pattern){
  if(!settings.haptics)return;
- try{navigator.vibrate?.(pattern);}catch{}
+ try{if(navigator.vibrate?.(pattern))return;}catch{}
+ try{
+  const motor=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.vibrationActuator?.playEffect)?.vibrationActuator;
+  const duration=Array.isArray(pattern)?pattern.reduce((t,n)=>t+n,0):pattern;
+  motor?.playEffect('dual-rumble',{duration,startDelay:0,weakMagnitude:.45,strongMagnitude:.65})?.catch(()=>{});
+ }catch{}
 }

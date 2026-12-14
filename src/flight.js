@@ -52,6 +52,7 @@ export async function startFlight(fresh=false,joined=null){
   const action=event.target.closest('[data-pause]')?.dataset.pause;if(!action)return;
   audio.playClick();
   if(action==='resume')togglePause(false);
+  else if(action==='queue'){togglePause(false);match.toggle?.();}
   else if(action==='settings'){pauseMenu.close();openSheet('settingsSheet');$('settingsSheet').addEventListener('close',()=>{if(flight.paused&&!flight.done)openSheet('pauseMenu');},{once:true});}
   else if(action==='codex'){pauseMenu.close();openSheet('codexSheet');$('codexSheet').addEventListener('close',()=>{if(flight.paused&&!flight.done)openSheet('pauseMenu');},{once:true});}
   else if(action==='abandon'){pauseMenu.close();finish({...flight.session.state,status:'abandoned'});}
@@ -66,7 +67,7 @@ export async function startFlight(fresh=false,joined=null){
   const want=force??!flight.paused;
   $('pause-kicker').textContent='Flight menu';$('pause-title').textContent='Menu';
   $('pause-note').textContent='Your live flight keeps running while this menu is open.';
-  if(want){flight.paused=true;controls.release();audio.stopHum();openSheet('pauseMenu');document.body.classList.add('flight-paused');}
+  if(want){const queue=$('pause-queue');if(queue){queue.hidden=!match.toggle;queue.textContent=match.searching?.()?'Leave co-op queue':'Join co-op queue';}flight.paused=true;controls.release();audio.stopHum();openSheet('pauseMenu');document.body.classList.add('flight-paused');}
   else{flight.paused=false;pauseMenu.open&&pauseMenu.close();document.body.classList.remove('flight-paused');}
  }
  function feedback(a,b){
@@ -82,7 +83,7 @@ export async function startFlight(fresh=false,joined=null){
   if(b.shots>a.shots&&!b.beam){const k=b.weapon.kind;(k==='spread'?audio.playSpread:k==='plasma'?audio.playPlasma:audio.playLaser)();}
   if(b.beam)audio.startHum(1+(b.beam.level-1)*.25);else audio.stopHum();
   if(b.missiles.length>a.missiles.length)audio.playMissile();
-  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:'+75 SP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
+  if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:'+75 hull XP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
   if(b.stage!==a.stage){
    updateBackground(themeFor(b.stage),b.stage);
    const delay=b.clear?.kind==='boss'?2700:0;
@@ -104,7 +105,7 @@ export async function startFlight(fresh=false,joined=null){
   if(stage3d.active){
    stage3d.frame({...v,width:WIDTH,height:HEIGHT,stage:theme,hullLevel:v.level,level:v.stage,
     player:{...v.player,image,bars:false,time:v.seconds},
-    core:stage.hazard==='core'?{x:WIDTH/2,y:HEIGHT/2,radius:stage.radius}:null,
+    core:v.core,
     burnX:stage.hazard==='burn'?WIDTH*.82:undefined});
   }else render2d(canvas,v,image,now);
   if(!flight.done){hud.update(v);match.update?.(v);}

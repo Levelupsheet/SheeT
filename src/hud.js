@@ -83,7 +83,7 @@ export function createHud(){
    set(immune,'disabled',s.immuneSeconds>0);
    set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
    set(warp,'hidden',!s.warp);
-   set(warp,'disabled',!s.extractReady||Boolean(s.extract));
+   set(warp,'disabled',!s.warp);
    set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));

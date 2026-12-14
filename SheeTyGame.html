@@ -19,7 +19,7 @@
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
   <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
-  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V11</small>
+  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V12</small>
   <p class="hangar-sub">Hangar deck // Hull dispatch</p>
   <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
@@ -30,8 +30,7 @@
   </div>
   <div id="userInfo"></div>
 
-  <section id="holo-bay" aria-label="3D hangar bay">
-    <p class="holo-title">The 3D hangar bay</p>
+  <section id="holo-bay" aria-label="Selected ship">
     <span id="holo-chip" aria-live="polite"></span>
     <button type="button" class="holo-rot" data-rot="-1" aria-label="Rotate ship left">⟲</button>
     <button type="button" class="holo-rot" data-rot="1" aria-label="Rotate ship right">⟳</button>
@@ -44,11 +43,7 @@
   <section id="progression" hidden aria-label="Hull progress">
     <span id="hull-progress"></span><progress id="hull-xp" aria-label="Ship level progress"></progress><strong id="bank"></strong>
     <button id="wing-mode" type="button" aria-pressed="false">Join co-op queue</button>
-    <button id="station" type="button">Repair station</button>
-    <div id="warp-shop" hidden>
-      <button id="buy-warp" type="button"><span class="warp-name">Buy instant warp · <b id="warp-price">30</b> ◆</span><small id="warp-owned">Owned 0/3</small></button>
-      <p id="warp-status" role="status"></p>
-    </div>
+    <button id="station" type="button">Inventory station</button>
   </section>
   <button id="startButton" style="display:none;">Start Game</button>
   <div class="hangar-tools">
@@ -60,11 +55,12 @@
     <details id="previousClaimsBox" hidden><summary>My ships <span id="ownedShipCount"></span><span id="ownedShipThumbs" aria-hidden="true"></span></summary><div id="previousClaimsList"></div></details>
     <details id="legend" open>
       <summary>Mission briefing</summary>
+      <div id="mission-intel" aria-live="polite"></div>
       <ol class="briefing">
         <li><b>Fly</b> by dragging anywhere. Your ship rides just above your finger. Keys: arrows or WASD.</li>
         <li><b>Fire</b> by holding the Fire button, Space, or the mouse.</li>
         <li><b>Loot</b>: wrecks drop shards worth more in deeper stages.</li>
-        <li><b>Extract</b>: collect 20 shards, then hold Extract (or E) and survive a 3-second warp to bank your shards. Resume that stage on this hull. Death costs unbanked shards and disables the hull. Repair for 25 shards or fly a free loaner.</li>
+        <li><b>Extract</b>: collect 20 shards, then hold Extract (or E) and survive a 3-second warp to bank your shards. Resume that stage on this hull. Death costs unbanked shards and disables the hull. Repair in the inventory station or fly a free loaner.</li>
         <li><b>Endless sectors.</b> Clear each stage's quota; bosses guard stages 4, 7, 10, 12 and 14 of each sector.</li>
       </ol>
       <div id="briefing-powerups" class="briefing-powerups"></div>
@@ -99,10 +95,20 @@
     <form method="dialog"><button>Keep current ship</button></form>
   </dialog>
   <dialog id="repairDock" class="abyss-sheet" aria-labelledby="dock-title">
-    <h2 id="dock-title">Repair station</h2>
+    <h2 id="dock-title">Inventory station</h2>
     <p id="condition"></p><p id="repair-info"></p>
     <button id="repair" hidden type="button"></button>
     <button type="button" id="dock-change">Change ship</button>
+    <h3>Flight supplies</h3>
+    <div id="warp-shop" hidden>
+      <button id="buy-warp" type="button"><span class="warp-name">Buy instant warp · <b id="warp-price">30</b> ◆</span><small id="warp-owned">Owned 0/3</small></button>
+      <p id="warp-status" role="status"></p>
+    </div>
+    <h3>Shard exchange</h3>
+    <p>200 banked shards earn 1 SP. Daily limit 50 SP, resetting at midnight UTC.</p>
+    <label class="setting">SP to receive <input id="sale-count" type="number" min="1" max="50" step="1" inputmode="numeric" value="1"></label>
+    <button id="sell-shards" type="button">Sell 200 ◆ for 1 SP</button>
+    <p id="sale-status" role="status"></p>
     <form method="dialog"><button>Back to hangar</button></form>
   </dialog>
   <dialog id="launchChoice" class="abyss-sheet" aria-label="Select flight">
@@ -130,6 +136,7 @@
     <h2 id="pause-title">Paused</h2>
     <p class="sheet-note" id="pause-note"></p>
     <button type="button" data-pause="resume" class="primary">Resume</button>
+    <button type="button" id="pause-queue" data-pause="queue">Join co-op queue</button>
     <button type="button" data-pause="settings">Settings</button>
     <button type="button" data-pause="codex">Flight manual</button>
     <button type="button" data-pause="abandon" class="danger">Abandon flight</button>
@@ -141,7 +148,7 @@
     <label class="setting"><span>Sound effects</span><input type="checkbox" data-setting="sound" /></label>
     <label class="setting"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
     <label class="setting"><span>Vibration</span><input type="checkbox" data-setting="haptics" /></label>
-    <label class="setting"><span>Auto-fire</span><input type="checkbox" data-setting="autofire" /></label>
+    <small id="haptic-support"></small>
     <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="high">High</option><option value="saver">Battery saver</option></select></label>
     <button type="button" data-close class="primary">Done</button>
   </dialog>
@@ -158,10 +165,10 @@
     <h2>Power-ups</h2>
     <div id="codex-grid" class="codex-grid"></div>
     <h3>Boss caches</h3>
-    <p>Each victory grants one random reward. Tap Aegis for 8 seconds of immunity, or Warp to extract instantly with at least 20 shards. Unused charges expire after the flight. A bonus cache adds 75 SP to the settled run.</p>
+    <p>Each victory grants one random reward. Tap Aegis for 8 seconds of immunity, or Warp to extract instantly at any time, even below 20 shards. Unused purchased charges return if you survive. A bonus cache grants 75 hull XP.</p>
     <h3>Threats</h3>
     <ul class="codex-threats">
-      <li><b>Scouts</b> weave as they fall. <b>Shooters</b> fire at you. <b>Divers</b> lock on and dive.</li>
+      <li><b>Scouts</b> cross your flank. <b>Shooters</b> strafe and hold range. <b>Divers</b> pause to aim, then commit to a straight dive.</li>
       <li><b>Interceptors</b> fire twin shots. <b>Gunships</b> park and fire spreads. Take them out for big loot.</li>
       <li><b>Gravity cores</b> pull you in and burn. <b>Solar flares</b> burn the right edge.</li>
       <li><b>Bosses</b>: The Warden (stage 4), Hive Carrier (stage 7), The Dreadnought (10), The Prism (12) and Eclipse Engine (14).</li>

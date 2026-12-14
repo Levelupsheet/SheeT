@@ -62,10 +62,10 @@ test('homing missiles seek targets without ammo, nova clears the screen',()=>{
  n.enemies=[{asset:'meteorGrey_med2.png',baseHp:3,hp:3,x:400,y:300,width:40,height:40,vx:0,vy:0,role:'rock',rogue:false,phase:0,lastShot:0,born:0,id:300}];
  n.powerups=[at(n,'nova')];tick(n);assert.equal(n.enemyBullets.length,0);assert.equal(n.enemies.length,0);assert.equal(n.novaSeq,1);
 });
-test('shield absorbs three hits, invulnerability prevents double hits, repair and time restore',()=>{
- const s=quiet(createSimulation(13,'blue'));s.powerups=[at(s,'shield')];tick(s);assert.equal(s.shieldHits,3);
+test('shield absorbs two hits, armor patches repair and time adds seconds',()=>{
+ const s=quiet(createSimulation(13,'blue'));s.powerups=[at(s,'shield')];tick(s);assert.equal(s.shieldHits,2);
  const hit=()=>{s.enemyBullets=[{x:s.player.x+5,y:s.player.y+5,width:10,height:18,vx:0,vy:0,id:s.tick}];tick(s);};
- const hp=s.player.hp;for(let i=0;i<3;i++){hit();for(let j=0;j<12;j++)tick(s);}
+ const hp=s.player.hp;for(let i=0;i<2;i++){hit();for(let j=0;j<12;j++)tick(s);}
  assert.equal(s.player.hp,hp);assert.equal(s.shieldHits,0);
  hit();assert.equal(s.player.hp,hp-1);hit();assert.equal(s.player.hp,hp-1);
  s.powerups=[at(s,'repair')];tick(s);assert.equal(s.player.hp,s.player.maxHP);
@@ -102,7 +102,7 @@ test('plasma orbs pierce and enemy ships behave by role',()=>{
  assert.equal(s.enemies.length,0,'level 2 plasma pierces two rocks and destroys the third');
  const d=quiet(createSimulation(19));d.stage=5;d.stageStart=d.score;
  d.enemies=[{asset:'enemyRed1.png',baseHp:3,hp:3,role:'diver',x:40,y:200,width:60,height:60,vx:0,vy:2.4,rogue:false,phase:0,lastShot:0,born:0,id:500}];
- for(let i=0;i<20;i++)tick(d);assert.ok(d.enemies[0].vx>0&&d.enemies[0].vy>2.4,'divers swoop at the pilot');
+ for(let i=0;i<20;i++)tick(d);assert.ok(d.enemies[0].vy<1,'dive has a warning');for(let i=0;i<25;i++)tick(d);assert.ok(d.enemies[0].vx>0&&d.enemies[0].vy>2.4,'divers swoop at the pilot');
  const g=quiet(createSimulation(20));g.stage=6;g.stageStart=g.score;
  g.enemies=[{asset:'enemyBlue4.png',baseHp:9,hp:9,role:'gunship',x:300,y:240,width:100,height:100,vx:0,vy:1.6,holdY:250,hold:0,rogue:false,phase:0,lastShot:0,born:0,id:600}];
  for(let i=0;i<110;i++)tick(g);assert.equal(g.enemies[0].vy,0);assert.ok(g.enemyBullets.length>=3,'gunships hover and fire a spread');
@@ -124,12 +124,12 @@ test('low ammo calls in a reachable cell, empty magazines recover while moving',
  assert.equal(t.ammo,12);
 });
 
-test('19 shards lock normal and instant extraction, 20 enables both',()=>{
+test('normal extraction requires 20 shards but a warp bypasses the time and cargo gates',()=>{
  const s=quiet(createSimulation(1));s.tick=EXTRACT_UNLOCK;s.loot=19;s.warp=1;
- tick(s,{...NEUTRAL_INPUT,extract:true,use:'warp'});
+ tick(s,{...NEUTRAL_INPUT,extract:true});
  assert.equal(publicState(s).extractReady,false);
  assert.equal(s.extract,null);assert.equal(s.warp,1);
- s.loot++;assert.equal(publicState(s).extractReady,true);
+ s.tick=1;assert.equal(publicState(s).extractReady,false);
  tick(s,{...NEUTRAL_INPUT,use:'warp'});
  assert.equal(s.warp,0);assert.equal(s.status,'extracted');
 });
@@ -187,15 +187,32 @@ test('Eclipse rewards equipment under identical steering and seeds',()=>{
  assert.ok(clears('blue',10,4)>clears('blue',10,0));
  assert.ok(clears('red',18,4)>0);
 });
-test('meteor durability scales and stage three pulls harder with a 52 tick burn',async()=>{
+test('meteor durability scales and stage three pulls harder with a 48 tick burn',async()=>{
  const {meteorHP}=await import('../src/abyss-simulation.js');
  assert.deepEqual([1,3,7,14].map(n=>meteorHP(n,4)),[4,6,8,11]);
  const s=quiet(createSimulation(12,'blue',3));
  s.player.x=WIDTH/2-42+100;s.player.y=HEIGHT/2-42;
  tick(s);
  assert.ok(s.player.vx<-.04);
- for(let i=0;i<51;i++)tick(s);
+ for(let i=0;i<47;i++)tick(s);
  assert.equal(s.player.hp,s.player.maxHP);
  tick(s);
  assert.equal(s.player.hp,s.player.maxHP-1);
+});
+test('moving gravity passes through the arena, exits and lasts longer on later stages',async()=>{
+ const {gravityCore}=await import('../src/abyss-simulation.js');
+ const s=quiet(createSimulation(42,'blue',8));
+ function atTime(t){s.tick=t*TICK_HZ;return gravityCore(s);}
+ assert.ok(atTime(0).x<0);assert.ok(atTime(2).x>0);
+ assert.notEqual(atTime(1).y,atTime(3).y);
+ assert.equal(atTime(6),null);s.stage=14;assert.ok(atTime(6));assert.equal(atTime(8),null);
+ const pilot=quiet(createSimulation(43,'red',3)),before=pilot.player.y;
+ const target={x:pilot.player.x+42,y:pilot.player.y+42};
+ for(let i=0;i<60;i++)tick(pilot,{...NEUTRAL_INPUT,target});
+ assert.ok(pilot.player.y<before-70,'stationary touch cannot pin the ship against gravity');
+});
+test('time gives no healing and two patches cannot be chained for rapid healing',()=>{
+ const s=quiet(createSimulation(43,'blue'));s.player.hp=5;
+ for(const kind of ['time','repair','repair']){s.powerups=[at(s,kind)];tick(s);}
+ assert.equal(s.player.hp,7);
 });

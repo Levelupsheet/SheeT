@@ -1,4 +1,4 @@
-import {RULES_VERSION,PERKS,MODULES,buildStats} from './abyss-simulation.js';
+import {RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -55,25 +55,35 @@ function paintHull(){
  if(panel.hidden)return;
  const base=shipLoadout(claimedShip.color);
  const gear=h.gear??0,stats=buildStats(claimedShip.color,h.level,gear);
- result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+(base.armor+h.level-1+stats.armorBonus)+' · Ammo '+(base.ammo+25*(h.level-1));
+ const maxArmor=base.armor+h.level-1+stats.armorBonus;
+ const damage=h.disabled?maxArmor:h.damage||0;
+ const armor=Math.max(0,maxArmor-damage);
+ result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+armor+' · Ammo '+(base.ammo+25*(h.level-1));
  const floor=125*h.level*(h.level-1);
  const bar=document.getElementById('hull-xp');
  bar.max=h.next-floor;bar.value=h.xp-floor;
  document.getElementById('hull-progress').textContent='Level '+h.level;
  document.getElementById('bank').textContent='◆ '+bank;
- const damaged=ownedShips.filter(s=>progress.get(key(s))?.disabled).length;
  const station=document.getElementById('station');
- station.textContent='Repair station · '+(damaged?damaged+' disabled':'All ships ready');if(station.dataset)station.dataset.state=damaged?'repair':'ready';
- const chip=document.getElementById('holo-chip');if(chip)chip.textContent='Hull #'+claimedShip.shipNum+' · '+(h.disabled?'Disabled':'Ready')+' · Rotate';
- document.getElementById('condition').textContent='Hull #'+claimedShip.shipNum+' · '+claimedShip.rarity+' · '+(h.disabled?'Disabled':'Ready')+' · ◆ '+bank;
- document.getElementById('repair-info').textContent=h.disabled?(bank<h.cost?'Collect '+(h.cost-bank)+' more shards with a loaner or another ship.':'Repair this ship to fly it again.'):(damaged?'Change ships to select a disabled hull.':'No repairs needed. Restoring a disabled hull costs '+h.cost+' shards.');
- repairButton.hidden=!h.disabled;
- repairButton.disabled=bank<h.cost||saving;
- repairButton.textContent='Repair · '+h.cost+' shards';
- startButton.textContent=h.disabled?'Fly free loaner':'Start Game';
+ station.textContent='Inventory station · '+(damage?'Repair '+h.cost+' ◆':'Supplies & SP');
+ if(station.dataset)station.dataset.state=damage?'repair':'ready';
+ const state=h.disabled?'Disabled':damage?'Damaged':'Ready';
+ const chip=document.getElementById('holo-chip');if(chip)chip.textContent=claimedShip.rarity+' · Hull #'+claimedShip.shipNum+' · '+state;
+ document.getElementById('condition').textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Lv '+h.level+' · '+bank.toLocaleString()+' ◆';
+ document.getElementById('repair-info').textContent='Armor '+armor+'/'+maxArmor+' · '+(h.repairs||0)+' previous repairs. '+(damage?(bank<h.cost?'Need '+(h.cost-bank)+' more shards.':'Repair restores this hull only. Each repair increases its next price.'):'Hull fully restored.');
+ repairButton.hidden=!damage;
+ repairButton.disabled=!damage||bank<h.cost||saving;
+ repairButton.textContent='Repair hull #'+claimedShip.shipNum+' · '+h.cost+' ◆';
+ startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Resume stage '+h.stage:'Start Game';
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
- document.body.dataset.tier=h.level>=10?'elite':claimedShip.color;
-
+ document.body.dataset.tier=claimedShip.color;
+ const n=h.disabled?1:h.saved?h.stage:1,sector=stageAt(n);
+ let next=n;while(!stageAt(next).boss)next++;
+ const roles={scout:'flanking scouts',rock:'asteroids',shooter:'ranged shooters',diver:'divers',interceptor:'interceptors',gunship:'gunships',drone:'drones'};
+ const foes=[...new Set(sector.pool.map(item=>roles[item[2]]||item[2]))];
+ const intel=document.getElementById('mission-intel');
+ if(intel)intel.textContent=(h.disabled?'Loaner':h.saved?'Resume':'Launch')+' · Stage '+n+' · '+sector.name+'\nThreats · '+foes.join(', ')+(sector.hazard==='core'?(n===3?' · gravity well':' · moving black hole'):sector.hazard==='burn'?' · solar flare':'')+'\n'+(n===next?'Boss on this stage':'Next boss · Stage '+next)+' · '+BOSSES[stageAt(next).boss].name+(h.disabled&&h.saved?'\nRepair to resume stage '+h.stage+'.':'');
+ paintSale();
  document.getElementById('installed').textContent=['Gear '+gear+'/'+MODULES.length,PERKS[claimedShip.color], 'Attack '+stats.attack, ...MODULES.slice(0,gear)].filter(Boolean).join(' · ');
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
@@ -93,7 +103,37 @@ slot.addEventListener('keydown',e=>{
  if(e.key==='Enter'||e.key===' '){e.preventDefault();manageShip();}
 });
 document.getElementById('fleet-roll').onclick=()=>{fleet.close();spinButton.click();};
-document.getElementById('station').onclick=()=>dock.showModal();
+const saleCount=document.getElementById('sale-count'),sell=document.getElementById('sell-shards'),saleStatus=document.getElementById('sale-status');
+let saleRequest=null;
+function paintSale(){
+ if(!sell||!saleCount)return;
+ const points=Number(saleCount.value);
+ const valid=Number.isInteger(points)&&points>=1&&points<=50;
+ sell.disabled=saving||!rewardFlights||!valid||(!saleRequest&&points*200>bank);
+ saleCount.disabled=Boolean(saleRequest)||saving;
+ sell.textContent=saleRequest?'Retry sale':!valid?'Choose 1–50 SP':'Sell '+(points*200).toLocaleString()+' ◆ for '+points+' SP';
+}
+saleCount?.addEventListener('input',paintSale);
+if(sell)sell.onclick=async()=>{
+ if(saving||sell.disabled)return;
+ const points=Number(saleCount.value);
+ if(!saleRequest&&!window.confirm('Exchange '+(200*points).toLocaleString()+' banked shards for '+points+' SP?'))return;
+ saleRequest??={action:'sellShards',points,requestId:crypto.randomUUID()};
+ saving=true;paintSale();saleStatus.textContent='Saving sale…';
+ try{
+  const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(saleRequest)});
+  const data=await response.json();
+  if(!response.ok){
+   if(response.status<500)saleRequest=null;
+   throw Error(data.error||'Sale unavailable.');
+  }
+  saleRequest=null;bank=data.shards;
+  saleStatus.textContent=data.receipt?.status==='saved'?'Sold for '+points+' SP.':'Sale recorded. SP credit pending.';
+  if(data.receipt?.status==='saved')setBalance(data.receipt.balance);
+ }catch(e){saleStatus.textContent=saleRequest?'Connection lost. Retry the same sale safely.':e.message;}
+ finally{saving=false;lockConfirmed();}
+};
+document.getElementById('station').onclick=()=>{paintSale();dock.showModal();};
 document.getElementById('dock-change').onclick=()=>{dock.close();manageShip();};
 repairButton.onclick=async()=>{
  if(saving||!claimedShip||pendingRespin)return;

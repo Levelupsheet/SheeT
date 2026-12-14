@@ -30,9 +30,9 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  if(useSky(state.stage))ctx.drawImage(sky(state.stage),0,0,WIDTH,HEIGHT);
  ctx.fillStyle='rgba(4,6,14,.35)';ctx.fillRect(0,0,WIDTH,HEIGHT);
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
- if(state.hazard==='core'){
-  const r=stageAt(state.stage).radius;
-  ctx.save();ctx.translate(WIDTH/2,HEIGHT/2);
+ if(state.core){
+  const {x,y,radius:r}=state.core;
+  ctx.save();ctx.translate(x,y);
   const g=ctx.createRadialGradient(0,0,0,0,0,r);
   for(const [k,c] of [[0,'black'],[.6,'black'],[.65,'#fff6ca'],[.7,'#ff7433'],[1,'#ff441122']])g.addColorStop(k,c);
   ctx.fillStyle=g;ctx.strokeStyle='#ffc072';ctx.lineWidth=3;
