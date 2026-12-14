@@ -195,3 +195,13 @@ body.approaching #hud-banner{top:max(130px,19%)}
 /* Keep the input surface interactive. A stale fallback frame must not
    cover a restored WebGL context or a return from lightweight mode. */
 body.stage-3d #gameCanvas{opacity:0}
+
+.kestrel-globe {
+ position:fixed; pointer-events:none; z-index:2; left:58%; top:-25vh;
+ width:min(40vw,23vh,245px); aspect-ratio:1; border-radius:50%;
+ background:
+ radial-gradient(circle at 72% 68%,#030815 10%,#071429dc 42%,transparent 68%),
+ repeating-radial-gradient(ellipse 150% 49% at 25% -8%,transparent 0 4%,#ffe4b955 5%,#0f2e4844 7%,transparent 11%),
+ linear-gradient(145deg,#ffecbd,#d18452 32%,#445778 58%,#071426);
+ box-shadow:inset 3px 3px 6px #fff6d5,inset 8px 6px 22px #ffb46b, inset -2px -2px 5px #52a3ca,0 0 24px #6abfff60;
+}

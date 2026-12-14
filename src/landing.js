@@ -90,9 +90,32 @@ export function routes({land,advance,returnedStage,holding}){
  let prev=0,held=false,skipStage=0,orbitOnly=false,stage=0;
  const label=button.querySelector('span');
  const hide=()=>{if(!prompt.hidden){prompt.hidden=true;document.body.classList.remove('approaching');}prev=0;};
+ const globe=document.createElement('div');
+ globe.className='kestrel-globe';
+ globe.setAttribute('aria-hidden','true');
+ let motion,passing=false;
+ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function clearPlanet(){
+  motion?.cancel();motion=null;globe.remove();passing=false;
+ }
+ function approachPlanet(){
+  if(motion){if(motion.playState==='paused')motion.play();return;}
+  document.body.append(globe);
+  motion=globe.animate([
+   {transform:'translate(-12vw,12vh) scale(.26)',offset:0},
+   {transform:'translate(-6vw,43vh) scale(.73)',offset:.34},
+   {transform:'translate(0,51vh) scale(1)'}
+  ],{duration:reduced()?0:6000,fill:'forwards'});
+ }
  function cancel(){
   if(prompt.hidden)return;
-  clock.cancel();skipStage=stage;hide();advance(!orbitOnly);
+  clock.cancel();skipStage=stage;hide();
+  if(orbitOnly){advance(false);return;}
+  passing=true;
+  const transform=getComputedStyle(globe).transform;
+  motion.cancel();
+  motion=globe.animate([{transform},{transform:'translate(18vw,143vh) scale(2)'}],
+   {duration:reduced()?0:900,fill:'forwards',easing:'ease-in'});
  }
  button.onclick=cancel;
  const key=e=>{
@@ -101,8 +124,17 @@ export function routes({land,advance,returnedStage,holding}){
  };
  window.addEventListener('keydown',key,true);
  return {
-  pause(s){clock.update(performance.now(),s,true,true);hide();},
+  pause(s){motion?.pause();clock.update(performance.now(),s,true,true);hide();},
   update(s,solo,paused,now){
+   if(motion){
+    if(!solo||s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.extract||holding()||s.status!=='active')clearPlanet();
+    else if(paused||document.hidden){motion.pause();hide();clock.update(now,s,true,true);return;}
+    else if(passing){
+     if(motion.playState==='paused')motion.play();
+     if(motion.playState==='finished'){clearPlanet();advance(true);}
+     return;
+    }
+   }
    const eligible=enabled&&solo;
    const visible=!prompt.hidden&&!orbitOnly&&stage===s.encounter?.cleared;
    const offer=clock.update(now,s,eligible,paused||document.hidden,visible);
@@ -110,6 +142,7 @@ export function routes({land,advance,returnedStage,holding}){
    // Co-op follows the shared clock. When landing is unavailable a solo pilot
    // can still skip the remaining quiet interval or use the dock to extract.
    if(!offer){
+    if(motion)clearPlanet();
     if(s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&stage!==skipStage&&
        !s.extract&&!holding()&&!paused&&!document.hidden&&s.status==='active'){
      if(!orbitOnly||prompt.hidden){
@@ -122,9 +155,9 @@ export function routes({land,advance,returnedStage,holding}){
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
    if(holding()){clock.cancel();hide();return;}
-   if(!offer.seconds){hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
+   if(!offer.seconds){clearPlanet();hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
    if(prompt.hidden){
-    orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
+    approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
     prompt.hidden=false;document.body.classList.add('approaching');
    }
    if(prev!==offer.seconds){
@@ -137,6 +170,6 @@ export function routes({land,advance,returnedStage,holding}){
    if(pressed&&!held)cancel();
    held=pressed;
   },
-  dispose(){hide();window.removeEventListener('keydown',key,true);prompt.remove();}
+  dispose(){clearPlanet();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
  };
 }
