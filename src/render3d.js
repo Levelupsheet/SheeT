@@ -1,3 +1,4 @@
+import {flightRatio} from './flight-budget.js';
 import {tracerArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
@@ -45,7 +46,9 @@ function create() {
   let renderer;
   const canvas = document.createElement('canvas');
   try {
-    const options = { alpha: true, antialias: true, powerPreference: 'high-performance' };
+    // Keep multisampling on small touch buffers. A full desktop surface
+    // would otherwise multiply bandwidth before the adaptive pass can run.
+    const options = { alpha: true, antialias: COARSE, powerPreference: 'high-performance' };
     const gl = canvas.getContext('webgl2', options) || canvas.getContext('webgl', options);
     if (!gl || typeof gl.getParameter !== 'function' || !gl.getParameter(gl.VERSION)) return INERT;
     renderer = new THREE.WebGLRenderer({ canvas, context: gl, ...options });
@@ -63,18 +66,24 @@ function build(renderer, canvas, host) {
   renderer.setClearColor(0x000000, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let launchAt = 0;
-  // Graphics quality: 'saver' renders at 1x with half the particles; 'auto' starts sharp
+  // Graphics quality: 'saver' limits resolution and particles. 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
   let headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => Math.max(COARSE ? .6 : .5, Math.min(window.devicePixelRatio || 1, saver ? 1 : COARSE && quality === 'auto' ? 1.25 : COARSE ? 1.5 : 2) * scale);
+  const pixelRatio = () => flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale);
+  let refit=false;
+  function fitBuffer(){
+    // Changing pixel ratio and size separately allocates two framebuffers per change.
+    renderer.setDrawingBufferSize(cssW,cssH,pixelRatio());
+    refit=false;
+  }
   function watchPace(dt) {
     if (quality !== 'auto' || document.hidden) return;
     // Severe, sustained stalls on the lowest tier can break the input lease.
     // Switch the existing presentation only. Timers, controls and rules are unchanged.
     overload=scale<=.51 && dt>.083 ? overload+1 : Math.max(0,overload-2);
-    if(overload>=14){
+    if(overload>=(COARSE?14:9)){
       idle(); lightweight=true; api.active=false; canvas.style.display='none';
       document.body.classList.add('abyss-strained');
       return;
@@ -87,16 +96,16 @@ function build(renderer, canvas, host) {
       scale = Math.min(1,scale + .125);
       headroom = 0;
       if(scale>=.8)document.body.classList.remove('abyss-strained');
-      if(Math.abs(pixelRatio()-before)>.02)cssW=0;
+      if(Math.abs(pixelRatio()-before)>.02)refit=true;
     }
     pace += (dt - pace) * Math.min(1, dt * 3);
     strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
     // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
-    if (strain > 1 && scale > .5) {
+    if (strain > (!COARSE && pace > .055 ? .4 : 1) && scale > .5) {
       headroom=0; const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
       if(scale<.72)document.body.classList.add('abyss-strained');
-      if (Math.abs(pixelRatio() - before) > .02) cssW = 0; else scale = .5;
+      if (Math.abs(pixelRatio() - before) > .02) refit = true; else scale = .5;
     }
   }
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lightweight=false; api.active = false; canvas.style.display = 'none'; document.body.classList.remove('stage-3d'); });
@@ -139,6 +148,7 @@ function build(renderer, canvas, host) {
   }
   function spritePath(source) {
     if (!source) return '';
+    if (source.startsWith('/Sprites/') || source.startsWith('/Levels/')) return source;
     try { return new URL(source, location.href).pathname; } catch { return String(source); }
   }
   // Sprites are drawn small, so keep GPU memory low by resampling large originals.
@@ -157,10 +167,14 @@ function build(renderer, canvas, host) {
         surface.width = pot(image.naturalWidth * scale); surface.height = pot(image.naturalHeight * scale);
         const c = surface.getContext('2d');
         c.drawImage(image, 0, 0, surface.width, surface.height);
-        if (/\.jpe?g$/i.test(path)) clearBackdrop(c, surface.width, surface.height);
+        const levelImage=path.startsWith('/Levels/');
+        if (!levelImage && /\.jpe?g$/i.test(path)) clearBackdrop(c, surface.width, surface.height);
         const texture = new THREE.CanvasTexture(surface);
         texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 2;
         record.texture = texture; record.aspect = image.naturalWidth / image.naturalHeight; record.ready = true;
+        // Backdrops and the blast atlas never become meshes. Skip synchronous
+        // pixel readback and silhouette triangulation when they finish loading.
+        if(levelImage || path==='/Sprites/Blank.png')return;
         const hull = hullGeometry(surface);
         if (hull) { record.hull = hull.geometry; record.bounds = hull.bounds; record.engine = hull.engine; }
       } catch { /* keep the blank placeholder */ }
@@ -259,7 +273,7 @@ function build(renderer, canvas, host) {
   const lightView = { value: new THREE.Vector3(0, 0, 1) };   // key light in view space, shared by every hull
   function shipMaterial() {
     return new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, alphaToCoverage: true, extensions: { derivatives: true },
+      side: THREE.DoubleSide, alphaToCoverage: COARSE, extensions: { derivatives: true },
       uniforms: { map: { value: blank }, light: lightView, rim: { value: new THREE.Color(0xff9a4a) }, flash: { value: 0 } },
       vertexShader: `attribute float side;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
         void main(){vUv=uv;vSide=side;vN=normalMatrix*normal;vT=normalMatrix*vec3(1.,0.,0.);vB=normalMatrix*vec3(0.,1.,0.);
@@ -864,15 +878,14 @@ function build(renderer, canvas, host) {
   function resize(width, height) {
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
-    const changed = rect.width !== cssW || rect.height !== cssH || width !== PW || height !== PH;
+    const changed = refit || rect.width !== cssW || rect.height !== cssH || width !== PW || height !== PH;
     if (rect.left !== cssLeft || rect.top !== cssTop || changed) {
       cssLeft = rect.left; cssTop = rect.top;
       Object.assign(canvas.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
     }
     if (changed) {
       cssW = rect.width; cssH = rect.height; PW = width; PH = height;
-      renderer.setPixelRatio(pixelRatio());
-      renderer.setSize(rect.width, rect.height, false);
+      fitBuffer();
       fitCamera(rect.width, rect.height);
       streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
     }
@@ -995,7 +1008,7 @@ function build(renderer, canvas, host) {
     }
     for (let i=0;i<dustSheets.length;i++) {
       const sheet=dustSheets[i];
-      sheet.visible=!thin||i===0;
+      sheet.visible=!thin||(i===0&&(COARSE||scale>.51));
       if(!sheet.visible)continue;
       const u = sheet.userData, wide = 1 - u.z / 700;
       sheet.position.set(0, 0, u.z); sheet.scale.set(PW * 1.9 * wide, PH * 1.9 * wide, 1);
@@ -1036,7 +1049,7 @@ function build(renderer, canvas, host) {
     }
     const wall = paceAt ? Math.min(.25, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
     const dt = step(lastFrame);
-    if (wall && lastFrame - flightClock > 800) watchPace(wall);
+    if (wall && lastFrame - flightClock > (COARSE?800:400)) watchPace(wall);
     if(!api.active)return;
 
     // Player
@@ -1343,7 +1356,7 @@ function build(renderer, canvas, host) {
       if (cssW !== full.width || cssH !== full.height || cssLeft !== 0 || cssTop !== 0 || PW !== full.width || PH !== full.height) {
         cssLeft = cssTop = 0; cssW = full.width; cssH = full.height; PW = full.width; PH = full.height;
         Object.assign(canvas.style, { left: '0px', top: '0px', width: full.width + 'px', height: full.height + 'px' });
-        renderer.setPixelRatio(pixelRatio()); renderer.setSize(full.width, full.height, false);
+        fitBuffer();
         fitCamera(full.width, full.height);
       }
       canvas.style.zIndex = '30'; canvas.style.backgroundColor = 'transparent'; depth.visible = false;

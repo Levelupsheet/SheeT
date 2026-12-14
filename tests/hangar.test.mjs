@@ -7,7 +7,7 @@ function mockHangar(){
  function element(id){
   if(nodes.has(id))return nodes.get(id);
   const e={style:{},dataset:{},children:[],classList:{add(){},remove(){}},
-   setAttribute(){},addEventListener(type,fn){this['on'+type]=fn;},
+   setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},addEventListener(type,fn){this['on'+type]=fn;},
    append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
    showModal(){this.open=true;},close(){this.open=false;this.onclose?.();}};
   nodes.set(id,e);return e;
@@ -28,6 +28,8 @@ test('guest rolls and rerolls require no claims or account writes',async()=>{
  await new Promise(resolve=>setImmediate(resolve));
  const roll=element('spin-button');
  assert.equal(roll.hidden,false);
+ assert.equal(element('wing-mode').disabled,true);
+ assert.equal(element('wing-mode').textContent,'Sign in for co-op');
  assert.equal(game.getSelectedShip(),null);
  for(let i=0;i<2;i++){
   await roll.onclick();
@@ -58,6 +60,7 @@ test('ship tap, disabled hull selection, repair and XP progress',async()=>{
  };
  await import('../src/shipSelector.js');
  await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(element('wing-mode').disabled,false);
  assert.equal(element('hull-xp').max,750);
  assert.equal(element('hull-xp').value,551);
  element('slot').onclick();

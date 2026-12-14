@@ -156,6 +156,12 @@ body.approaching #hud-banner{top:max(130px,19%)}
  .hud-bar{padding:10px;grid-template-columns:46px 1fr 47px}
  .hud-row3{grid-column:1;grid-row:3;flex-wrap:wrap}
  #wing-panel{grid-column:1;grid-row:4;justify-self:start;max-width:100%}
+ #wing-panel[data-phase=offer],#wing-panel[data-auto]{
+  flex-wrap:wrap;gap:7px 4px;padding:9px 6px 6px;width:100%
+ }
+ #wing-panel:is([data-phase=offer],[data-auto]) #wing-label{flex-basis:100%;padding:0 5px;line-height:1.4}
+ #wing-panel:is([data-phase=offer],[data-auto]) #wing-join{flex:1;padding-inline:5px}
+ #wing-panel:is([data-phase=offer],[data-auto]) #wing-solo{padding-inline:5px}
  .hud-quota{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(38vw,540px);box-sizing:border-box;gap:10px 14px;grid-template-columns:1fr auto;padding:12px 24px;background:linear-gradient(90deg,transparent,#051323ef 8%,#051323ef 92%,transparent)}
  .hud-quota span{font-size:13px;letter-spacing:.12em}
  .hud-quota i{grid-column:1/-1;grid-row:2;height:5px}
@@ -205,3 +211,5 @@ body.stage-3d #gameCanvas{opacity:0}
  linear-gradient(145deg,#ffecbd,#d18452 32%,#445778 58%,#071426);
  box-shadow:inset 3px 3px 6px #fff6d5,inset 8px 6px 22px #ffb46b, inset -2px -2px 5px #52a3ca,0 0 24px #6abfff60;
 }
+
+#wing-panel #wing-label{overflow-wrap:anywhere;min-width:0}

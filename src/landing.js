@@ -125,7 +125,7 @@ export function routes({land,advance,returnedStage,holding}){
  window.addEventListener('keydown',key,true);
  return {
   pause(s){motion?.pause();clock.update(performance.now(),s,true,true);hide();},
-  update(s,solo,paused,now){
+  update(s,solo,paused,now,reserved=false){
    if(motion){
     if(!solo||s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.extract||holding()||s.status!=='active')clearPlanet();
     else if(paused||document.hidden){motion.pause();hide();clock.update(now,s,true,true);return;}
@@ -143,7 +143,7 @@ export function routes({land,advance,returnedStage,holding}){
    // can still skip the remaining quiet interval or use the dock to extract.
    if(!offer){
     if(motion)clearPlanet();
-    if(s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&stage!==skipStage&&
+    if(!reserved&&s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&stage!==skipStage&&
        !s.extract&&!holding()&&!paused&&!document.hidden&&s.status==='active'){
      if(!orbitOnly||prompt.hidden){
       hide();orbitOnly=true;prompt.classList.add('orbit-only');

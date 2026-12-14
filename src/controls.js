@@ -12,7 +12,7 @@ const TOUCH_LIFT=120;
 
 export function createControls({canvas,fireButton,extractButton,onExtractHold,onPause}){
  const keys=new Set(),off=[];
- let target=null,pointer=null,fire=false,firePad=false,extract=false,holdStart=0,holdTimer=0,holdFrame=0;
+ let mouse=null,target=null,pointer=null,fire=false,firePad=false,extract=false,holdStart=0,holdTimer=0,holdFrame=0;
  const listen=(el,type,fn,opts)=>{if(!el)return;el.addEventListener(type,fn,opts);off.push(()=>el.removeEventListener(type,fn,opts));};
  function toWorld(event){
   const point=stage3d.toGame(event.clientX,event.clientY);
@@ -31,16 +31,16 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
   if(e.code==='KeyE'){swallow(e);if(!e.repeat)startHold();return;}
   if(e.code==='KeyW'&&e.shiftKey){swallow(e);if(!e.repeat)pending='warp';return;}
   if(!STEER_KEYS.includes(e.code)&&e.code!=='Space')return;
-  swallow(e);keys.add(e.code);if(e.code!=='Space')target=null;
+  swallow(e);keys.add(e.code);if(e.code!=='Space')mouse=target=null;
  },true);
  listen(window,'keyup',e=>{
   if(e.code==='KeyE'){swallow(e);endHold();return;}
   if(keys.delete(e.code))swallow(e);
  },true);
- listen(canvas,'pointerdown',e=>{if(pointer!==null)return;swallow(e);pointer=e.pointerId;try{canvas.setPointerCapture(pointer);}catch{}aim(e);if(e.pointerType==='mouse'&&e.button===0)fire=true;},true);
+ listen(canvas,'pointerdown',e=>{if(pointer!==null)return;swallow(e);pointer=e.pointerId;try{canvas.setPointerCapture(pointer);}catch{}mouse=null;aim(e);if(e.pointerType==='mouse'&&e.button===0)fire=true;},true);
  // A mouse steers by hovering: the ship follows the cursor, the button fires.
- listen(canvas,'pointermove',e=>{if(pointer===e.pointerId||e.pointerType==='mouse'){if(pointer===e.pointerId)swallow(e);aim(e);}},true);
- for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,e=>{if(pointer!==e.pointerId)return;pointer=null;if(e.pointerType==='mouse')fire=false;if(type!=='pointerup')target=null;},true);
+ listen(canvas,'pointermove',e=>{if(pointer===e.pointerId||e.pointerType==='mouse'){if(pointer===e.pointerId)swallow(e);if(e.pointerType==='mouse')mouse=e;else aim(e);}},true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,e=>{if(pointer!==e.pointerId)return;pointer=null;if(e.pointerType==='mouse')fire=false;if(type!=='pointerup')mouse=target=null;},true);
  listen(canvas,'contextmenu',e=>e.preventDefault());
  for(const el of [fireButton,extractButton])listen(el,'contextmenu',e=>e.preventDefault());
  // iOS Safari: stop pinch and double-tap zoom while flying. Taps on HUD buttons and menus still click.
@@ -68,10 +68,12 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
   listen(button,'pointerdown',e=>{swallow(e);use();},true);
   listen(button,'click',e=>{if(!e.detail)use();});
  }
- const release=()=>{pending=null;keys.clear();target=null;pointer=null;fire=false;fireButton?.classList.remove('is-firing');endHold();};
+ const release=()=>{pending=null;keys.clear();mouse=target=null;pointer=null;fire=false;fireButton?.classList.remove('is-firing');endHold();};
  listen(window,'blur',release);
  return {
   input(send=false){
+   // Project only the latest high-frequency mouse event at each input sample.
+   if(mouse){aim(mouse);mouse=null;}
    let dx=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
    let dy=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW'));
    let aimAt=target;firePad=false;

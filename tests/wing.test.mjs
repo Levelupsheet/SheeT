@@ -101,3 +101,30 @@ test('queued pilots auto-extract after a cancellable countdown',async t=>{
  assert.equal(actions.at(-1),'leave');assert.ok(!actions.includes('accept'));
  flow.stop({status:'active'});
 });
+
+test('search survives the hint timeout and network retry, and forming is cancellable before the offer',async t=>{
+ const {matchmaking}=await import('../src/wing.js');
+ const el=id=>document.getElementById(id),flush=()=>new Promise(r=>setImmediate(r));
+ t.mock.timers.enable({apis:['setTimeout','setInterval','Date']});
+ const phases=['search','search','search','search',503,'forming','closed'];
+ globalThis.fetch=async()=>{
+  const phase=phases.shift();
+  return phase===503?{ok:false,status:503}:{ok:true,json:async()=>({phase,ticket:phase==='forming'?'reserve':undefined})};
+ };
+ const flow=matchmaking({state:{loot:11,runId:'pilot'},extractForWing(){assert.fail('No consent');}});
+ flow.toggle();await flush();
+ assert.equal(el('wing-mode').getAttribute('aria-pressed'),'true');
+ for(let i=0;i<4;i++){t.mock.timers.tick(1600);await flush();}
+ assert.equal(el('wing-panel').hidden,false);
+ assert.match(el('wing-label').textContent,/Reconnecting/);
+ t.mock.timers.tick(350);await flush();
+ assert.equal(flow.reserved(),true);
+ assert.equal(el('wing-join').hidden,true);
+ assert.equal(el('wing-solo').hidden,false);
+ assert.match(el('wing-label').textContent,/Clear your stage/);
+ flow.toggle();await flush();
+ assert.equal(flow.reserved(),false);
+ assert.equal(flow.searching(),false);
+ assert.equal(el('wing-mode').getAttribute('aria-pressed'),'false');
+ flow.stop({status:'active'});
+});

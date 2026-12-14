@@ -128,7 +128,7 @@ export async function startFlight(fresh=false,joined=null){
     core:v.core,
     burnX:v.hazard==='burn'?WIDTH*.82:undefined});
   }else render2d(canvas,v,image,now);
-  if(!flight.done&&!flight.planet){hud.update(v);match.update?.(v);}
+  if(!flight.done&&!flight.planet){hud.update(v,match.reserved?.());match.update?.(v);}
  }
  function rise(state){
    const start=performance.now(),p=state.player;
@@ -181,7 +181,7 @@ export async function startFlight(fresh=false,joined=null){
   feedback(flight.prev,authoritative);flight.prev=authoritative;
   // Set the approach state before the first instrument paint. The server's
   // longer route window must never overlap the six-second descent clock.
-  route.update(authoritative,!flight.session.loaner&&!match.searching?.()&&!authoritative.wing,flight.paused,performance.now());
+  route.update(authoritative,!flight.session.loaner&&!match.searching?.()&&!authoritative.wing,flight.paused,performance.now(),match.reserved?.());
   if(!flight.planet)present(v,now);
  }
  async function finish(state,{silent=false}={}){

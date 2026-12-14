@@ -8,11 +8,11 @@ import {haptic} from './controls.js';
 const $=id=>document.getElementById(id);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const mode=$('wing-mode');
-if(mode)mode.onclick=()=>{
- const on=mode.getAttribute('aria-pressed')!=='true';
+function setQueued(on){
  mode.setAttribute('aria-pressed',String(on));
  mode.textContent=on?'✓ Co-op queue':'Join co-op queue';
-};
+}
+if(mode)mode.onclick=()=>setQueued(mode.getAttribute('aria-pressed')!=='true');
 
 // One short line for a found match. peer {name, level, shipLevel, ship} is optional:
 // older servers send only the stage.
@@ -45,8 +45,8 @@ export function matchmaking(session){
  const request=action=>send({action,runId,...(['accept','ready'].includes(action)?{ticket}:{})});
  let promptTimer;
  function paint(text,button='',cancel=false){
-  panel.hidden=!['offer','accepted','extract'].includes(phase);
-  if(!panel.hidden){clearTimeout(promptTimer);panel.classList.remove('queue-hint');}
+  clearTimeout(promptTimer);panel.classList.remove('queue-hint');
+  panel.hidden=false;
   if(label.textContent!==text)label.textContent=text;
   join.hidden=!button;join.textContent=button;solo.hidden=!cancel;
   panel.dataset.phase=phase;
@@ -61,7 +61,12 @@ export function matchmaking(session){
  }
  function reset(text){
   generation++;clearTimeout(timer);stopAuto();searching=false;ticket=null;phase='';card='';alerted=false;offerAt=0;wingReady=extracting=locked=false;matchAlert(false);
+  setQueued(false);
   paint(text,'Join queue');
+  if(text==='Solo'){
+   panel.classList.add('queue-hint');
+   promptTimer=setTimeout(()=>{panel.hidden=true;panel.classList.remove('queue-hint');},4500);
+  }
  }
  // Countdown: 'Extract & join · 5'. Stay solo, or X, cancels; Extract & join skips it.
  function startAuto(done){
@@ -93,7 +98,8 @@ export function matchmaking(session){
   paint('Wing ready · Extracting');
   session.extractForWing();
  }
- async function poll(action='queue'){
+ const reserved=()=>Boolean(ticket)&&['forming','offer','accepted','extract'].includes(phase);
+ async function poll(action='queue',retry=0){
   const id=++generation;clearTimeout(timer);
   try{
    const reply=await request(action);
@@ -101,7 +107,10 @@ export function matchmaking(session){
    phase=reply.phase;ticket=reply.ticket;
    if(reply.peer||!card)card=peerLine(reply);
    if(phase==='closed'){reset('Match ended');return;}
-   if(phase==='extract'){
+   if(phase==='forming'){
+    paint(card+' · '+(session.state.extractReady?'Waiting for wingmate':'Clear your stage'),'',true);
+   }
+   else if(phase==='extract'){
     // Both pilots joined: extract now. If extraction was still locked, update()
     // runs the countdown once it unlocks.
     if(!wingReady){wingReady=true;locked=session.state.extractReady===false;}
@@ -115,35 +124,43 @@ export function matchmaking(session){
    }
    else if(phase==='accepted'){stopAuto();paint(card.replace('Pilot found','Waiting for'), '',true);}
    else paint(session.state.loot<20?'Searching · Need 20 ◆':'Searching for pilot','',true);
-   timer=setTimeout(()=>poll(),phase==='search'?1600:650);
-  }catch{if(!stopped&&id===generation)reset('Queue offline');}
+   timer=setTimeout(()=>poll(),phase==='search'?1600:phase==='forming'?1000:650);
+  }catch(error){
+   if(stopped||id!==generation)return;
+   if(retry<2&&(!error.status||error.status===429||error.status>=500)){
+    if(!auto)paint('Reconnecting to queue','',true);
+    timer=setTimeout(()=>poll(action,retry+1),350*(retry+1));
+    return;
+   }
+   void request('leave').catch(()=>{});
+   reset(error.status===401?'Sign in again':'Queue offline');
+  }
  }
  panel.hidden=false;
  if(session.state.coop){
-  paint('Wing connected');panel.hidden=false;
+  setQueued(false);
+  phase='joined';paint('Wing connected');
   return {update(s){
    const p=s.wing?.player;
    const text=p?'Wingmate · Armor '+p.hp+'/'+p.maxHP:'Wingmate left · Solo';
    if(label.textContent!==text)label.textContent=text;
   },stop(){panel.hidden=true;}};
  }
- solo.onclick=()=>{if(mode.getAttribute('aria-pressed')==='true')mode.click();void request('leave').catch(()=>{});reset('Solo');};
+ solo.onclick=()=>{void request('leave').catch(()=>{});reset('Solo');};
  join.onclick=()=>{
-  if(!searching){searching=true;paint('Searching for pilot','',true);void poll();}
+  if(!searching){searching=true;setQueued(true);paint('Searching for pilot','',true);void poll();}
   else if(phase==='offer')acceptNow();
   else if(phase==='extract')extractNow(true);
  };
  if(searching){paint('Searching for pilot','',true);void poll();}
- else{
-  reset('Solo');panel.hidden=false;panel.classList.add('queue-hint');
-  promptTimer=setTimeout(()=>{panel.hidden=true;panel.classList.remove('queue-hint');},4500);
- }
- return {toggle(){if(searching)solo.onclick();else join.onclick();},searching:()=>searching,update(s){
+ else reset('Solo');
+ return {reserved,toggle(){if(extracting)return;if(searching)solo.onclick();else join.onclick();},searching:()=>searching,update(s){
   // Matched while extraction was still locked: count down once it unlocks.
   if(wingReady&&!extracting&&!auto&&s.extractReady&&!stopped){paint(card,'Extract & join',true);startAuto(()=>extractNow(true));}
  },stop(state){
   clearTimeout(promptTimer);panel.classList.remove('queue-hint');stopAuto();stopped=true;clearTimeout(timer);panel.hidden=true;join.onclick=solo.onclick=null;
   join.classList.remove('is-match');document.body.classList.remove('wing-match');
+  setQueued(false);
   if(state.status==='extracted'&&ticket&&['extract','accepted'].includes(phase))return request;
   if(searching)void request('leave').catch(()=>{});
  }};

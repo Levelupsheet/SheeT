@@ -45,10 +45,10 @@ export function createHud(){
  return {
   show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';chips.clear();el.effects.replaceChildren();el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
   hide(){el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
-  update(s){
+  update(s,reserved=false){
    // Interpolation changes positions between server snapshots, not instruments.
    const approaching=document.body.classList.contains('approaching');
-   const stable=last.approaching===approaching;
+   const stable=last.approaching===approaching&&last.reserved===reserved;
    if(stable&&Number.isFinite(s.tick)&&last.tick===s.tick)return;
    if(stable&&s.tick>last.tick&&s.tick-last.tick<4&&s.player.hp===last.hp&&s.stage===last.stage&&
       s.extractReady===last.ready&&!!s.extract===last.charging&&s.boss?.phase===last.phase)return;
@@ -78,7 +78,7 @@ export function createHud(){
      warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message||waiting[e.phase]){
-     const landing=e.phase==='choice'&&approaching;
+     const landing=e.phase==='choice'&&(approaching||reserved);
      set(el.stageName,'textContent',landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
      set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
@@ -112,7 +112,7 @@ export function createHud(){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
     set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
    }else el.extract.hidden=true;
-   last={approaching,tick:s.tick,loot:s.loot,hp:s.player.hp,stage:s.stage,ready:s.extractReady,charging:!!s.extract,phase:s.boss?.phase};
+   last={approaching,reserved,tick:s.tick,loot:s.loot,hp:s.player.hp,stage:s.stage,ready:s.extractReady,charging:!!s.extract,phase:s.boss?.phase};
   },
   // A short red edge flash when the hull takes damage (the camera shake is in render3d).
   hit(){el.vignette.classList.remove('hit');void el.vignette.offsetWidth;el.vignette.classList.add('hit');},

@@ -233,7 +233,18 @@ function determineResult(finalShip) {
   slot.innerHTML = `<img src="${finalShip.image}" style="width:80px;height:auto;">`;
 }
 
+function queueAccess(available,signedIn){
+ const button=document.getElementById('wing-mode');
+ if(!button)return;
+ button.disabled=!available;
+ if(!available){
+  button.setAttribute('aria-pressed','false');
+  button.textContent=signedIn?'Co-op offline':'Sign in for co-op';
+ }else if(button.getAttribute('aria-pressed')!=='true')button.textContent='Join co-op queue';
+}
+
 function guestHangar(){
+ queueAccess(false,false);
  const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
  guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;
  claimedShip=selectedShip=pendingRespin=guestShip=null;
@@ -406,6 +417,7 @@ async function loadProfile(){
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Please retry.';
       return;
     }
+    queueAccess(rewardFlights,true);
     accountStatus.textContent=rewardFlights?displayName:'Live flights offline · reload to reconnect';
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;

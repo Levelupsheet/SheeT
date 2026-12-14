@@ -32,7 +32,8 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  const ctx=canvas.getContext('2d');
  const rect=canvas.getBoundingClientRect();
  // Bound fill rate on a struggling large fallback without blurring DOM text.
- const scale=document.body.classList.contains('abyss-strained')?Math.min(1,Math.sqrt(570000/(rect.width*rect.height))):1;
+ const budget=document.body.classList.contains('abyss-strained')?570000:1296000;
+ const scale=Math.min(1,Math.sqrt(budget/Math.max(1,rect.width*rect.height)));
  const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
  if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
  ctx.setTransform(1,0,0,1,0,0);if(state.stage===1)tunnel(ctx,w,h,now);
