@@ -167,11 +167,12 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.hadGL&&!stage3d.active)hud.toast('Lightweight graphics','#7fffe0','Flight continues');
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
-  present(v,now);
   const authoritative=flight.session.state;
   feedback(flight.prev,authoritative);flight.prev=authoritative;
+  // Set the approach state before the first instrument paint. The server's
+  // longer route window must never overlap the six-second descent clock.
   route.update(authoritative,!flight.session.loaner&&!match.searching?.()&&!authoritative.wing,flight.paused,performance.now());
-
+  if(!flight.planet)present(v,now);
  }
  async function finish(state,{silent=false}={}){
   if(flight.done)return;flight.done=true;current=null;route.dispose();
