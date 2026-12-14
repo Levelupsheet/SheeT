@@ -1,4 +1,5 @@
-import {RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
+import {askPilot} from './pilot-dialog.js';
+import {encounterAt,RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 export let selectedShip = null;
 export let claimedShip = null;
@@ -13,7 +14,7 @@ const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let guest=false,guestShip=null;
 export const getGuestShip=()=>guest&&!signedIn?guestShip:null;
-let signedIn=false,bank=0,warps=null,warpPrice=30;
+let encounters=false,signedIn=false,bank=0,warps=null,warpPrice=30;
 export const WARP_CAP=3;
 const repairButton=document.getElementById('repair');
 const progress=new Map();
@@ -69,7 +70,7 @@ function paintHull(){
  const station=document.getElementById('station');
  station.textContent='Inventory station · '+(damage?'Repair '+h.cost+' ◆':'Supplies & SP');
  if(station.dataset)station.dataset.state=damage?'repair':'ready';
- const state=h.disabled?'Disabled':damage?'Damaged':'Ready';
+ const state=h.destroyed?'Destroyed':h.chrono?'Time dilation active':h.disabled?'Disabled':damage?'Damaged':'Ready';
  const chip=document.getElementById('holo-chip');if(chip)chip.textContent=claimedShip.rarity+' · Hull #'+claimedShip.shipNum+' · '+state;
  document.getElementById('condition').textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Lv '+h.level+' · '+bank.toLocaleString()+' ◆';
  document.getElementById('repair-info').textContent='Armor '+armor+'/'+maxArmor+' · '+(h.repairs||0)+' previous repairs. '+(damage?(bank<h.cost?'Need '+(h.cost-bank)+' more shards.':'Repair restores this hull only. Each repair increases its next price.'):'Hull fully restored.');
@@ -80,19 +81,40 @@ function paintHull(){
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
  document.body.dataset.tier=claimedShip.color;
  const n=h.disabled?1:h.saved?h.stage:1,sector=stageAt(n);
- let next=n;while(!stageAt(next).boss)next++;
+ let next=encounters?Math.ceil(n/4)*4:n;
+ if(!encounters)while(!stageAt(next).boss)next++;
  const roles={scout:'flanking scouts',rock:'asteroids',shooter:'ranged shooters',diver:'divers',interceptor:'interceptors',gunship:'gunships',drone:'drones'};
  const foes=[...new Set(sector.pool.map(item=>roles[item[2]]||item[2]))];
  const intel=document.getElementById('mission-intel');
- if(intel)intel.textContent=(h.disabled?'Loaner':h.saved?'Resume':'Launch')+' · Stage '+n+' · '+sector.name+'\nThreats · '+foes.join(', ')+(sector.hazard==='core'?(n===3?' · gravity well':' · moving black hole'):sector.hazard==='burn'?' · solar flare':'')+'\n'+(n===next?'Boss on this stage':'Next boss · Stage '+next)+' · '+BOSSES[stageAt(next).boss].name+(h.disabled&&h.saved?'\nRepair to resume stage '+h.stage+'.':'');
+ if(intel)intel.textContent=(h.disabled?'Loaner':h.saved?'Resume':'Launch')+' · Stage '+n+' · '+sector.name+'\nThreats · '+foes.join(', ')+(sector.hazard==='core'?(n===3?' · gravity well':' · moving black hole'):sector.hazard==='burn'?' · solar flare':'')+'\n'+(n===next?'Boss on this stage':'Next boss · Stage '+next)+' · '+(encounters?encounterAt(next,true):BOSSES[stageAt(next).boss]).name+(h.disabled&&h.saved?'\nRepair to resume stage '+h.stage+'.':'');
+ if(encounters&&intel)intel.textContent+='\n'+encounterAt(n).name+' guards this stage. Hull destruction is permanent.';
+ if(h.destroyed){
+  result.textContent='Hull destroyed · Choose a ship or roll again';
+  station.textContent='Inventory station · Supplies & SP';
+  startButton.dataset.checkpoint='';
+  document.getElementById('repair-info').textContent='This wreck cannot be repaired. Choose another ship or roll a free replacement.';
+  repairButton.hidden=repairButton.disabled=true;
+  if(intel)intel.textContent='Banked shards and your other ships are safe.';
+ }
  paintSale();
  document.getElementById('installed').textContent=['Gear '+gear+'/'+MODULES.length,PERKS[claimedShip.color], 'Attack '+stats.attack, ...MODULES.slice(0,gear)].filter(Boolean).join(' · ');
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
 const fleet=document.getElementById('fleet'),dock=document.getElementById('repairDock');
+function odds(){
+ const eligible=rarities.filter(r=>ownedShips.filter(s=>s.color===r.color).length<3);
+ const boost={red:4,green:4,blue:6,orange:4,purple:3};
+ const chance=fn=>{
+  const total=eligible.reduce((n,r)=>n+fn(r),0);
+  const rare=eligible.reduce((n,r)=>n+(['blue','orange','purple'].includes(r.color)?fn(r):0),0);
+  return total?(100*rare/total).toFixed(1)+'%':'0%';
+ };
+ return 'Rare or better · Free '+chance(r=>r.weight)+' / Boosted '+chance(r=>boost[r.color])+'.';
+}
 function manageShip(){
  if(!claimedShip||pendingRespin||saving||fleet.open)return;
  const roll=document.getElementById('fleet-roll');
+ const note=document.getElementById('roll-odds');if(note)note.textContent=odds();
  roll.disabled=spinButton.disabled;roll.textContent=spinButton.textContent;
  document.getElementById('fleet-list').append(document.getElementById('previousClaimsList'));
  fleet.showModal();
@@ -100,6 +122,7 @@ function manageShip(){
 fleet.addEventListener('close',()=>{
  document.getElementById('previousClaimsBox').append(document.getElementById('previousClaimsList'));
 });
+document.getElementById('salvage-hull')?.addEventListener('click',manageShip);
 slot.addEventListener('click',manageShip);
 slot.addEventListener('keydown',e=>{
  if(e.key==='Enter'||e.key===' '){e.preventDefault();manageShip();}
@@ -119,7 +142,8 @@ saleCount?.addEventListener('input',paintSale);
 if(sell)sell.onclick=async()=>{
  if(saving||sell.disabled)return;
  const points=Number(saleCount.value);
- if(!saleRequest&&!window.confirm('Exchange '+(200*points).toLocaleString()+' banked shards for '+points+' SP?'))return;
+ if(!saleRequest&&!await askPilot('Exchange shards?',(200*points).toLocaleString()+' banked shards will be exchanged for '+points+' SP.','Receive '+points+' SP'))return;
+ if(saving||sell.disabled)return;
  saleRequest??={action:'sellShards',points,requestId:crypto.randomUUID()};
  saving=true;paintSale();saleStatus.textContent='Saving sale…';
  try{
@@ -152,13 +176,16 @@ let displayName="Player";
 let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,pendingRespin=null,ownedShips=[],removeShip=null;
 function lockConfirmed(){
  paintHull();
- if(!rewardFlights)startButton.disabled=true;
- if(pendingRespin){spinButton.disabled=true;spinButton.textContent='Respin · 500 SP';claimButton.textContent='Claim Ship';claimButton.classList.add('respin-claim');claimButton.style.display='inline-block';startButton.style.display='none';return;}
- spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>3))||saving;
- spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 500 SP'):'Ship confirmed';
- spinButton.title=!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<500?'Earn more SP to respin':'Unlock another ship for 500 SP';
+ const wreck=!!claimedShip&&!!progress.get(key(claimedShip))?.destroyed;
+ const rescue=document.getElementById('salvage-hull');
+ if(rescue)rescue.hidden=!wreck||!!pendingRespin;
+ startButton.disabled=wreck||!rewardFlights||saving;
+ if(pendingRespin){spinButton.disabled=true;spinButton.textContent='Respin · 50 SP';claimButton.textContent='Claim Ship';claimButton.classList.add('respin-claim');claimButton.style.display='inline-block';startButton.style.display='none';return;}
+ spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<50||ownedCount>3))||saving;
+ spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 50 SP'):'Ship confirmed';
+ spinButton.title=!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
  if(!signedIn)spinButton.hidden=true;
- claimButton.style.display='none';claimButton.classList.remove('respin-claim');startButton.style.display='inline-block';
+ claimButton.style.display='none';claimButton.classList.remove('respin-claim');startButton.style.display=wreck?'none':'inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
 async function shipAction(action,ship,requestId){
@@ -207,6 +234,7 @@ function determineResult(finalShip) {
 }
 
 function guestHangar(){
+ const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
  guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;
  claimedShip=selectedShip=pendingRespin=guestShip=null;
  setStartingImage();result.textContent='';
@@ -274,11 +302,12 @@ function setBalance(balance){
  pointsBalance=balance;document.getElementById('sheet-points-value').textContent=balance.toLocaleString()+' SP';
 }
 async function respinShip(){
- if(!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<500||ownedCount>3))||saving||pendingRespin)return;
+ if(!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<50||ownedCount>3))||saving||pendingRespin)return;
  if(!respinRequest){
   if(ownedCount===3){removeShip=await chooseRemoval();if(!removeShip)return;}
-  else {removeShip=null;if(!window.confirm('Spend 500 SP to unlock another ship?'))return;}
+  else {removeShip=null;if(!await askPilot('Boosted roll',odds()+' This uses 50 SP from your account.','Roll for 50 SP'))return;}
  }
+ if(saving||pendingRespin)return;
  respinRequest??=crypto.randomUUID();
  saving=true;spinButton.disabled=true;startButton.disabled=true;
  spinButton.textContent='Unlocking…';
@@ -304,10 +333,10 @@ function chooseRemoval(){
  return new Promise(resolve=>{
   const dialog=document.createElement('dialog');dialog.className='ship-replace-dialog';
   const heading=document.createElement('h2');heading.textContent='Hangar full · 3 / 3';
-  const desc=document.createElement('p');desc.textContent='Choose a ship to permanently replace. 500 SP will be charged only if the roll succeeds.';
+  const desc=document.createElement('p');desc.textContent='Choose a ship to permanently replace. The new hull starts at level 1. '+odds();
   const select=document.createElement('select');select.append(new Option('Select ship to remove',''));
   ownedShips.forEach((s,i)=>select.append(new Option('#'+s.shipNum+' · '+s.rarity,String(i))));
-  const confirm=document.createElement('button');confirm.textContent='Remove and respin · 500 SP';confirm.disabled=true;
+  const confirm=document.createElement('button');confirm.textContent='Remove and respin · 50 SP';confirm.disabled=true;
   const cancel=document.createElement('button');cancel.textContent='Cancel';
   let picked=null;select.onchange=()=>{confirm.disabled=select.value==='';};
   confirm.onclick=()=>{const s=ownedShips[Number(select.value)];picked={shipNum:s.shipNum,color:s.color};dialog.close();};
@@ -360,10 +389,16 @@ async function loadProfile(){
     bank=data.shards??0;
     warps=Number.isSafeInteger(data.warps)?Math.max(0,data.warps):null;
     warpPrice=Number.isSafeInteger(data.warpPrice)&&data.warpPrice>0?data.warpPrice:30;
-    progress.clear();
+    pointsBalance=null;progress.clear();
     for(const ship of data.ownedShips||[])if(ship.progress)progress.set(key(ship),ship.progress);
     rewardFlights=signedIn&&data.rewardsEnabled===true&&data.rulesVersion===RULES_VERSION;
-    rerollsEnabled=signedIn&&data.rerollsEnabled===true;
+    rerollsEnabled=signedIn&&data.rerollsEnabled===true&&data.rerollPrice===50;
+    encounters=data.encounters===true;
+    const rule=document.getElementById('death-rule');
+    const sectorRule=document.getElementById('sector-rule');
+    if(!signedIn)encounters=import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1';
+    if(encounters&&sectorRule)sectorRule.textContent='Defeat a guardian each stage and a major boss every fourth stage. Keep your distance from the Graviton Warden to protect your clock.';
+    if(rule&&encounters)rule.textContent=signedIn?'Destruction costs your hull and unbanked shards. Choose another ship or roll a free replacement.':'Guest flights do not bank rewards. Roll a new ship after destruction.';
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
@@ -431,10 +466,30 @@ export function displayUserClaims(claims) {
     button.type='button';image.src=ship.image;image.alt='';
     const h=progress.get(key(ship));
     label.textContent='#'+ship.shipNum+' · '+ship.rarity+(h?' · Lv '+h.level+(h.disabled?' · Disabled':''):'');
+    if(h?.destroyed){
+      label.textContent='#'+ship.shipNum+' · Wreck · Roll free';
+      button.className='wreck';
+    }else if(h?.chrono)label.textContent+=' · Time dilation';
     button.append(image,label);
     button.setAttribute('aria-pressed',String(claimedShip?.shipNum===ship.shipNum&&claimedShip?.color===ship.color));
     button.addEventListener('click',async()=>{
       if(saving||pendingRespin)return;
+      if(h?.destroyed){
+        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new level 1 ship. '+odds(),'Replace for free')||saving)return;
+        if(fleet.open)fleet.close();
+        saving=true;startButton.disabled=true;
+        let message='';
+        try{
+          await shipAction('salvageHull',{shipNum:ship.shipNum,color:ship.color});
+          await animateRoll().catch(()=>{});
+        }catch(e){message=e.message||'Reload to check your replacement.';}
+        finally{
+          await loadProfile();saving=false;
+          if(claimedShip)lockConfirmed();
+          if(message)accountStatus.textContent=message;
+        }
+        return;
+      }
       saving=true;startButton.disabled=true;
       try{
         const saved=findShip((await shipAction('select',{shipNum:ship.shipNum,color:ship.color})).ship);

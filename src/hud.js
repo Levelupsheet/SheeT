@@ -17,6 +17,7 @@ export function createHud(){
  let chipKey='',chips=new Map(),bannerTimer=0,last={};
  function chipList(s){
   const list=[];
+  if(s.chrono)list.push({kind:'time',seconds:Infinity});
   if(s.weapon?.kind&&s.weapon.kind!=='blaster')list.push({kind:s.weapon.kind,level:s.weapon.level,seconds:s.weapon.seconds});
   for(const kind of ['missiles','overdrive','shield','magnet'])if(s.buffs?.[kind])list.push({kind,level:kind==='missiles'?s.missileLevel:kind==='shield'?s.shieldHits:0,seconds:s.buffs[kind]});
   return list;
@@ -29,12 +30,12 @@ export function createHud(){
     const chip=document.createElement('div');chip.className='hud-chip';chip.style.setProperty('--c',POWERUP_INFO[c.kind].color);
     const img=document.createElement('img');img.src='/Sprites/'+POWERUP_ART[c.kind];img.alt='';
     const label=document.createElement('span');const bar=document.createElement('i');
-    chip.title=POWERUP_INFO[c.kind].name;chip.append(img,label,bar);el.effects.append(chip);chips.set(c.kind,{chip,label,bar});
+    chip.title=c.kind==='time'?'Time dilation · slower clock and hostile motion':POWERUP_INFO[c.kind].name;chip.append(img,label,bar);el.effects.append(chip);chips.set(c.kind,{chip,label,bar});
    }
   }
   for(const c of list){
    const r=chips.get(c.kind);if(!r)continue;
-   set(r.label,'textContent',c.kind==='shield'?'×'+c.level:c.level?'LV'+c.level:c.seconds+'s');
+   set(r.label,'textContent',c.kind==='time'?'−20%':c.kind==='shield'?'×'+c.level:c.level?'LV'+c.level:c.seconds+'s');
    style(r.bar,'--k',String(Math.max(0,Math.min(1,c.seconds*60/(DURATIONS[c.kind]||600)))));
    r.chip.classList.toggle('ending',c.seconds<=3);
   }
@@ -51,7 +52,9 @@ export function createHud(){
    set(el.stage,'textContent',String(s.stage));
    set(el.seconds,'textContent',String(s.seconds));
    style(el.timer,'--k',String(Math.min(1,s.seconds/150)));
-   el.timer.classList.toggle('low',s.seconds<=15);
+   el.timer.classList.toggle('low',s.seconds<=15||s.drain>1.5);
+   el.timer.classList.toggle('dilated',!!s.chrono);
+   set(el.timer,'title',s.chrono?'Time dilation active on this hull':'Mission clock');
    set(el.loot,'textContent',s.loot.toLocaleString());
    if(last.loot!==undefined&&s.loot>last.loot){el.lootBox.classList.remove('bump');void el.lootBox.offsetWidth;el.lootBox.classList.add('bump');}
    const hp=s.player.hp/Math.max(1,s.player.maxHP);
@@ -65,7 +68,9 @@ export function createHud(){
    if(s.encounter){
     const e=s.encounter,warning=s.boss?.warning;
     const hints={fan:'Fan · evade',swarm:'Drone launch',ring:'Shockwave',lance:'Lance · move sideways',well:'Gravity well · move sideways',solar:'Heat lanes · shift',rift:'Rift pulse',void:'Twin lanes · shift'};
-    const message=warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
+    const message=s.boss?.kind==='graviton'?
+     (warning?.mode==='ring'?'Pulse · dodge':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
+     warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message||waiting[e.phase]){
      set(el.stageName,'textContent',message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
@@ -122,6 +127,6 @@ export function createHud(){
    set(el.banner.dataset,'tone',tone);el.banner.hidden=false;el.banner.classList.remove('play');void el.banner.offsetWidth;el.banner.classList.add('play');
    bannerTimer=setTimeout(()=>{el.banner.hidden=true;},1450);
   },
-  stage(n){const st=stageAt(n);this.banner((st.boss?'Boss · ':'')+'Stage '+n,st.name,'',st.boss?'boss':'');}
+  stage(n,encounters=false){const st=stageAt(n),major=encounters?n%4===0:!!st.boss;this.banner((major?'Boss · ':'')+'Stage '+n,st.name,'',major?'boss':'');}
  };
 }

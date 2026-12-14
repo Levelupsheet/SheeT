@@ -1,6 +1,7 @@
 // Launch sequence: the hangar ship rockets off, the SheeTy Abyss title ignites on
 // black, then a burning edge eats the black away and the flight begins beneath it.
 // Presentation only: the original Start Game handler still starts the run.
+import {askPilot} from './pilot-dialog.js';
 import {stageAt} from './abyss-simulation.js';
 import { stage3d } from './render3d.js';
 import { prepareSoundEffects } from './audio.js';
@@ -43,9 +44,9 @@ if (button && overlay) {
     const choice=document.getElementById('launchChoice');
     choice.returnValue='cancel';
     document.getElementById('resumeStage').textContent='Resume stage '+saved;
-    choice.addEventListener('close',()=>{
+    choice.addEventListener('close',async()=>{
       if(choice.returnValue==='cancel'){playing=false;return;}
-      if(choice.returnValue==='fresh'&&!window.confirm('Erase this ship’s stage '+saved+' checkpoint and restart at stage 1? Damage, gear, level and banked shards stay with you.')){playing=false;return;}
+      if(choice.returnValue==='fresh'&&!await askPilot('Restart at stage 1?', 'This replaces the stage '+saved+' checkpoint. Your damage, gear, level and banked shards stay with you.', 'Restart flight')){playing=false;return;}
       begin(choice.returnValue==='fresh');
     },{once:true});
     choice.showModal();

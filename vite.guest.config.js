@@ -22,7 +22,7 @@ export default defineConfig({
         const orbit=resolve(process.env.SHEETY_ORBIT_DIST);
         await cp(resolve(orbit,'planet.html'),resolve(dir,'orbit','planet.html'));
         for(const file of await readdir(resolve(orbit,'assets'))){
-          if(/^(?:hull-|renderer-|planet-)[\w-]+\.(?:js|css|glb)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
+          if(/^(?:hull-|renderer-|planet-)[\w-]+\.(?:js|css|glb|webp)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
         }
         await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
       }

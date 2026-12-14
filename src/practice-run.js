@@ -16,7 +16,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=!stats.guest&&['extracted','completed','timeout'].includes(outcome);
  const card=el('section','run-results');card.dataset.outcome=outcome;card.dataset.tone=info.tone;
  card.append(el('div','run-kicker',stats.guest?'SHEETY ABYSS · GUEST FLIGHT':'SHEETY ABYSS · '+info.kicker.toUpperCase()));
- card.append(el('h1','',stats.guest&&outcome==='death'?'Ship destroyed':info.title));
+ card.append(el('h1','',(stats.guest||stats.destroyed)&&outcome==='death'?'Ship destroyed':info.title));
  const loot=el('div','run-loot');
  loot.append(el('span','run-loot-label',stats.guest?'Shards collected':kept?'Shards banked':'Shards lost'));
  const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(stats.guest||kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);

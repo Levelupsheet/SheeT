@@ -46,6 +46,7 @@
     <button id="wing-mode" type="button" aria-pressed="false">Join co-op queue</button>
     <button id="station" type="button">Inventory station</button>
   </section>
+  <button id="salvage-hull" type="button" hidden>Change ship or roll free</button>
   <button id="startButton" style="display:none;">Start Game</button>
   <div class="hangar-tools">
     <button type="button" id="open-codex" class="ghost-button">Flight manual</button>
@@ -61,8 +62,8 @@
         <li><b>Fly</b> by dragging anywhere. Your ship rides just above your finger. Keys: arrows or WASD.</li>
         <li><b>Fire</b> by holding the Fire button, Space, or the mouse.</li>
         <li><b>Loot</b>: wrecks drop shards worth more in deeper stages.</li>
-        <li><b>Extract</b>: collect 20 shards, then hold Extract (or E) and survive a 3-second warp to bank your shards. Resume that stage on this hull. Death costs unbanked shards and disables the hull. Repair in the inventory station or fly a free loaner.</li>
-        <li><b>Endless sectors.</b> Clear each stage's quota; bosses guard stages 4, 7, 10, 12 and 14 of each sector.</li>
+        <li><b>Extract</b>: collect 20 shards, then hold Extract (or E) and survive a 3-second warp to bank your shards. Resume that stage on this hull. <span id="death-rule">Death costs unbanked shards and disables the hull. Repair in the inventory station or fly a free loaner.</span></li>
+        <li id="sector-rule">Bosses guard stages 4, 7, 10, 12 and 14 of each sector.</li>
       </ol>
       <div id="briefing-powerups" class="briefing-powerups"></div>
     </details>
@@ -92,7 +93,8 @@
   <dialog id="fleet" class="abyss-sheet" aria-labelledby="fleet-title">
     <h2 id="fleet-title">Choose a ship</h2>
     <div id="fleet-list"></div>
-    <button type="button" id="fleet-roll">Respin · 500 SP</button>
+    <p id="roll-odds"></p>
+    <button type="button" id="fleet-roll">Respin · 50 SP</button>
     <form method="dialog"><button>Keep current ship</button></form>
   </dialog>
   <dialog id="repairDock" class="abyss-sheet" aria-labelledby="dock-title">

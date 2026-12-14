@@ -1278,3 +1278,31 @@ html body #startScreen:has(#guest-note:not([hidden])) #startButton::before{conte
 .planet-route button.go{background:#7af5ff;color:#051527}
 .planet-route button:disabled{opacity:.48}
 @media(max-height:450px){.planet-route{padding:10px 16px;width:min(92vw,510px)}.planet-route h2{font-size:22px}.planet-route p{font-size:13px}.planet-route select{width:60%}.planet-route button.go{width:37%;margin-left:3%}}
+html body dialog.abyss-sheet,html body dialog.ship-replace-dialog{
+ box-sizing:border-box;width:min(412px,calc(100vw - 32px));max-height:calc(100dvh - max(env(safe-area-inset-top),16px) - max(env(safe-area-inset-bottom),16px));padding:clamp(16px,4vw,24px);
+ background:linear-gradient(148deg,#132633 0%,#0a131d 40%,#060c14 100%);
+ border:1px solid #80d4f057;border-top:2px solid #97e2ea;border-radius:14px;color:#edf7ff;
+ box-shadow:0 14px 55px #000b;overscroll-behavior:contain;overflow:auto;text-align:left;
+}
+html body dialog.abyss-sheet::backdrop,html body dialog.ship-replace-dialog::backdrop{background:#020710c9;backdrop-filter:blur(5px)}
+html body dialog:is(.abyss-sheet,.ship-replace-dialog) h2{font:700 clamp(21px,5vw,26px)/1.18 system-ui;letter-spacing:-.025em;color:#f4f9ff;margin:0 0 14px;text-shadow:none}
+html body dialog:is(.abyss-sheet,.ship-replace-dialog) p{font:500 14px/1.55 system-ui;color:#bed2df;margin:10px 0}
+html body dialog:is(.abyss-sheet,.ship-replace-dialog) :is(button,select){font:680 15px/1.22 system-ui;letter-spacing:0;text-shadow:none;color:#e9f8ff;box-shadow:none;min-height:46px;width:100%;padding:11px;border:1px solid #345064;background:#102330;border-radius:8px;margin:5px 0}
+html body dialog:is(.abyss-sheet,.ship-replace-dialog) :is(button.primary,#repair,#sell-shards,#fleet-roll){color:#06111a;background:linear-gradient(110deg,#79e0ee,#9bfae5);border:1px solid #b2fbff}
+html body dialog:is(.abyss-sheet,.ship-replace-dialog) button:disabled{opacity:.5}
+html body dialog#fleet #previousClaimsList .wreck{border-color:#faaf67;color:#ffcb95;background:#2f2019}
+html body #startScreen #salvage-hull{background:linear-gradient(120deg,#ffa254,#ffdb84);color:#151009;padding:14px;font:800 16px system-ui;min-height:52px;border-radius:8px}
+#fleet #previousClaimsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));align-items:stretch;gap:6px}
+#fleet #previousClaimsList button{width:100%;padding:9px 4px;font-size:12px;line-height:1.35}
+html body dialog#fleet #roll-odds,html body dialog#repairDock #condition{color:#a0f4ef;font-size:13px}
+/* The hangar is interactive immediately, even after returning from a lost hull. */
+html body #startScreen{animation:none!important}
+html body #startScreen #holo-chip{max-width:94%;white-space:nowrap;letter-spacing:.06em;font-size:10px}
+html body #startScreen #holo-bay #spin-button:not([hidden]), html body #startScreen :is(#station,#wing-mode,.ghost-button),html body #startScreen :is(#legend,#previousClaimsBox) summary{min-height:44px!important}
+html body #startScreen :is(#legend,#previousClaimsBox) summary{display:flex;align-items:center}
+html body #startScreen .holo-rot{min-width:44px!important;min-height:44px!important}
+html body #startScreen #holo-bay{margin:5px auto 0;padding:24px 10px 6px}
+html body #startScreen #holo-bay #spin-button:not([hidden]){margin:0!important}
+html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!important}
+@media(min-width:900px) and (pointer:fine) and (min-height:760px){html body #startScreen #holo-bay #slot{height:clamp(140px,20dvh,216px)!important}}
+#hud-timer.dilated:not(.low){filter:drop-shadow(0 0 5px #36ffb86b);color:#95ffd6}

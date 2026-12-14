@@ -689,7 +689,8 @@ function build(renderer, canvas, host) {
     void main(){
       float r=length(q),a=atan(q.y,q.x),f=a-t*1.8/pow(r,1.5);
       float lanes=sin(78.*r+3.*f+sin(8.*f+13.*r))+sin(119.*r-6.*f);
-      float heat=(.78+.16*lanes+.09*sin(17.*f+49.*r))*(1.-smoothstep(.79,1.74,r));
+      float braid=sin(218.*r+3.*f+1.9*sin(7.*f-27.*r))+sin(384.*r-13.*f);
+      float heat=(.72+.13*lanes+.13*braid+.11*sin(17.*f+49.*r))*(1.-smoothstep(.79,1.74,r));
       vec3 color=mix(vec3(1.,.2,.035),vec3(1.,.91,.62),heat)*(1.24-.37*q.x);
       gl_FragColor=vec4(color,clamp(heat*1.5,0.,1.));
     }`
@@ -1167,7 +1168,7 @@ function build(renderer, canvas, host) {
     const b = state.boss;
     for(let i=0;i<satellites.length;i++){
       const m=satellites[i],n=b?.nodes?.[i],seg=b?.segments?.[i-2];
-      const field=i===6&&b?.major&&(b.open||b.guarded||b.warning?.mode==='well');
+      const field=i===6&&b?.major&&b.kind!=='graviton'&&(b.open||b.guarded||b.warning?.mode==='well');
       m.visible=!!(field||n?.hp||seg);if(!m.visible)continue;
       const r=field?b.width*.66:seg?40-(i-2)*6:25;
       m.position.set(gx(field?b.x+b.width/2:seg?seg.x:n.x+23),gy(field?b.y+b.height/2:seg?seg.y:n.y+23),field?-6:3);
@@ -1176,7 +1177,12 @@ function build(renderer, canvas, host) {
     }
     for(let i=0;i<warnings.length;i++){
       const x=b?.warning?.lanes[i],m=warnings[i];m.visible=Number.isFinite(x);
-      if(m.visible){m.position.set(gx(x),0,-4);m.material.opacity=reduced.matches?.36:.28+.09*Math.sin(clock*11);}
+      if(m.visible){
+       // Start a well's column at the disk. A beam drawn across the event
+       // horizon would hide both the silhouette and the pilot's aim point.
+       const top=b.kind==='graviton'?Math.max(0,b.y+b.height*.83-120):0;
+       m.scale.y=1-top/1280;m.position.set(gx(x),gy((1280+top)/2),-4);
+       m.material.opacity=reduced.matches?.36:.28+.09*Math.sin(clock*11);}
     }
     if (b) {
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -1186,16 +1192,20 @@ function build(renderer, canvas, host) {
       bossState.flash = Math.max(0, bossState.flash - dt * 7); bossState.hp = b.hp; bossState.cx = cx; bossState.cy = cy;
       bossState.roll += (Math.max(-1, Math.min(1, drift * .4)) - bossState.roll) * .08;
       const art = b.art || 'enemyBlack5.png', ratio = b.hp / (b.maxHP || 300), saucer = b.kind === 'warden';
-      bossShip.visible = true; bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
-      const record=(state.encounter&&encounterHull(b.kind))||sprite('/Sprites/'+art,512);
-      const fit = fitHull(record, b.width, b.height, false);
-      bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
-      bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
-      aimShip(bossShip, record, rimColor, bossState.flash * .7);
-      bossGlow.visible = true; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
+      const collapsed=b.kind==='graviton';
+      bossShip.visible = !collapsed;
+      bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
+      if(!collapsed){
+        const record=(state.encounter&&encounterHull(b.kind))||sprite('/Sprites/'+art,512);
+        const fit = fitHull(record, b.width, b.height, false);
+        bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
+        bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
+        aimShip(bossShip, record, rimColor, bossState.flash * .7);
+      }
+      bossGlow.visible = !collapsed; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
-      placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
+      placeBar(bossBar, b.x, b.y - (collapsed?51:15), b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
     } else if (bossState) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
@@ -1204,16 +1214,19 @@ function build(renderer, canvas, host) {
     }
 
     // Hazards
-    if (state.core) {
-      const time=reduced.matches?0:clock;
+    const singular=b?.kind==='graviton';
+    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:159}:state.core;
+    if (core) {
+      const time=reduced.matches?0:clock*(singular?1+b.phase*.24:1);
+      coreRing.rotation.z=singular?-.21+.079*Math.sin(time*.6):0;
       disk.rotation.set(1.22+.07*Math.sin(time*.42),.19+.08*Math.cos(time*.35),0);
       horizon.material.uniforms.t.value=time;
       coreRing.visible=true;
       // Offset along the camera ray so depth never displaces the center of gravity.
-      const offset=state.core.radius*.38/Math.max(1,camera.position.z);
-      coreRing.position.set(gx(state.core.x),gy(state.core.y),0);
+      const offset=core.radius*.38/Math.max(1,camera.position.z);
+      coreRing.position.set(gx(core.x),gy(core.y),0);
       coreRing.position.lerp(camera.position,-offset);
-      coreRing.scale.set(state.core.radius,state.core.radius,state.core.radius*.2);
+      coreRing.scale.set(core.radius,core.radius,core.radius*.2);
     } else coreRing.visible = false;
     if (Number.isFinite(state.burnX)) {
       burnWall.visible = true; burnWall.material.uniforms.clock.value = clock;
