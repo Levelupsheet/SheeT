@@ -1060,7 +1060,7 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { pad.visible = false; running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; canvas.style.backgroundColor = '#05060b'; document.body.classList.add('stage-3d'); last = 0; }
+    if (!running) { pad.visible = false; running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; renderer.setClearColor(0x05060b,1); document.body.classList.add('stage-3d'); last = 0; }
     show(); tick++; lastFrame = performance.now();
     const lvl = state.level || state.stage;
     if (state.stage !== stage || lvl !== level) {
@@ -1355,7 +1355,7 @@ function build(renderer, canvas, host) {
     }
     running = false;
     if(!loop && api.active)loop=requestAnimationFrame(idleLoop);
-    pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
+    pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); renderer.setClearColor(0x000000,0);
     clear(enemies, enemyLeave); shots.clear();hostile.clear();for(const batch of shotBatches)batch.begin();
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
     loot.clear(); clear(rockets, boltLeave);

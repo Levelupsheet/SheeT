@@ -33,7 +33,9 @@ export async function startFlight(fresh=false,joined=null){
  current=flight;
  const timing=frameMeter();
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
-  onExtractHold:()=>{audio.playClick();},onPause:()=>togglePause()});
+  blocked:()=>!flight.session||flight.done||flight.paused||flight.planet||flight.holdingOffer,
+  onDisconnect:()=>{if(guest)togglePause(true);},
+  onExtractHold:()=>{audio.playClick();},onPause:()=>{if(flight.session&&(!flight.paused||$('pauseMenu').open))togglePause();}});
  try{
   flight.session=guest?localSession(guest,()=>controls.input(true)):await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
  }catch(error){controls.dispose();current=null;throw error;}
@@ -209,6 +211,7 @@ export async function startFlight(fresh=false,joined=null){
  function loop(now){
   if(flight.done||flight.planet)return;
   flight.raf=requestAnimationFrame(loop);
+  controls.pollMenu();
   const v=flight.session.frame(now,flight.paused);
   if(guest&&flight.paused)return;
   if(flight.hadGL!==stage3d.active)timing.reset();

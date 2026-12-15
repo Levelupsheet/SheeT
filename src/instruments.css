@@ -133,10 +133,18 @@ body.approaching #hud-banner{top:max(130px,19%)}
 @media(min-width:960px) and (min-height:555px) and (pointer:fine){
  body.playing{--dock-h:0px}
  #hud{
-  width:calc(100% - 48px);max-width:1900px;top:24px;
-  grid-template-columns:clamp(220px,22vw,318px) 1fr clamp(200px,18vw,264px);
+  /* A transformed HUD makes its fixed shortcuts part of the HUD's backing
+     surface. Anchor the rail to the viewport and composite the moving cards
+     separately, leaving the centre of the playfield clear of repaints. */
+  --rail:max(24px,calc(50vw - 950px));
+  left:var(--rail);transform:none;width:clamp(220px,22vw,318px);top:24px;
+  grid-template-columns:100%;
   grid-template-rows:auto auto auto auto;gap:8px 16px
  }
+ #hud>*{will-change:transform}
+ /* Ammo already updates up to fifteen times a second. Animating the width
+    through each shot causes continuous layout between samples. */
+ .hud-ammo b{transition:none}
  .hud-top{
   grid-column:1;grid-row:1;display:grid;grid-template-columns:1fr auto auto;gap:10px 12px;
   padding:14px 15px;align-items:center
@@ -162,15 +170,16 @@ body.approaching #hud-banner{top:max(130px,19%)}
  #wing-panel:is([data-phase=offer],[data-auto]) #wing-label{flex-basis:100%;padding:0 5px;line-height:1.4}
  #wing-panel:is([data-phase=offer],[data-auto]) #wing-join{flex:1;padding-inline:5px}
  #wing-panel:is([data-phase=offer],[data-auto]) #wing-solo{padding-inline:5px}
- .hud-quota{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(38vw,540px);box-sizing:border-box;gap:10px 14px;grid-template-columns:1fr auto;padding:12px 24px;background:linear-gradient(90deg,transparent,#051323ef 8%,#051323ef 92%,transparent)}
+ .hud-quota{position:fixed;top:24px;left:50%;transform:translateX(-50%);width:min(38vw,540px);box-sizing:border-box;gap:10px 14px;grid-template-columns:1fr auto;padding:12px 24px;background:linear-gradient(90deg,transparent,#051323ef 8%,#051323ef 92%,transparent)}
  .hud-quota span{font-size:13px;letter-spacing:.12em}
  .hud-quota i{grid-column:1/-1;grid-row:2;height:5px}
  #hud-power{font-size:11px}
- #flight-scan{display:block;position:absolute;right:0;top:0;width:clamp(200px,18vw,264px);padding:14px}
- #contacts{position:static;display:block;width:100%;height:auto;aspect-ratio:240/198;background:radial-gradient(ellipse at center,#12607855,transparent 67%)}
+ #flight-scan{display:block;position:fixed;right:var(--rail);top:24px;width:clamp(200px,18vw,264px);padding:14px}
+ /* Isolate the scanner sweep from the bevel and telemetry. */
+ #contacts{will-change:transform;position:static;display:block;width:100%;height:auto;aspect-ratio:240/198;background:radial-gradient(ellipse at center,#12607855,transparent 67%)}
  .scan-data{display:grid;grid-template-columns:1fr auto;gap:9px;border-top:1px solid #6e97aa50;padding-top:12px;color:#b7d0de;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
  .scan-data b{color:#fff4dc;font-size:13px}
- #helm-keys{display:flex;align-items:center;gap:9px;position:fixed;top:calc(100dvh - 89px);color:#d9f5ff;text-shadow:0 2px 4px #000}
+ #helm-keys{display:flex;align-items:center;gap:9px;position:fixed;left:var(--rail);bottom:42px;color:#d9f5ff;text-shadow:0 2px 4px #000}
  #hud-toasts{top:106px;justify-items:center}
  #dock{left:auto;right:24px;transform:none;width:clamp(208px,21vw,310px);height:70px;bottom:12px;gap:10px;border:0;padding:0;background:none}
  #fireButton .fire-label{font-size:15px}
@@ -201,6 +210,7 @@ body.approaching #hud-banner{top:max(130px,19%)}
 /* Keep the input surface interactive. A stale fallback frame must not
    cover a restored WebGL context or a return from lightweight mode. */
 body.stage-3d #gameCanvas{opacity:0}
+body.stage-3d #levelVideo:not(.active){display:none}
 
 .kestrel-globe {
  position:fixed; pointer-events:none; z-index:2; left:58%; top:-25vh;
