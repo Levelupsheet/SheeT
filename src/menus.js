@@ -1,4 +1,5 @@
 // Hangar and shared sheets: settings, flight manual, briefing and device records.
+import {controllerMenus} from './controller-menu.js';
 import {haptic} from './controls.js';
 import {settings,updateSettings,records,onSettings} from './settings.js';
 import {stage3d} from './render3d.js';
@@ -62,3 +63,5 @@ onSettings(next=>{
  graphics=next.quality;
  stage3d.setQuality(graphics);
 });
+
+controllerMenus();

@@ -1,13 +1,13 @@
 """Loopback only. Route a synthetic profile, never a real balance."""
 from pathlib import Path
 import os
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 out=Path(os.getenv('CAPTURE_DIR','/tmp/hangar'))
 out.mkdir(exist_ok=True,parents=True)
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'),args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
  p=b.new_page(viewport={'width':393,'height':762},is_mobile=True,has_touch=True,reduced_motion='reduce')
- actions=[];errors=[];dialogs=[]
+ actions=[];errors=[];dialogs=[];rolls=[]
  p.on('pageerror',lambda e:errors.append(str(e)[:160]))
  p.on('dialog',lambda e:(dialogs.append(e.message),e.dismiss()))
  p.set_default_timeout(30000)
@@ -22,6 +22,20 @@ with sync_playwright() as pw:
   result=profile
   if route.request.method=='POST':
    op=route.request.post_data_json['action'];actions.append(op)
+   if op=='respin':
+    msg=route.request.post_data_json
+    assert msg['removeShip']==dict(shipNum=2,color='green')
+    rolls.append(msg['requestId'])
+    if len(rolls)==1:
+     return route.fulfill(status=503,json=dict(error='Response lost'))
+    assert rolls[0]==rolls[1]
+    fresh=dict(shipNum=3,color='purple',progress=dict(level=1,cost=0,damage=0,xp=0,next=250,stage=1,gear=0))
+    profile.update(pointsBalance=39,ownedShips=[pilot,third,fresh])
+    return route.fulfill(json=dict(ship=fresh,ownedShips=profile['ownedShips'],pointsBalance=39))
+   if op=='select':
+    assert route.request.post_data_json['ship']==dict(shipNum=3,color='purple')
+    profile.update(ship=profile['ownedShips'][-1])
+    return route.fulfill(json=dict(ship=profile['ship']))
    assert op=='salvageHull'
    fresh=dict(shipNum=2,color='green',progress=dict(level=1,cost=0,damage=0,xp=0,next=250,stage=1,gear=0))
    profile.update(ship=fresh,ownedShips=[fresh])
@@ -40,6 +54,25 @@ with sync_playwright() as pw:
  tap('#dock-change');capture('fleet');tap('#fleet-roll');p.locator('.pilot-dialog').wait_for()
  capture('boost');cancel()
  assert not actions
+ second=dict(shipNum=2,color='green',progress=dict(h,level=5,stage=2,xp=2800))
+ third=dict(shipNum=3,color='orange',progress=dict(h,level=6,stage=3,xp=3900))
+ profile.update(ownedShips=[pilot,second,third])
+ p.reload();tap('#slot');tap('#fleet-roll')
+ replace=p.locator('.ship-replace-dialog')
+ assert replace.get_by_text('Remove and respin · 50 SP').is_disabled()
+ replace.locator('select').select_option('1')
+ assert '2,800 XP' in replace.locator('[aria-live]').text_content()
+ capture('full-hangar')
+ replace.get_by_text('Remove and respin · 50 SP').tap()
+ expect(p.locator("#spin-button")).to_have_text("Recover respin",timeout=15000)
+ tap('#slot');tap('#fleet-roll');tap('#claim-button')
+ p.locator('body[data-tier="purple"]').wait_for()
+ tap('#slot')
+ assert p.locator('#fleet-roll').is_disabled()
+ assert 'Earn 11 more SP' in p.locator('#roll-odds').text_content()
+ capture('insufficient')
+ assert actions==['respin','respin','select'] and len(set(rolls))==1
+ profile.update(ship=pilot,ownedShips=[pilot])
  h.update(destroyed=True,disabled=True,chrono=False)
  p.reload();p.locator('#salvage-hull').wait_for()
  assert not p.locator('#startButton').is_visible()
@@ -48,5 +81,5 @@ with sync_playwright() as pw:
  p.locator('#startButton').wait_for()
  capture('replaced')
  print('actions',actions,'native dialogs',dialogs,'errors',errors)
- assert actions==['salvageHull'] and not dialogs and not errors
+ assert actions==['respin','respin','select','salvageHull'] and not dialogs and not errors
  b.close()

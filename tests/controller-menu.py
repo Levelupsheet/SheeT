@@ -1,0 +1,50 @@
+"""Exercise a synthetic standard pad on a local guest build. No account calls."""
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import os
+out=Path(os.getenv('CAPTURE_DIR','/tmp/controller'))
+out.mkdir(exist_ok=True,parents=True)
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
+    page=b.new_page(viewport={'width':1152,'height':680},reduced_motion='reduce')
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.add_init_script("""window.pad={connected:true,mapping:'standard',index:0,axes:[0,0],
+      buttons:Array.from({length:16},()=>({pressed:false}))}
+      navigator.getGamepads=()=>[pad]""")
+    page.goto('http://127.0.0.1:8049/SheeTyGame.html?render=2d')
+    page.set_default_timeout(8000)
+    def press(button):
+        page.evaluate('n=>pad.buttons[n].pressed=true',button)
+        page.wait_for_timeout(105)
+        page.evaluate('n=>pad.buttons[n].pressed=false',button)
+        page.wait_for_timeout(105)
+    def focus(selector):
+        for _ in range(26):
+            if page.locator(selector+'.pad-focus:focus').count():return
+            press(13)
+        raise AssertionError((selector,page.evaluate('document.activeElement.outerHTML.slice(0,180)')))
+    page.locator('#spin-button:enabled').wait_for()
+    focus('#open-settings')
+    press(0)
+    page.locator('#settingsSheet[open]').wait_for()
+    focus('[data-setting="quality"]')
+    press(15)
+    assert page.locator('[data-setting="quality"]').input_value()=='high'
+    page.screenshot(path=out/'pad-settings.jpg',quality=86)
+    press(1)
+    assert not page.locator('dialog[open]').count()
+    focus('#spin-button');press(0)
+    page.locator('#startButton:visible').wait_for()
+    focus('#startButton');press(0)
+    page.wait_for_selector('body.playing')
+    press(9)
+    page.locator('#pauseMenu[open]').wait_for()
+    focus('[data-pause="resume"]')
+    press(0)
+    page.locator('#pauseMenu[open]').wait_for(state='detached')
+    page.evaluate("""()=>{pad.connected=false;dispatchEvent(new Event('gamepaddisconnected'))}""")
+    page.locator('#pauseMenu[open]').wait_for()
+    assert not errors,errors
+    print('Pad navigation, quality, cancel, roll, launch, pause, resume and disconnect passed')
+    b.close()

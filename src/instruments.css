@@ -253,3 +253,7 @@ body.stage-3d #levelVideo:not(.active){display:none}
  #hud-banner[data-tone=reward]:not([hidden]){left:20%;top:59%;width:36vw}
  #hud-banner[data-tone=reward] .kicker{font-size:9px;letter-spacing:.05em}
 }
+
+html body :is(#startScreen,dialog[open]) .pad-focus:focus{
+ outline:3px solid #68f6ff!important;outline-offset:3px
+}

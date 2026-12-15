@@ -114,7 +114,16 @@ function odds(){
 function manageShip(){
  if(!claimedShip||pendingRespin||saving||fleet.open)return;
  const roll=document.getElementById('fleet-roll');
- const note=document.getElementById('roll-odds');if(note)note.textContent=odds();
+ const note=document.getElementById('roll-odds');
+ if(note){
+  // A disabled button's title is inaccessible on touch screens.
+  const balance=pointsBalance===null?'Balance unavailable':pointsBalance.toLocaleString()+' SP available';
+  const reason=respinRequest?'Recover the pending roll before spending again.':
+   !rerollsEnabled?'Respins unavailable.':ownedCount>3?'Legacy hangar exceeds the limit.':
+   pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP to respin.':'';
+  note.textContent=[balance,reason,odds()].filter(Boolean).join(' · ');
+  roll.setAttribute('aria-describedby','roll-odds');
+ }
  roll.disabled=spinButton.disabled;roll.textContent=spinButton.textContent;
  document.getElementById('fleet-list').append(document.getElementById('previousClaimsList'));
  fleet.showModal();
@@ -346,13 +355,27 @@ function chooseRemoval(){
   const heading=document.createElement('h2');heading.textContent='Hangar full · 3 / 3';
   const desc=document.createElement('p');desc.textContent='Choose a ship to permanently replace. The new hull starts at level 1. '+odds();
   const select=document.createElement('select');select.append(new Option('Select ship to remove',''));
-  ownedShips.forEach((s,i)=>select.append(new Option('#'+s.shipNum+' · '+s.rarity,String(i))));
+  select.setAttribute('aria-label','Hull to replace');
+  ownedShips.forEach((s,i)=>{
+   const h=progress.get(key(s));
+   const detail=h?' · Lv '+h.level+(h.disabled?' · Disabled':h.saved?' · Stage '+h.stage:''):'';
+   select.append(new Option('#'+s.shipNum+' · '+s.rarity+detail,String(i)));
+  });
+  const warning=document.createElement('p');
+  warning.setAttribute('aria-live','polite');warning.hidden=true;
   const confirm=document.createElement('button');confirm.textContent='Remove and respin · 50 SP';confirm.disabled=true;
   const cancel=document.createElement('button');cancel.textContent='Cancel';
-  let picked=null;select.onchange=()=>{confirm.disabled=select.value==='';};
+  let picked=null;select.onchange=()=>{
+   confirm.disabled=warning.hidden=select.value==='';
+   if(warning.hidden)return;
+   const ship=ownedShips[Number(select.value)],h=progress.get(key(ship));
+   const parts=[ship===claimedShip?'Active hull':'Stored hull',Number.isFinite(h?.xp)?h.xp.toLocaleString()+' XP':'',
+     h?.gear?'Gear '+h.gear:'',h?.chrono?'Time dilation':''].filter(Boolean);
+   warning.textContent=(h?parts.join(' · '):'Hull #'+ship.shipNum)+'. Progress won’t transfer to the new ship.'+(h?.chrono?' Time dilation will end.':'');
+  };
   confirm.onclick=()=>{const s=ownedShips[Number(select.value)];picked={shipNum:s.shipNum,color:s.color};dialog.close();};
   cancel.onclick=()=>dialog.close();dialog.onclose=()=>{dialog.remove();resolve(picked);};
-  dialog.append(heading,desc,select,confirm,cancel);document.body.append(dialog);dialog.showModal();
+  dialog.append(heading,desc,select,warning,confirm,cancel);document.body.append(dialog);dialog.showModal();
  });
 }
 function setStartingImage() {
