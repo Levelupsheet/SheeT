@@ -1,6 +1,7 @@
 // Launch sequence: the hangar ship rockets off, the SheeTy Abyss title ignites on
 // black, then a burning edge eats the black away and the flight begins beneath it.
 // Presentation only: the original Start Game handler still starts the run.
+import {pendingOfferStage} from './landing.js';
 import {askPilot} from './pilot-dialog.js';
 import {stageAt} from './abyss-simulation.js';
 import { stage3d } from './render3d.js';
@@ -29,7 +30,7 @@ if (button && overlay) {
     event.stopImmediatePropagation(); event.preventDefault();
     playing = true;
     prepareSoundEffects();   // inside the tap, for Safari's audio unlock
-    const saved=Number(button.dataset.checkpoint);
+    const saved=(!getGuestShip()&&pendingOfferStage())||Number(button.dataset.checkpoint);
     const begin=fresh=>{
       const n=fresh?1:saved;
       button.dataset.fresh=String(fresh);

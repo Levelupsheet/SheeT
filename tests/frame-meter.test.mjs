@@ -15,3 +15,9 @@ test('the pause readout includes stalls, drops earlier frames and excludes break
  for(let i=1;i<=1450;i++)m.sample(30100+10*i);
  assert.equal(m.read('Canvas'),'Canvas · 100.0 FPS over 6.0 s');
 });
+test('paused diagnostics include a rare stall without retaining gameplay data',()=>{
+ const m=frameMeter()
+ for(let i=0;i<=60;i++)m.sample(i*20)
+ m.sample(1310)
+ assert.equal(m.read('WebGL','720×900'),'WebGL · 46.6 FPS over 1.3 s · 720×900 · p50 / p95 / p99  20.0 / 20.0 / 110.0 ms')
+})

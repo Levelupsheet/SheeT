@@ -22,7 +22,7 @@ export function globe(T,scene){
   route.disc.style.visibility='hidden';
   const a=calm?1:route.fraction,b=route.pass;
   globe.visible=true;globe.rotation.set(.27,-.5+a*.78+b*.38,-.18);
-  globe.position.set(x(446+55*a+175*b),y(-88+563*(1-(1-a)**3)+1150*b*b),-164);
-  globe.scale.setScalar(48+123*Math.sqrt(a)+156*b);
+  globe.position.set(x(430+66*a+175*b),y(-88+674*(1-(1-a)**3)+1150*b*b),-164);
+  globe.scale.setScalar(48+163*Math.sqrt(a)+156*b);
  };
 }

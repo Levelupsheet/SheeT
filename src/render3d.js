@@ -1,3 +1,4 @@
+import {spriteBatch} from './sprite-batch.js';
 import {warpLanes} from './warp-lanes.js';
 import {flightRatio} from './flight-budget.js';
 import {tracerArt} from './flight-art.js';
@@ -713,6 +714,8 @@ function build(renderer, canvas, host) {
     mesh.userData.side = side; mesh.frustumCulled = false; world.add(mesh); return mesh;
   });
   const coreRing = new THREE.Group(); coreRing.visible = false; world.add(coreRing);
+  const boundary=new THREE.Mesh(new THREE.RingGeometry(.985,1.012,80),additive(new THREE.MeshBasicMaterial({color:0xff9873,side:THREE.DoubleSide,opacity:.72})));
+  boundary.position.z=.12;coreRing.add(boundary);
   const horizon = new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{t:{value:0}},
     vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -830,10 +833,11 @@ function build(renderer, canvas, host) {
   const gemMap=new THREE.CanvasTexture(shardArt());
   gemMap.colorSpace=THREE.SRGBColorSpace;
   const gemMaterial=new THREE.MeshBasicMaterial({map:gemMap,transparent:true,depthWrite:false});
-  const crystals=pool(()=>{
-    const mesh=new THREE.Mesh(quad,gemMaterial);
-    mesh.renderOrder=3;world.add(mesh);return mesh;
-  });
+  const gems=spriteBatch(world,quad,gemMaterial,3);
+  const shafts=spriteBatch(world,quad,additive(new THREE.MeshBasicMaterial({map:boltMap})),4);
+  const halos=spriteBatch(world,quad,additive(new THREE.MeshBasicMaterial({map:glowMap})),2);
+  const shotBatches=[gems,shafts,halos];
+  // One flush per material, including both pilots' spread and plasma volleys.
 
   // ---------- state ----------
   let PW = 390, PH = 700, cssW = 0, cssH = 0, cssLeft = -1, cssTop = -1;
@@ -905,9 +909,10 @@ function build(renderer, canvas, host) {
       Object.assign(canvas.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
     }
     if (changed) {
+      const projectionChanged=rect.width!==cssW||rect.height!==cssH||width!==PW||height!==PH;
       cssW = rect.width; cssH = rect.height; PW = width; PH = height;
       fitBuffer();
-      fitCamera(rect.width, rect.height);
+      if(projectionChanged)fitCamera(rect.width, rect.height);
       streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
     }
     return true;
@@ -1157,36 +1162,40 @@ function build(renderer, canvas, host) {
     // Enemies, shots and pickups
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
     basicShots.count=0;
+    for(const batch of shotBatches)batch.begin();
     sync(state.bullets, shots, b => {
       if(!b.kind||b.kind==='blaster')return {basic:true,color:0x62efff};
-      const [heat, color] = weaponColor(b.kind || 'blaster', b.level || 1), r = boltEnter(color, heat)();
-      r.plasma = b.kind === 'plasma';
-      // The bolt texture already has a feathered edge. Skip the second pass on mobile.
-      if(!r.plasma && (saver || scale<.8 || (COARSE && quality==='auto')))r.halo.visible=false; if (r.plasma) r.mesh.material.map = glowMap;
-      return r;
-    }, (r, b) => {
-      r.cx = b.x + b.width / 2; r.cy = b.y + b.height / 2;
-      if (r.basic) {
+      const [heat,color]=weaponColor(b.kind,b.level||1);
+      return {fresh:true,plasma:b.kind==='plasma',heat,color};
+    }, (r,b)=>{
+      r.cx=b.x+b.width/2;r.cy=b.y+b.height/2;
+      const x=gx(r.cx),y=gy(r.cy);
+      if(r.basic){
         if(basicShots.count<basicShots.instanceMatrix.count){
-          stamp.makeScale(48,80,1).setPosition(gx(r.cx),gy(r.cy+8),2);
+          stamp.makeScale(48,80,1).setPosition(x,gy(r.cy+8),2);
           basicShots.setMatrixAt(basicShots.count++,stamp);
-        }
+        }else shafts.add(x,y,2,26,62,r.color);
         return;
       }
-      if (r.fresh) { r.fresh = false; if(r.halo.visible)burst(gx(r.cx), gy(r.cy + 14), r.plasma ? 70 : 34, r.color, .12); }
-      const angle = Math.atan2(b.vx || 0, -(b.vy || -1));
-      if (r.plasma) {
-        const size = b.width * 1.6 * (1 + .12 * Math.sin(clock * 30 + r.cx));
-        r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(size, size, 1);
-        r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.setScalar(size * 2.4);
-        if (random() < .6) spark(gx(r.cx), gy(r.cy), 1, (random() - .5) * 60, -60, 0, .25, b.width * .5, r.color, .5);
-      } else {
-        r.mesh.position.set(gx(r.cx), gy(r.cy), 1); r.mesh.scale.set(26, 62, 1); r.mesh.rotation.z = -angle;
-        r.halo.position.set(gx(r.cx), gy(r.cy), 0); r.halo.scale.set(34, 72, 1); r.halo.rotation.z = -angle;
+      const glow=r.plasma||!(saver||scale<.8||(COARSE&&quality==='auto'));
+      if(r.fresh){
+        r.fresh=false;
+        if(glow&&!reduced.matches)burst(x,gy(r.cy+14),r.plasma?70:34,r.color,.12);
       }
-    }, (r, silent) => {
-      if(!r.basic){r.mesh.material.map = boltMap; r.mesh.rotation.z = r.halo.rotation.z = 0;}
-      if (boltLeave(r, silent) && r.cy > 6 && (r.plasma || !COARSE || shots.size<24)) { spray(gx(r.cx), gy(r.cy), r.plasma ? 16 : 7, r.plasma ? 260 : 190, r.color, r.plasma ? 9 : 6, .28); burst(gx(r.cx), gy(r.cy), r.plasma ? 90 : 44, 0xffffff, .2); }
+      if(r.plasma){
+        const size=b.width*1.6*(1+.12*Math.sin(clock*30+r.cx));
+        halos.add(x,y,1,size,size,r.heat);
+        halos.add(x,y,0,size*2.4,size*2.4,r.color);
+        if(!reduced.matches&&random()<.6)spark(x,y,1,(random()-.5)*60,-60,0,.25,b.width*.5,r.color,.5);
+      }else{
+        const angle=-Math.atan2(b.vx||0,-(b.vy||-1));
+        shafts.add(x,y,1,26,62,r.heat,angle);
+        if(glow)halos.add(x,y,0,34,72,r.color,angle);
+      }
+    }, r=>{
+      if(!inside(r)||r.cy<=6||!r.plasma&&COARSE&&shots.size>=24)return;
+      spray(gx(r.cx),gy(r.cy),r.plasma?16:7,r.plasma?260:190,r.color,r.plasma?9:6,.28);
+      if(!reduced.matches)burst(gx(r.cx),gy(r.cy),r.plasma?90:44,0xffffff,.2);
     });
     basicShots.visible=basicShots.count>0;
     if(basicShots.visible)basicShots.instanceMatrix.needsUpdate=true;
@@ -1210,32 +1219,29 @@ function build(renderer, canvas, host) {
     } else beam.visible = beamGlow.visible = false;
     // Loot shards
     // Shards glow and glint; a collected shard bursts into a cyan sparkle.
-    sync(state.shards, loot, () => {
-      const halo=glows.take();halo.material.color.set(0x3ad8ff);halo.renderOrder=2;
-      return {mesh:crystals.take(),halo,cx:0,cy:0,tint:0x50faff,spin:random()*6};
-    }, (r,c) => {
+    sync(state.shards,loot,()=>({cx:0,cy:0,tint:0x50faff,spin:random()*6}), (r,c)=>{
       r.cx=c.x+c.width/2;r.cy=c.y+c.height/2;
-      const pulse=Math.sin(clock*4+r.spin);
-      r.mesh.position.set(gx(r.cx),gy(r.cy),6);
-      r.mesh.scale.setScalar(c.sheet?110+7*pulse:66+2*pulse);
-      r.halo.material.color.setHex(c.sheet?0xffad36:0x3ad8ff);
-      r.halo.position.set(gx(r.cx),gy(r.cy),4);r.halo.scale.setScalar(c.sheet?180+20*pulse:78+14*pulse);
+      const pulse=Math.sin(clock*4+r.spin),size=c.sheet?110+7*pulse:66+2*pulse;
+      const halo=c.sheet?180+20*pulse:78+14*pulse;
+      gems.add(gx(r.cx),gy(r.cy),6,size,size);
+      halos.add(gx(r.cx),gy(r.cy),4,halo,halo,c.sheet?0xffad36:0x3ad8ff);
       if(!saver&&!reduced.matches&&random()<.025)spark(gx(r.cx)+(random()-.5)*30,gy(r.cy)+(random()-.5)*30,8,0,0,0,.35,16,0xe8ffff,0);
     }, (r,silent) => {
-      crystals.give(r.mesh);glows.give(r.halo);
       if (!silent && p && Math.hypot(r.cx - (p.x + p.width / 2), r.cy - (p.y + p.height / 2)) < p.width) {
         const x=gx(r.cx),y=gy(r.cy);
         spray(x, y, saver?6:12, 160, r.tint, 6, .35); ring(x, y, 8, 46, 0x9ffcff, .3);
         if(!saver)for(let i=0;i<4;i++)spark(x,y,8,(random()-.5)*90,(random()-.5)*90,40,.45,13,0xffffff,2.5);
       }
     });
-    sync(state.enemyBullets, hostile, boltEnter(0xff3fd0, 0xffe0fa), (r, b) => {
-      const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-      r.angle = Math.atan2(-(cy - r.cy), cx - r.cx) - Math.PI / 2; r.cx = cx; r.cy = cy;
-      const throb = 1 + .18 * Math.sin(clock * 22 + cx);
-      r.mesh.position.set(gx(cx), gy(cy), 1); r.mesh.scale.set(30 * throb, 52 * throb, 1); r.mesh.rotation.z = r.fresh ? 0 : r.angle; r.fresh = false;
-      r.halo.position.set(gx(cx), gy(cy), 0); r.halo.scale.setScalar(64 * throb);
-    }, (r, silent) => { if (boltLeave(r, silent) && r.cy < PH - 4) spray(gx(r.cx), gy(r.cy), 8, 200, 0xff6ad8, 6, .3); });
+    sync(state.enemyBullets,hostile,()=>({cx:0,cy:0,fresh:true}),(r,b)=>{
+      const cx=b.x+b.width/2,cy=b.y+b.height/2;
+      const angle=r.fresh?0:Math.atan2(-(cy-r.cy),cx-r.cx)-Math.PI/2;
+      r.cx=cx;r.cy=cy;r.fresh=false;
+      const pulse=reduced.matches?1:1+.18*Math.sin(clock*22+cx);
+      shafts.add(gx(cx),gy(cy),1,30*pulse,52*pulse,0xffe0fa,angle);
+      halos.add(gx(cx),gy(cy),0,64*pulse,64*pulse,0xff3fd0);
+    },r=>{if(inside(r)&&r.cy<PH-4)spray(gx(r.cx),gy(r.cy),8,200,0xff6ad8,6,.3);});
+    for(const batch of shotBatches)batch.finish();
     sync(state.powerups, pickups, item => {
       const mesh = ships.take(), halo = glows.take(), color = new THREE.Color(POWERUP_INFO[item.kind]?.color || '#4ab8ff').getHex();
       halo.material.color.set(color);
@@ -1320,6 +1326,7 @@ function build(renderer, canvas, host) {
       coreRing.rotation.z=singular?-.21+.079*Math.sin(time*.6):0;
       disk.rotation.set(1.22+.07*Math.sin(time*.42),.19+.08*Math.cos(time*.35),0);
       horizon.material.uniforms.t.value=time;
+      boundary.visible=!singular;
       coreRing.visible=true;
       // Offset along the camera ray so depth never displaces the center of gravity.
       const offset=core.radius*.38/Math.max(1,camera.position.z);
@@ -1349,9 +1356,9 @@ function build(renderer, canvas, host) {
     running = false;
     if(!loop && api.active)loop=requestAnimationFrame(idleLoop);
     pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
-    clear(enemies, enemyLeave); clear(shots, boltLeave); clear(hostile, boltLeave);
+    clear(enemies, enemyLeave); shots.clear();hostile.clear();for(const batch of shotBatches)batch.begin();
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
-    clear(loot, r => {crystals.give(r.mesh);glows.give(r.halo);}); clear(rockets, boltLeave);
+    loot.clear(); clear(rockets, boltLeave);
     beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
     wingShip.visible=wingBeam.visible=wingMarker.visible=wingShield.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;

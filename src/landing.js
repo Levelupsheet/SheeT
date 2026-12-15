@@ -6,12 +6,29 @@ import {settings} from './settings.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
-export async function recoverVisit(){
+// Display only. The server validates the session, run and stage on resume.
+export function pendingOfferStage(){
+ if(!enabled)return 0;
+ try{
+  const route=JSON.parse(sessionStorage.getItem(handle));
+  return route?.op==='offer'&&route.runId&&Number.isSafeInteger(route.stage)&&route.stage>0?route.stage:0;
+ }catch{return 0;}
+}
+export function holdOffer(s){
+ if(!enabled||s.coop||s.extract||!s.encounter?.nextStage||s.encounter.phase!=='choice'||s.resumedOffer)return false;
+ remember({action:'planet',runId:s.runId,stage:s.encounter.cleared,op:'offer'});
+ return true;
+}
+export async function recoverVisit(fresh=false){
  if(!enabled)return;
  let info;
  try{info=JSON.parse(sessionStorage.getItem(handle));}catch{}
  if(!info?.runId)return;
  try{
+  if(info.op==='offer'){
+   if(fresh){remember(null);return;}
+   const result=await send(info);remember(null);return result.space;
+  }
   const v=await send({...info,op:'resume'});
   return await expedition(info,v.ship,v.state.player.heavy?'warden':'scout');
  }catch(error){
@@ -154,6 +171,7 @@ export function routes({land,advance,returnedStage,holding}){
  };
  window.addEventListener('keydown',key,true);
  return {
+  canHold:()=>!passing&&!holding()&&(!stage||stage!==skipStage),
   visual(active){
    if(!motion||prompt.hidden&&!passing)return null;
    if(!active)globe.style.visibility='visible';
@@ -183,13 +201,17 @@ export function routes({land,advance,returnedStage,holding}){
    }
    const eligible=enabled&&solo;
    const visible=!prompt.hidden&&!orbitOnly&&stage===s.encounter?.cleared;
-   const offer=clock.update(now,s,eligible,paused||document.hidden,visible);
+   // A search or reservation may end before either pilot accepts. Preserve
+   // the solo countdown if this pilot hasn't seen a landing prompt yet.
+   const queued=enabled&&!solo&&!s.coop&&!s.wing&&e?.phase==='choice'&&!visible;
+   if(queued&&reserved){hide();return;}
+   const offer=queued?null:clock.update(now,s,eligible,paused||document.hidden,visible);
    stage=s.encounter?.cleared;
    // Co-op follows the shared clock. When landing is unavailable a solo pilot
    // can still skip the remaining quiet interval or use the dock to extract.
    if(!offer){
     if(motion)clearPlanet();
-    if(!reserved&&s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&stage!==skipStage&&
+    if(!reserved&&s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&s.encounter.cleared!==skipStage&&
        !s.extract&&!holding()&&!paused&&!document.hidden&&s.status==='active'){
      if(!orbitOnly||prompt.hidden){
       hide();orbitOnly=true;prompt.classList.add('orbit-only');

@@ -214,4 +214,13 @@ body.stage-3d #gameCanvas{opacity:0}
 }
 
 #wing-panel #wing-label{overflow-wrap:anywhere;min-width:0}
-.finish-skip{position:fixed;right:max(14px,env(safe-area-inset-right));top:27%;padding:10px 14px;border:1px solid #7edfff88;border-radius:6px;z-index:22;background:#041322c9;color:#c6ebff;font:600 12px system-ui;touch-action:manipulation}
+.finish-skip{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:23%;padding:10px 14px;border:1px solid #7edfff88;border-radius:6px;z-index:22;background:#041322c9;color:#c6ebff;font:600 12px system-ui;touch-action:manipulation}
+/* Keep the approach track clear between the instruments and the pilot. */
+@media(min-aspect-ratio:1/1){
+ .planet-route:not(.orbit-only){left:30%;top:59%;width:min(38vw,420px)}
+}
+@media(max-aspect-ratio:1/1){
+ .planet-route:not(.orbit-only){top:max(165px,25%);gap:6px}
+ .planet-route .arrival{padding:5px 0 8px}
+ .planet-route h2{font-size:24px}
+}

@@ -73,16 +73,18 @@ export function createHud(){
    if(s.encounter){
     const e=s.encounter,warning=s.boss?.warning;
     const hints={fan:'Fan · evade',swarm:'Drone launch',ring:'Shockwave',lance:'Lance · move sideways',well:'Gravity well · move sideways',solar:'Heat lanes · shift',rift:'Rift pulse',void:'Twin lanes · shift'};
-    const message=s.boss?.kind==='graviton'?
+    const core=s.core,player=s.player;
+    const nearby=core&&Math.hypot(core.x-player.x-player.width/2,core.y-player.y-player.height/2)<core.radius+95;
+    const message=nearby?'Gravity · Steer outward':s.boss?.kind==='graviton'?
      (warning?.mode==='ring'?'Pulse · dodge':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
      warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
-    if(message||waiting[e.phase]){
+    if(message&&!nearby||waiting[e.phase]){
      const landing=e.phase==='choice'&&(approaching||reserved);
      set(el.stageName,'textContent',e.finishUntil>s.tick?'Target destroyed':landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
      set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
-    }else if(s.quota){set(el.stageName,'textContent',s.stageName+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
+    }else if(s.quota){set(el.stageName,'textContent',(nearby?message:s.stageName)+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    }else if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
@@ -91,7 +93,8 @@ export function createHud(){
    if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
    if(el.power){
     const need=recommendedPower(s.stage);
-    set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+'/'+need:'');
+    set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+(s.power<need?' · Aim '+need:''):'');
+    set(el.power,'title','Hull power · Recommended '+need);
     set(el.power.dataset,'low',String(Number.isFinite(s.power)&&s.power<need));
    }
    style(el.fireButton,'--ammo',String(Math.max(0,Math.min(1,s.ammo/Math.max(1,s.maxAmmo)))));

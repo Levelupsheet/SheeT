@@ -49,7 +49,10 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
  const hole=state.boss?.kind==='graviton'?state.boss:null;
  const core=hole?{x:hole.x+hole.width/2,y:hole.y+hole.height/2,radius:158*(1-(hole.dying||0)**2*.98)}:state.core;
- if(core)drawLens(ctx,core,now);
+ if(core){
+  drawLens(ctx,core,now);
+  if(!hole){ctx.lineWidth=3;ctx.strokeStyle='#ffb780bf';ctx.beginPath();ctx.arc(core.x,core.y,core.radius,0,Math.PI*2);ctx.stroke();}
+ }
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
  for(const c of state.shards||[]){
   const r=c.sheet?56:33;
@@ -102,6 +105,10 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   const a=state.ally;draw(ctx,a.image,a.x,a.y,a.width,a.height);
   ctx.fillStyle='#55ffcb';
   ctx.fillRect(a.x+a.width/2-12,a.y+a.height+7,24,5);
+  if(a.buffs?.shield||a.immuneSeconds){
+   ctx.strokeStyle=a.immuneSeconds?'#ffe292':'#57ffdd';ctx.lineWidth=4;
+   ctx.beginPath();ctx.arc(a.x+a.width/2,a.y+a.height/2,a.width*.72,0,Math.PI*2);ctx.stroke();
+  }
   if(a.beam)ctx.fillRect(a.beam.x-a.beam.width/2,0,a.beam.width,a.y);
  }
  if(p&&!(p.hurt&&Math.floor(now/80)%2)){

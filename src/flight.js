@@ -14,7 +14,7 @@ import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practi
 import {openSheet,paintRecords} from './menus.js';
 import {frameMeter} from './frame-meter.js';
 import {finale} from './finale.js';
-import {routes,takeOff} from './landing.js';
+import {routes,takeOff,holdOffer,recoverVisit} from './landing.js';
 import {localSession} from './local-session.js';
 import {refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
@@ -50,9 +50,39 @@ export async function startFlight(fresh=false,joined=null){
  audio.playStage();
  const pauseButton=$('hud-pause');
  const onPause=()=>togglePause();pauseButton.addEventListener('click',onPause);
- const onHidden=()=>{if(!document.hidden||flight.planet)return;if(guest){togglePause(true);return;}if(flight.session.state.coop){controls.release();audio.stopHum();return;}finish({...flight.session.state,status:'interrupted'});};
+ let recoveredStage=joined?.resumedOffer?joined.encounter?.cleared:0;
+ const onHidden=async()=>{
+  if(flight.planet||flight.done)return;
+  if(!document.hidden){
+   if(!flight.holdingOffer||flight.restoring)return;
+   flight.restoring=true;
+   try{
+    const joined=await recoverVisit();
+    if(flight.done)return;
+    if(!joined?.resumedOffer)throw Error('Expired route');
+    flight.session=await createVerifiedSession(send=>controls.input(send),{joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    recoveredStage=joined.encounter.cleared;
+    match=matchmaking(flight.session);
+    flight.prev=null;flight.holdingOffer=false;flight.restoring=false;flight.raf=requestAnimationFrame(loop);
+   }catch{void finish({...flight.session.state,status:'interrupted'});}
+   return;
+  }
+  if(guest){togglePause(true);return;}
+  if(flight.session.state.coop){controls.release();audio.stopHum();return;}
+  if(!suspendOffer())void finish({...flight.session.state,status:'interrupted'});
+ };
+ function suspendOffer(){
+  if(flight.holdingOffer)return true;
+  const s=flight.session.state;
+  if(guest||recoveredStage===s.encounter?.cleared||match.searching?.()||flight.session.loaner||
+     !route.canHold()||!holdOffer(s))return false;
+  flight.holdingOffer=true;cancelAnimationFrame(flight.raf);route.pause(s);
+  match.stop(s);flight.session.suspend();controls.release();audio.stopHum();
+  return true;
+ }
  document.addEventListener('visibilitychange',onHidden);
- const onLeave=()=>{if(!flight.done&&!flight.planet)finish({...flight.session.state,status:'abandoned'},{silent:true});};
+ // A reload can dispatch pagehide before visibilitychange. Preserve only the safe solo route.
+ const onLeave=()=>{if(!flight.done&&!flight.planet&&!suspendOffer())finish({...flight.session.state,status:'abandoned'},{silent:true});};
  window.addEventListener('pagehide',onLeave);
  const pauseMenu=$('pauseMenu');
  const onPauseAction=event=>{
@@ -76,7 +106,8 @@ export async function startFlight(fresh=false,joined=null){
   $('pause-note').textContent=guest?'Solo flight paused.':'Your live flight keeps running while this menu is open.';
   if(want){
    const report=$('flight-rate');
-   report.textContent=timing.read(stage3d.active?'3D WebGL':'Canvas');
+   const display=stage3d.active?$('gameCanvas3d'):canvas;
+   report.textContent=timing.read(stage3d.active?'3D WebGL':'Canvas',display?display.width+'×'+display.height:'');
    report.hidden=!report.textContent;
   }
   timing.reset();
@@ -91,6 +122,7 @@ export async function startFlight(fresh=false,joined=null){
    hud.pickup(b.pickup.kind,b.pickup.level);audio.playPickup(b.pickup.kind);haptic(14);
    if(b.pickup.kind==='nova'){audio.playNova();haptic([30,30,70]);}
   }
+  if(!b.ammo&&a.ammo)hud.toast('Out of ammo','#ffbc7b','Reserve reload within 1 s');
   if(b.sheetPickup&&b.sheetPickup!==a.sheetPickup)hud.toast('+1 Sheet Shard','#ffdc91','Unsecured · Extract to bank');
   if(b.clear?.impact&&b.clear.seq!==a.clear?.seq)audio.playKill(true);
   if(b.shardSeq>a.shardSeq)audio.playShard();
@@ -112,12 +144,12 @@ export async function startFlight(fresh=false,joined=null){
    },delay);
   }
   if(b.encounter&&b.encounter.phase!==a.encounter?.phase){
-   if(b.boss){hud.banner(b.boss.major?'Sector boss':'Sentinel',b.boss.name,b.boss.kind==='graviton'?'Keep your distance to protect your clock':'Dodge the marked lanes','boss');audio.playBossWarning();}
-   if(b.encounter.phase==='recovery')hud.banner('Hull +2 · Ammo restored','Major incoming','Three seconds to reposition','win');
+   if(b.boss){hud.toast(b.boss.name,'#ffbc7b',b.boss.kind==='graviton'?'Keep clear to protect your clock':'Dodge the marked lanes');audio.playBossWarning();}
+   if(b.encounter.phase==='recovery')hud.toast('Major incoming','#ffdc91','Hull +2 · Ammo restored');
 
   }
   if(b.boss&&a.boss&&b.boss.phase>a.boss.phase){
-   hud.banner('Phase '+b.boss.phase,b.boss.name,'','boss');haptic(40);
+   hud.toast(b.boss.name,'#ffbc7b','Phase '+b.boss.phase);haptic(40);
   }
   if(b.extract&&!a.extract){audio.playExtractCharge();hud.toast('Extraction warp charging','#7fffe0','Survive 3 seconds');}
   if(b.seconds<a.seconds&&b.seconds<=10&&b.seconds>0)audio.playDenied();
@@ -148,7 +180,7 @@ export async function startFlight(fresh=false,joined=null){
    });
  }
  const route=routes({
-  land,returnedStage:joined?.encounter?.phase==='choice'?joined.encounter.cleared:0,
+  land,returnedStage:!joined?.resumedOffer&&joined?.encounter?.phase==='choice'?joined.encounter.cleared:0,
   holding:()=>controls.extracting()||$('extractButton').classList.contains('is-holding'),
   advance:canceled=>{flight.session.proceed?.();if(canceled)hud.toast('Landing canceled','#8be5ff','Continuing in orbit');}
  });
@@ -165,6 +197,7 @@ export async function startFlight(fresh=false,joined=null){
    else{
     if(!restored)throw Error('Missing flight checkpoint');
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined:restored,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    recoveredStage=0;
     match=matchmaking(flight.session);
    }
    flight.prev=null;controls.release();hud.show();
@@ -212,7 +245,7 @@ export async function startFlight(fresh=false,joined=null){
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
-  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;

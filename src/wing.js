@@ -142,7 +142,10 @@ export function matchmaking(session){
   phase='joined';paint('Wing connected');
   return {update(s){
    const p=s.wing?.player;
-   const text=p?'Wingmate · Armor '+p.hp+'/'+p.maxHP:'Wingmate left · Solo';
+   const w=s.wing;
+   const shield=w?.buffs?.shield&&w.shieldHits?' · Shield ×'+w.shieldHits:'';
+   const attack=w?.weapon?.kind&&w.weapon.kind!=='blaster'?' · '+w.weapon.kind+' '+w.weapon.level:'';
+   const text=p?'Wingmate · Armor '+p.hp+'/'+p.maxHP+shield+attack:'Wingmate left · Solo';
    if(label.textContent!==text)label.textContent=text;
   },stop(){panel.hidden=true;}};
  }
