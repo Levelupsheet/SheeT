@@ -21,6 +21,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  loot.append(el('span','run-loot-label',stats.guest?'Shards collected':kept?'Shards banked':'Shards lost'));
  const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(stats.guest||kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
  card.append(loot);
+ if(outcome==='timeout'&&stats.lootLost)card.append(el('p','run-records','Unsecured boss shards lost · '+fmt(stats.lootLost)));
  const metrics=el('div','run-metrics');
  const metric=(label,value,id)=>{const m=el('div');m.append(el('span','',label));const b=el('b','',value);if(id)b.id=id;m.append(b);metrics.append(m);};
  metric('Score',fmt(stats.score));metric('Stage reached',String(level),'run-level');

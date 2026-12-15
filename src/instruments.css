@@ -118,7 +118,7 @@ body.approaching #hud-banner{top:max(130px,19%)}
  #hud{width:min(475px,75vw);gap:1px}
  .hud-top{padding:1px 8px}.hud-bar{padding:3px 6px}
  .planet-route{top:53%;gap:5px}
- .planet-route .arrival{padding:4px 0}.planet-route small{display:none}
+ .planet-route .arrival{padding:4px 0}.planet-route small{font-size:10px;line-height:1.2}
  .planet-route h2{font-size:21px}
  body.approaching #hud-banner{display:none}
 }
@@ -223,4 +223,23 @@ body.stage-3d #gameCanvas{opacity:0}
  .planet-route:not(.orbit-only){top:max(165px,25%);gap:6px}
  .planet-route .arrival{padding:5px 0 8px}
  .planet-route h2{font-size:24px}
+}
+
+/* Keep the impact and its drop visible from the lethal frame onward. */
+#hud-banner[data-tone=reward]:not([hidden]){
+ top:68%;left:50%;padding:7px 16px;max-width:94vw;gap:2px
+}
+#hud-banner[data-tone=reward] .kicker{color:#8bf8cf}
+#hud-banner[data-tone=reward] h2{font-size:16px}
+@media(min-width:950px) and (min-height:550px) and (pointer:fine){
+ #hud-banner[data-tone=reward]:not([hidden]){
+  top:63%;left:13%;width:24vw;max-width:300px;padding:11px;
+  border-left:2px solid #80ffd8;background:linear-gradient(90deg,#041122fa,#07111dc9 80%,transparent)
+ }
+ #hud-banner[data-tone=reward] .kicker{font-size:9px;letter-spacing:.1em}
+ #hud-banner[data-tone=reward] .sub{font-size:11px}
+}
+@media(max-height:540px) and (min-aspect-ratio:3/2){
+ #hud-banner[data-tone=reward]:not([hidden]){left:20%;top:59%;width:36vw}
+ #hud-banner[data-tone=reward] .kicker{font-size:9px;letter-spacing:.05em}
 }

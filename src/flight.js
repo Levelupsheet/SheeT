@@ -131,9 +131,9 @@ export async function startFlight(fresh=false,joined=null){
   if(b.beam)audio.startHum(1+(b.beam.level-1)*.25);else audio.stopHum();
   if(b.missiles.length>a.missiles.length)audio.playMissile();
   if(b.chrono&&!a.chrono){
-   hud.banner('Graviton Warden defeated','Time dilation','Clock −20% · Hostile motion −28%','win');
+   hud.banner('Graviton Warden defeated','Time dilation','Clock −20% · Hostile motion −28%','reward');
    audio.playExtractDone();haptic([60,40,90]);
-  }else if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!guest&&!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:guest?'Bonus cache':'+75 hull XP'})[b.clear.prize],'','win');audio.playExtractDone();haptic([60,40,90]);}
+  }else if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!guest&&!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:guest?'Bonus cache':'+75 hull XP'})[b.clear.prize],'','reward');audio.playExtractDone();haptic([60,40,90]);}
   if(b.stage!==a.stage){
    updateBackground(themeFor(b.stage),b.stage);
    const delay=!b.encounter&&b.clear?.kind==='boss'?2700:0;
@@ -245,7 +245,7 @@ export async function startFlight(fresh=false,joined=null){
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
-  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
