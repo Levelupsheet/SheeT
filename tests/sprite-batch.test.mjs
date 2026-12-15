@@ -5,6 +5,10 @@ import {spriteBatch} from '../src/sprite-batch.js';
 
 test('a large paired volley uses complete reusable pages and resets between scenes',()=>{
  const scene=new T.Group(),batch=spriteBatch(scene,new T.PlaneGeometry(),new T.MeshBasicMaterial(),3);
+ batch.reserve();batch.reserve();
+ assert.equal(scene.children.length,1);
+ assert.equal(scene.children[0].count,0);
+ assert.equal(scene.children[0].visible,false);
  for(let i=0;i<385;i++)batch.add(i,-i,2,17,23,0x64f8ff,Math.PI/2);
  batch.finish();
  assert.deepEqual(scene.children.map(p=>p.count),[128,128,128,1]);

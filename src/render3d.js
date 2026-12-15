@@ -1438,16 +1438,48 @@ function build(renderer, canvas, host) {
     loop = requestAnimationFrame(idleLoop);
   }
   document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
-  // Compile every shader once while the hangar is idle, so the first kill, pickup,
-  // shield or boss of a flight does not stall a frame on shader compilation.
+  // Three r160 defers uniform and attribute discovery to first draw even
+  // after compile(). Finish linked desktop programs in bounded idle slices.
+  // Drivers with synchronous linking may block for a single program, so
+  // request just one per idle callback on those. Never gate launch on this.
+  function preparePrograms(programs){
+    if(!programs.length||typeof requestIdleCallback!=='function')return;
+    const until=performance.now()+3500;
+    const parallel=renderer.extensions.has('KHR_parallel_shader_compile');
+    const run=deadline=>{
+      if(!api.active||running||document.hidden||document.body.classList.contains('planet-active')||performance.now()>until)return;
+      const before=performance.now();
+      let count=programs.length;
+      while(count-->0&&programs.length&&deadline.timeRemaining()>2&&performance.now()-before<3){
+        const program=programs.shift();
+        if(!program.program||typeof program.isReady!=='function')continue;
+        try{
+          if(!program.isReady()){programs.push(program);continue;}
+          program.getUniforms?.();
+          program.getAttributes?.();
+          if(!parallel)break;
+        }catch{/* Leave unsupported variants to Three's normal draw path. */}
+      }
+      if(programs.length)requestIdleCallback(run);
+    };
+    requestIdleCallback(run);
+  }
   function warmShaders() {
     if (!api.active || running) return;
+    // A desktop entering the adaptive warp tier needs a second backdrop
+    // program. Include it and the instanced variants before the first volley.
+    const floor=lanes?new THREE.Mesh(quad,spaceFloor):null;
+    if(floor){world.add(floor);for(const batch of shotBatches)batch.reserve();}
     const lent = [ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips].map(p => [p, p.take()]);
     const hidden = [];
     scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
     for (const o of hidden) o.visible = false;
     for (const [p, m] of lent) p.give(m);
+    if(floor){
+      world.remove(floor);
+      preparePrograms(renderer.info.programs?.slice()||[]);
+    }
   }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(warmShaders, { timeout: 4000 }); else setTimeout(warmShaders, 1500);
   return api;

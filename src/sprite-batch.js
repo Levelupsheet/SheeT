@@ -30,5 +30,5 @@ export function spriteBatch(parent,quad,material,order,capacity=128){
    }
   }
  }
- return {begin,add,finish};
+ return {begin,add,finish,reserve(){if(!pages.length)allocate();}};
 }
