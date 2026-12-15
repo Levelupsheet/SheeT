@@ -1,3 +1,4 @@
+import {warpLanes} from './warp-lanes.js';
 import {flightRatio} from './flight-budget.js';
 import {tracerArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
@@ -6,6 +7,7 @@ import {sentinelArt} from './sentinel-art.js';
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
 // sees and what the engine tests line up exactly, and touches are mapped back on
 // to that plane through the same camera.
+import {globe} from './kestrel.js';
 import {shardArt} from './shard-art.js';
 import {sky,useSky} from './starfield.js';
 import * as THREE from 'three';
@@ -117,6 +119,7 @@ function build(renderer, canvas, host) {
   });
 
   const scene = new THREE.Scene();
+  const approachGlobe=globe(THREE,scene);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 6000);
   const world = new THREE.Group();      // gameplay plane and everything on it
   const depth = new THREE.Group();      // parallax scenery behind the plane
@@ -604,6 +607,9 @@ function build(renderer, canvas, host) {
   const reliefPlane = new THREE.PlaneGeometry(1, 1, COARSE?48:80, COARSE?48:80);
   const backPlane = new THREE.Mesh(reliefPlane, backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
+  const lanes=COARSE?null:warpLanes(backMaterial.uniforms.clock);
+  const spaceFloor=new THREE.MeshBasicMaterial({color:0x160f15,depthWrite:false});
+  if(lanes){backPlane.add(lanes);lanes.visible=false;}
   // The stage 2 nebula is drawn once into a texture instead of every frame.
   let nebulaTarget = null;
   function bakeNebula() {
@@ -637,7 +643,11 @@ function build(renderer, canvas, host) {
     // Stage one is a procedural field, with zero displacement. Interpolated
     // UVs on two triangles yield the same projection as the full relief grid.
     const warpField = backMaterial.uniforms.mode.value === 1;
-    backPlane.geometry = warpField ? quad : reliefPlane;
+    backPlane.geometry = warpField || !backMaterial.uniforms.relief.value ? quad : reliefPlane;
+    if(lanes){
+      lanes.visible=warpField&&(saver||scale<.8)&&!reduced.matches;
+      backPlane.material=lanes.visible?spaceFloor:backMaterial;
+    }
     if (warpField) {
       backMaterial.uniforms.map.value = blank;
       backMaterial.uniforms.ready.value = 0;
@@ -864,20 +874,31 @@ function build(renderer, canvas, host) {
     }
     base.distance = hi; base.targetY = settle(hi);
   }
-  function poseCamera(dt) {
+  function poseCamera(dt,focus) {
     const sway = pilot.seen ? (pilot.x - PW / 2) / PW : 0;
     shake = Math.max(0, shake - dt * 2.6); warp = Math.max(0, warp - dt * .9);
     const jolt = reduced.matches ? 0 : shake * shake * 9;
-    camera.fov = FOV + warp * 5; camera.updateProjectionMatrix();
+    const mix=focus?.mix||0;
+    const fov=FOV+warp*5-mix*FOV*.27;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     target.set(sway * PW * .03 + (random() - .5) * jolt, base.targetY + (random() - .5) * jolt, 0);
+    if(mix){target.x+=(gx(focus.x)-target.x)*mix*.66;target.y+=(gy(focus.y)-target.y)*mix*.67;}
     camera.position.set(target.x + sway * PW * .07, base.targetY - Math.sin(TILT) * base.distance, Math.cos(TILT) * base.distance);
     camera.up.set(reduced.matches ? 0 : sway * .035, 1, 0); camera.lookAt(target); camera.updateMatrixWorld(true);
     lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   }
+  // Reading geometry after the HUD is changed forces synchronous layout.
+  // ResizeObserver also handles the dock changing size without a window resize.
+  let dirty=true;
+  const invalidate=()=>{dirty=true;};
+  if(typeof ResizeObserver==='function')new ResizeObserver(invalidate).observe(host);
+  window.addEventListener('resize',invalidate);
+  window.visualViewport?.addEventListener('resize',invalidate);
   function resize(width, height) {
+    if(running&&!dirty&&!refit&&cssW&&width===PW&&height===PH&&typeof ResizeObserver==='function')return true;
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
+    dirty=false;
     const changed = refit || rect.width !== cssW || rect.height !== cssH || width !== PW || height !== PH;
     if (rect.left !== cssLeft || rect.top !== cssTop || changed) {
       cssLeft = rect.left; cssTop = rect.top;
@@ -971,7 +992,7 @@ function build(renderer, canvas, host) {
     ring(x, y, size * .3, size * 1.5, record.kind === 'ship' ? 0x9fd8ff : 0xffc27a);
     spray(x, y, 16, 260, record.kind === 'ship' ? 0x9fd8ff : 0xffb65c, 8, .6);
     if (record.kind !== 'ship') shards(x, y, size, record.kind === 'lava' ? 0x3a1c12 : record.grey ? 0x9aa6b4 : 0xb07a52, size > 40 ? 7 : 4);
-    if (size > 45) shake = Math.max(shake, .35);
+
   }
   function boltEnter(color, heat) {
     return () => {
@@ -1044,7 +1065,7 @@ function build(renderer, canvas, host) {
       stage = state.stage; level = lvl;
     }
     if (Number.isFinite(state.novaSeq) && state.novaSeq !== novaSeq) {
-      if (novaSeq || state.novaSeq === 1) { wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.6, 0xffe27a, 1); ring(gx(pilot.x), gy(pilot.y), 30, 600, 0xfff2c0, .8); burst(gx(pilot.x), gy(pilot.y), 500, 0xffe9a0, .6); shake = 1; }
+      if (novaSeq || state.novaSeq === 1) { wave(gx(pilot.x), gy(pilot.y), Math.max(PW, PH) * 1.6, 0xffe27a, 1); ring(gx(pilot.x), gy(pilot.y), 30, 600, 0xfff2c0, .8); burst(gx(pilot.x), gy(pilot.y), 500, 0xffe9a0, .6); }
       novaSeq = state.novaSeq;
     }
     const wall = paceAt ? Math.min(.25, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
@@ -1196,8 +1217,9 @@ function build(renderer, canvas, host) {
       r.cx=c.x+c.width/2;r.cy=c.y+c.height/2;
       const pulse=Math.sin(clock*4+r.spin);
       r.mesh.position.set(gx(r.cx),gy(r.cy),6);
-      r.mesh.scale.setScalar(66+2*pulse);
-      r.halo.position.set(gx(r.cx),gy(r.cy),4);r.halo.scale.setScalar(78+14*pulse);
+      r.mesh.scale.setScalar(c.sheet?110+7*pulse:66+2*pulse);
+      r.halo.material.color.setHex(c.sheet?0xffad36:0x3ad8ff);
+      r.halo.position.set(gx(r.cx),gy(r.cy),4);r.halo.scale.setScalar(c.sheet?180+20*pulse:78+14*pulse);
       if(!saver&&!reduced.matches&&random()<.025)spark(gx(r.cx)+(random()-.5)*30,gy(r.cy)+(random()-.5)*30,8,0,0,0,.35,16,0xe8ffff,0);
     }, (r,silent) => {
       crystals.give(r.mesh);glows.give(r.halo);
@@ -1267,24 +1289,32 @@ function build(renderer, canvas, host) {
         const fit = fitHull(record, b.width, b.height, false);
         bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
         bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
-        aimShip(bossShip, record, rimColor, bossState.flash * .7);
+        if(b.dying!==undefined){
+          bossShip.rotation.x+=b.dying*1.6;bossShip.rotation.z+=b.dying*b.dying*(saucer?3.7:-1.25);
+          if(Math.floor(b.dying*5)!==bossState.break){
+            bossState.break=Math.floor(b.dying*5);
+            const ox=gx(cx)+Math.cos(b.dying*10)*b.width*.32;
+            spray(ox,gy(cy),16,210,0xff9942,8,.48);shards(ox,gy(cy),60,0x657897,4);
+          }
+        }
+        aimShip(bossShip, record, rimColor, bossState.flash * .7+(b.dying||0)*.64);
       }
       bossGlow.visible = !collapsed; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
       // The event horizon has no hull. Its health already fills the stage meter.
-      if(collapsed)bossBar.group.visible=false;
+      if(collapsed||b.dying!==undefined)bossBar.group.visible=false;
       else placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
     } else if (bossState) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
-      ring(x, y, 40, 520, 0xffd9a0, .9); spray(x, y, 80, 420, 0xffb65c, 10, 1); shards(x, y, 160, 0x4a5a4a, 12); shake = 1;
+      ring(x, y, 40, 520, 0xffd9a0, .9); spray(x, y, 80, 420, 0xffb65c, 10, 1); shards(x, y, 160, 0x4a5a4a, 12);
       bossState = null; bossShip.visible = bossGlow.visible = bossBar.group.visible = false;
     }
 
     // Hazards
     const singular=b?.kind==='graviton';
-    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:159}:state.core;
+    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:159*(1-(b.dying||0)**2*.98)}:state.core;
     if (core) {
       const time=reduced.matches?0:clock*(singular?1+b.phase*.24:1);
       coreRing.rotation.z=singular?-.21+.079*Math.sin(time*.6):0;
@@ -1302,7 +1332,8 @@ function build(renderer, canvas, host) {
       burnWall.position.set(gx((state.burnX + PW) / 2), 0, -1); burnWall.scale.set(PW - state.burnX, PH, 1);
     } else burnWall.visible = false;
 
-    poseCamera(dt);
+    poseCamera(dt,state.focus);
+    approachGlobe(state.approach,gx,gy,reduced.matches);
     placeBackdrop(state.core);
     renderer.render(scene, camera);
   }
@@ -1320,14 +1351,14 @@ function build(renderer, canvas, host) {
     pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); canvas.style.backgroundColor = 'transparent';
     clear(enemies, enemyLeave); clear(shots, boltLeave); clear(hostile, boltLeave);
     clear(pickups, r => { ships.give(r.mesh); glows.give(r.halo); });
-    clear(loot, r => crystals.give(r.mesh)); clear(rockets, boltLeave);
+    clear(loot, r => {crystals.give(r.mesh);glows.give(r.halo);}); clear(rockets, boltLeave);
     beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
     wingShip.visible=wingBeam.visible=wingMarker.visible=wingShield.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
     for(const m of warnings)m.visible=false;
-    coreRing.visible = burnWall.visible = false; bossState = null;
+    approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
   }
   // Menu: turn the chosen ship in 3D inside its frame.
   function showcase(source, rect) {

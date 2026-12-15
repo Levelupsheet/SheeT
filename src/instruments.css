@@ -207,9 +207,11 @@ body.stage-3d #gameCanvas{opacity:0}
  width:min(40vw,23vh,245px); aspect-ratio:1; border-radius:50%;
  background:
  radial-gradient(circle at 72% 68%,#030815 10%,#071429dc 42%,transparent 68%),
+ var(--terrain,none) center/cover,
  repeating-radial-gradient(ellipse 150% 49% at 25% -8%,transparent 0 4%,#ffe4b955 5%,#0f2e4844 7%,transparent 11%),
  linear-gradient(145deg,#ffecbd,#d18452 32%,#445778 58%,#071426);
  box-shadow:inset 3px 3px 6px #fff6d5,inset 8px 6px 22px #ffb46b, inset -2px -2px 5px #52a3ca,0 0 24px #6abfff60;
 }
 
 #wing-panel #wing-label{overflow-wrap:anywhere;min-width:0}
+.finish-skip{position:fixed;right:max(14px,env(safe-area-inset-right));top:27%;padding:10px 14px;border:1px solid #7edfff88;border-radius:6px;z-index:22;background:#041322c9;color:#c6ebff;font:600 12px system-ui;touch-action:manipulation}

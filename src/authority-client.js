@@ -54,8 +54,8 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
     try{lastAttempt=performance.now();next=await send(payload);break;}
     catch(e){
      if(done)return;
-     if(retry>=2||performance.now()-sentAt>1150||e.status<500&&e.status!==429)throw e;
-     await new Promise(r=>setTimeout(r,e.status===429?55:35*(retry+1)));
+     if(retry>=(state.coop?13:2)||performance.now()-sentAt>(state.coop?3850:1150)||e.status<500&&e.status!==429)throw e;
+     await new Promise(r=>setTimeout(r,e.status===429?55:Math.min(440,35*2**retry)));
      if(done)return;
     }
    }
@@ -111,6 +111,6 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
   },
   proceed(){if(!state.coop)forward=true;},
   suspend(){done=true;worker?.terminate();worker=null;clearTimeout(timer);},
-  stop(){if(done&&state.status==='active')return;done=true;worker?.terminate();worker=null;clearTimeout(timer);abandon();}
+  stop(){const sendLeave=!done;done=true;worker?.terminate();worker=null;clearTimeout(timer);if(sendLeave)abandon();}
  };
 }

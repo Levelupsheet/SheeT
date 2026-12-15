@@ -108,13 +108,13 @@ export function matchmaking(session){
    if(reply.peer||!card)card=peerLine(reply);
    if(phase==='closed'){reset('Match ended');return;}
    if(phase==='forming'){
-    paint(card+' · '+(session.state.extractReady?'Waiting for wingmate':'Clear your stage'),'',true);
+    paint(card+' · '+(session.state.extractReady?'Waiting for wingmate':session.state.loot<20?'Collect '+(20-session.state.loot)+' ◆':'Clear your stage'),'',true);
    }
    else if(phase==='extract'){
     // Both pilots joined: extract now. If extraction was still locked, update()
     // runs the countdown once it unlocks.
     if(!wingReady){wingReady=true;locked=session.state.extractReady===false;}
-    if(!locked){extractNow();return;}
+    if(!locked){extractNow();if(extracting)return;locked=true;}
     if(!auto)paint(card+' · Extract when ready','',true);
    }
    else if(phase==='offer'){

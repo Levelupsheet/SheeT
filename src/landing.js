@@ -1,6 +1,6 @@
 // The browser retains only a recovery handle. All verified state lives on the flight service.
 import {send} from './authority-client.js';
-import {playExtractCharge,playExtractDone} from './audio.js';
+import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
 import {approach} from './approach.js';
 import {settings} from './settings.js';
 const handle='abyss-expedition-v1';
@@ -55,6 +55,9 @@ function expedition(info,ship,loadout,rising=Promise.resolve()){
   function receive(e){
    if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
    switch(e.data?.type){
+    case 'k9-hit':playKill(true);break;
+    case 'k9-shard':playShard();break;
+    case 'k9-inbound':playExtractCharge();break;
     case 'k9-ready':clearTimeout(timer);break;
     case 'k9-entry':playExtractDone();break;
     case 'k9-ascent':playExtractCharge();break;
@@ -71,6 +74,22 @@ function expedition(info,ship,loadout,rising=Promise.resolve()){
   document.body.append(frame);
  });
 }
+async function preload(signal){
+ const read=async path=>{
+  const res=await fetch(path,{signal});
+  if(!res.ok||res.redirected)throw Error('Missing landing asset');
+  return res;
+ };
+ const html=await (await read('/orbit/planet.html')).text();
+ const map=html.match(/name="abyss-terrain" content="(\/orbit\/assets\/planet-kestrel-[\w-]+\.webp)"/)?.[1];
+ const assets=[...html.matchAll(/(?:src|href)="(\/orbit\/assets\/[\w.-]+)"/g)].map(m=>m[1]);
+ if(!map||!assets.some(a=>a.endsWith('.js'))||!assets.some(a=>a.endsWith('.css')))throw Error('Unknown outpost');
+ await Promise.all([...assets,map].map(async path=>{
+  const result=await read(path);
+  if(result.headers.get('content-type')?.includes('html')||!(await result.arrayBuffer()).byteLength)throw Error('Invalid landing asset');
+ }));
+ return map;
+}
 export function routes({land,advance,returnedStage,holding}){
  const clock=approach(returnedStage);
  const prompt=document.createElement('section');
@@ -80,7 +99,7 @@ export function routes({land,advance,returnedStage,holding}){
   <div class="arrival" role="status">
    <span class="kicker">Planet approaching</span>
    <h2>Kestrel IX</h2>
-   <small>Refinery · Standard · Vent flares</small>
+   <small>Refinery · Vent flares · Keeper core</small>
   </div>
   <button type="button" aria-label="Cancel landing">
    <span>Cancel landing</span><kbd>C</kbd><strong></strong>
@@ -93,7 +112,18 @@ export function routes({land,advance,returnedStage,holding}){
  const globe=document.createElement('div');
  globe.className='kestrel-globe';
  globe.setAttribute('aria-hidden','true');
- let motion,passing=false;
+ let motion,passStart=0,passing=false,asset='',checking,blocked=0,lastEvent='';
+ function report(reason,level){
+  const id=level+'/'+reason;
+  if(id===lastEvent)return;
+  lastEvent=id;window.dispatchEvent(new CustomEvent('abyss-route',{detail:{level,reason}}));
+ }
+ function load(level){
+  checking=new AbortController();
+  const timer=setTimeout(()=>checking?.abort(),8500);
+  preload(checking.signal).then(url=>{asset=url;globe.style.setProperty('--terrain','url('+url+')');},
+   ()=>{blocked=level;report('unavailable',level);}).finally(()=>{clearTimeout(timer);checking=null;});
+ }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  function clearPlanet(){
   motion?.cancel();motion=null;globe.remove();passing=false;
@@ -110,8 +140,8 @@ export function routes({land,advance,returnedStage,holding}){
  function cancel(){
   if(prompt.hidden)return;
   clock.cancel();skipStage=stage;hide();
-  if(orbitOnly){advance(false);return;}
-  passing=true;
+  report('cancel',stage);if(orbitOnly){advance(false);return;}
+  passing=true;passStart=Math.min(1,Number(motion.currentTime)/6000);
   const transform=getComputedStyle(globe).transform;
   motion.cancel();
   motion=globe.animate([{transform},{transform:'translate(18vw,143vh) scale(2)'}],
@@ -124,8 +154,24 @@ export function routes({land,advance,returnedStage,holding}){
  };
  window.addEventListener('keydown',key,true);
  return {
+  visual(active){
+   if(!motion||prompt.hidden&&!passing)return null;
+   if(!active)globe.style.visibility='visible';
+   const t=Number(motion.currentTime)||0;
+   return {disc:globe,map:asset,fraction:passing?passStart:Math.min(1,t/6000),pass:passing?Math.min(1,t/900):0};
+  },
   pause(s){motion?.pause();clock.update(performance.now(),s,true,true);hide();},
   update(s,solo,paused,now,reserved=false){
+   const e=s.encounter;
+   if(enabled&&solo&&e&&!asset&&!checking&&(s.boss||e.phase==='choice')&&blocked!==s.stage)load(s.stage);
+   if(e?.finishUntil>s.tick){hide();return;}
+   if(enabled&&solo&&e?.phase==='choice'&&!asset&&!paused&&!s.extract&&!document.hidden&&skipStage!==e.cleared){
+    stage=e.cleared;orbitOnly=true;prompt.hidden=false;prompt.classList.add('orbit-only');
+    const title=blocked===s.stage?'Landing offline · Continue':'Loading planet · Continue';
+    if(label.textContent!==title){label.textContent=title;button.setAttribute('aria-label',title);}
+    return;
+   }
+   if(orbitOnly&&asset&&enabled&&solo&&e?.phase==='choice')hide();
    if(motion){
     if(!solo||s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.extract||holding()||s.status!=='active')clearPlanet();
     else if(paused||document.hidden){motion.pause();hide();clock.update(now,s,true,true);return;}
@@ -154,10 +200,10 @@ export function routes({land,advance,returnedStage,holding}){
     return;
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
-   if(holding()){clock.cancel();hide();return;}
-   if(!offer.seconds){clearPlanet();hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
+   if(holding()){clock.update(now,s,true,true);hide();return;}
+   if(!offer.seconds){report('land',stage);clearPlanet();hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
    if(prompt.hidden){
-    approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
+    report('approach',stage);approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
     prompt.hidden=false;document.body.classList.add('approaching');
    }
    if(prev!==offer.seconds){
@@ -170,6 +216,6 @@ export function routes({land,advance,returnedStage,holding}){
    if(pressed&&!held)cancel();
    held=pressed;
   },
-  dispose(){clearPlanet();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
+  dispose(){checking?.abort();clearPlanet();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
  };
 }

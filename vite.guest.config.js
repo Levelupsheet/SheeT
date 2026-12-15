@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { cp, readdir, copyFile } from 'node:fs/promises';
+import { cp, readdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 export default defineConfig({
@@ -24,6 +24,15 @@ export default defineConfig({
         for(const file of await readdir(resolve(orbit,'assets'))){
           if(/^(?:hull-|renderer-|planet-)[\w-]+\.(?:js|css|glb|webp)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
         }
+        const entry=resolve(dir,'orbit','planet.html');
+        const files=await readdir(resolve(dir,'orbit','assets'));
+        const html=await readFile(entry,'utf8');
+        const required=['planet-kestrel-','planet-refinery-','planet-vapor-','renderer-','hull-'];
+        if(!required.every(prefix=>files.some(file=>file.startsWith(prefix)))||
+           !html.includes('/orbit/assets/planet-')||
+           [...html.matchAll(/\/orbit\/assets\/([\w.-]+)/g)].some(([,file])=>!files.includes(file)))throw Error('Incomplete orbit package');
+        const map=files.find(file=>file.startsWith('planet-kestrel-'));
+        await writeFile(entry,html.replace('</head>','<meta name="abyss-terrain" content="/orbit/assets/'+map+'"></head>'));
         await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
       }
       // Home-screen install: manifest and app icons.

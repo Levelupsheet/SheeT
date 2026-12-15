@@ -79,7 +79,7 @@ export function createHud(){
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message||waiting[e.phase]){
      const landing=e.phase==='choice'&&(approaching||reserved);
-     set(el.stageName,'textContent',landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
+     set(el.stageName,'textContent',e.finishUntil>s.tick?'Target destroyed':landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
      set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
     }else if(s.quota){set(el.stageName,'textContent',s.stageName+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
@@ -106,7 +106,7 @@ export function createHud(){
    set(immune,'disabled',s.immuneSeconds>0);
    set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
    set(warp,'hidden',!s.warp);
-   set(warp,'disabled',!s.warp||!!s.encounter&&s.encounter.phase!=='choice');
+   set(warp,'disabled',!s.warp||s.encounter?.finishUntil>s.tick||!!s.encounter&&s.encounter.phase!=='choice');
    set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));

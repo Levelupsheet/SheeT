@@ -36,8 +36,9 @@ async function poll(){
     if(!res.ok)throw Object.assign(Error('Flight unavailable'),{status:res.status});
     state=await res.json();break;
    }catch(e){
-    if(n>=2||performance.now()-start>1050||(e.status<500&&e.status!==429))throw e;
-    await wait(e.status===429?55:40);
+    const paired=command.action==='wing';
+    if(n>=(paired?13:2)||performance.now()-start>(paired?3870:1050)||(e.status<500&&e.status!==429))throw e;
+    await wait(e.status===429?55:Math.min(440,40*2**n));
    }finally{clearTimeout(timer);}
   }
   if(state.runId!==command.runId||state.status==='active'&&state.sequence!==command.sequence+1)throw Error('Sequence mismatch');

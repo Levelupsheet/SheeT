@@ -121,7 +121,7 @@ test('search survives the hint timeout and network retry, and forming is cancell
  assert.equal(flow.reserved(),true);
  assert.equal(el('wing-join').hidden,true);
  assert.equal(el('wing-solo').hidden,false);
- assert.match(el('wing-label').textContent,/Clear your stage/);
+ assert.match(el('wing-label').textContent,/Collect 9 ◆/);
  flow.toggle();await flush();
  assert.equal(flow.reserved(),false);
  assert.equal(flow.searching(),false);
