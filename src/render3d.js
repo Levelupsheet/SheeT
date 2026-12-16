@@ -608,9 +608,9 @@ function build(renderer, canvas, host) {
   const reliefPlane = new THREE.PlaneGeometry(1, 1, COARSE?48:80, COARSE?48:80);
   const backPlane = new THREE.Mesh(reliefPlane, backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
-  const lanes=COARSE?null:warpLanes(backMaterial.uniforms.clock);
+  const lanes=warpLanes(backMaterial.uniforms.clock);
   const spaceFloor=new THREE.MeshBasicMaterial({color:0x160f15,depthWrite:false});
-  if(lanes){backPlane.add(lanes);lanes.visible=false;}
+  backPlane.add(lanes);lanes.visible=false;
   // The stage 2 nebula is drawn once into a texture instead of every frame.
   let nebulaTarget = null;
   function bakeNebula() {
@@ -645,10 +645,10 @@ function build(renderer, canvas, host) {
     // UVs on two triangles yield the same projection as the full relief grid.
     const warpField = backMaterial.uniforms.mode.value === 1;
     backPlane.geometry = warpField || !backMaterial.uniforms.relief.value ? quad : reliefPlane;
-    if(lanes){
-      lanes.visible=warpField&&(saver||reducedLayers||scale<.8)&&!reduced.matches;
-      backPlane.material=lanes.visible?spaceFloor:backMaterial;
-    }
+    // Pixel-bound phones can keep a sharper hull by shading the visible
+    // streaks only. The premium procedural field stays on the higher tier.
+    lanes.visible=warpField&&(saver||reducedLayers||scale<.8)&&!reduced.matches;
+    backPlane.material=lanes.visible?spaceFloor:backMaterial;
     if (warpField) {
       backMaterial.uniforms.map.value = blank;
       backMaterial.uniforms.ready.value = 0;
@@ -1035,7 +1035,7 @@ function build(renderer, canvas, host) {
     }
     for (let i=0;i<dustSheets.length;i++) {
       const sheet=dustSheets[i];
-      sheet.visible=!thin||(i===0&&(COARSE||scale>.51));
+      sheet.visible=!thin||(i===0&&scale>.51);
       if(!sheet.visible)continue;
       const u = sheet.userData, wide = 1 - u.z / 700;
       sheet.position.set(0, 0, u.z); sheet.scale.set(PW * 1.9 * wide, PH * 1.9 * wide, 1);
@@ -1469,7 +1469,7 @@ function build(renderer, canvas, host) {
     if (!api.active || running) return;
     // A desktop entering the adaptive warp tier needs a second backdrop
     // program. Include it and the instanced variants before the first volley.
-    const floor=lanes?new THREE.Mesh(quad,spaceFloor):null;
+    const floor=COARSE?null:new THREE.Mesh(quad,spaceFloor);
     if(floor){world.add(floor);for(const batch of shotBatches)batch.reserve();}
     const lent = [ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips].map(p => [p, p.take()]);
     const hidden = [];

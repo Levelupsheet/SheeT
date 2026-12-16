@@ -62,6 +62,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
  return new Promise((resolve,reject)=>{
   const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
+  if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
   if(import.meta.env?.VITE_ABYSS_RETURN_V4==='1')url.searchParams.set('return','4');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);

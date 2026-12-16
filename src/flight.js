@@ -198,7 +198,11 @@ export async function startFlight(fresh=false,joined=null){
   try{
    const restored=await takeOff(flight.session,hull,stage,kit,()=>rise(s),()=>{
     resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
-    updateBackground(themeFor(s.encounter.nextStage||s.stage),s.encounter.nextStage||s.stage);
+    const destination=s.encounter.nextStage||s.stage;
+    updateBackground(themeFor(destination),destination);
+    // Submit a single quiet frame under the debrief. Bake the next backdrop
+    // while the clock is stopped, without running either simulation.
+    present({...s,stage:destination,clear:null,departure:0},performance.now());
    });
    if(guest){flight.session.frame(performance.now(),true);flight.session.proceed();}
    else{
