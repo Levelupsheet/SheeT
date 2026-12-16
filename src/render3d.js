@@ -76,7 +76,8 @@ function build(renderer, canvas, host) {
     prepareReturn(width,height) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.
-      api.setQuality(quality);
+      if(scale!==1||lightweight)api.setQuality(quality);
+      reducedLayers=false;strain=overload=headroom=0;pace=1/60;
       last=paceAt=0;flightClock=performance.now();dirty=true;
       if(api.active&&running)resize(width,height);
     },
@@ -115,14 +116,15 @@ function build(renderer, canvas, host) {
     strain = pace > 1 / (COARSE?28:42) ? strain + dt : Math.max(0, strain - dt * 2);
     // On desktop, shed expensive transparent layers and the full-screen
     // warp shader before reducing resolution on ships and projectiles.
-    if(!COARSE&&!reducedLayers&&strain>.28){
+    if(!reducedLayers&&strain>(COARSE?.6:.28)){
       reducedLayers=true;headroom=strain=0;pace=1/60;return;
     }
     if (strain > (!COARSE && pace > .055 ? .4 : 1) && scale > .5) {
       headroom=0; const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
       if(scale<.72)document.body.classList.add('abyss-strained');
-      if (Math.abs(pixelRatio() - before) > .02) refit = true; else scale = .5;
+      if (Math.abs(pixelRatio() - before) > .02) refit = true;
+      else {scale = .5;document.body.classList.add('abyss-strained');}
     }
   }
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lightweight=false; api.active = false; canvas.style.display = 'none'; document.body.classList.remove('stage-3d'); });

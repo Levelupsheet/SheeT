@@ -16,7 +16,7 @@ test('renderers are presentation only and both flight modes keep a 2D fallback',
  assert.match(controls,/return flightTarget\(/);
 });
 
-test('Auto limits desktop fill even on 4K and Retina screens without changing touch ratios',async()=>{
+test('Auto limits desktop fill even on 4K and Retina screens and keeps a sharp phone floor',async()=>{
  const {flightRatio}=await import('../src/flight-budget.js');
  for(const [w,h,dpr] of [[1440,900,2],[3840,2160,1],[1920,1080,1.5],[960,600,1]]){
   const pixels=(q,s=1)=>w*h*flightRatio(w,h,dpr,q,false,s)**2;
@@ -26,6 +26,8 @@ test('Auto limits desktop fill even on 4K and Retina screens without changing to
   assert.ok(pixels('saver')<=800001);
  }
  assert.equal(flightRatio(390,712,3,'auto',true),1.25);
- assert.equal(flightRatio(390,712,3,'auto',true,.5),.625);
+ assert.equal(flightRatio(390,712,3,'auto',true,.5),1);
+ assert.equal(flightRatio(390,702,3,'auto',true,.65),1);
+ assert.ok(flightRatio(1366,1024,3,'auto',true,.5)<.7);
  assert.equal(flightRatio(390,712,3,'high',true),1.5);
 });
