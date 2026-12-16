@@ -1,3 +1,4 @@
+import {readDestination} from './src/destination.js';
 import { createHash } from 'node:crypto';
 import { defineConfig } from 'vite';
 import { cp, readdir, copyFile, readFile, writeFile } from 'node:fs/promises';
@@ -28,11 +29,12 @@ export default defineConfig({
         const entry=resolve(dir,'orbit','planet.html');
         const files=await readdir(resolve(dir,'orbit','assets'));
         const html=await readFile(entry,'utf8');
-        const required=['planet-kestrel-','planet-refinery-','planet-vapor-','renderer-','hull-'];
+        const terrain=readDestination(html).terrain+'-';
+        const required=[terrain,'planet-refinery-','planet-vapor-','renderer-','hull-'];
         if(!required.every(prefix=>files.some(file=>file.startsWith(prefix)))||
            !html.includes('/orbit/assets/planet-')||
            [...html.matchAll(/\/orbit\/assets\/([\w.-]+)/g)].some(([,file])=>!files.includes(file)))throw Error('Incomplete orbit package');
-        const map=files.find(file=>file.startsWith('planet-kestrel-'));
+        const map=files.find(file=>file.startsWith(terrain));
         let hullTag='';
         if(process.env.VITE_ABYSS_HULL_V4==='1'){
           // Keep the planetary package and the flight mesh generator on the

@@ -1,4 +1,5 @@
 // The browser retains only a recovery handle. All verified state lives on the flight service.
+import {readApproach} from './destination.js';
 import {missionHull} from './mission.js';
 import {loadShipImage} from './ship-image.js';
 import {send,shipSprite} from './authority-client.js';
@@ -66,7 +67,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   if(import.meta.env?.VITE_ABYSS_RETURN_V4==='1')url.searchParams.set('return','4');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);
-  frame.title='Kestrel IX expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
+  frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
   let settled=false;
   async function ready(ticket){
    if(typeof ticket!=='string'||ticket.length>80)return;
@@ -121,14 +122,14 @@ async function preload(signal){
   return res;
  };
  const html=await (await read('/orbit/planet.html')).text();
- const map=html.match(/name="abyss-terrain" content="(\/orbit\/assets\/planet-kestrel-[\w-]+\.webp)"/)?.[1];
+ const {scene,terrain:map}=readApproach(html);
  const assets=[...html.matchAll(/(?:src|href)="(\/orbit\/assets\/[\w.-]+)"/g)].map(m=>m[1]);
  if(!map||!assets.some(a=>a.endsWith('.js'))||!assets.some(a=>a.endsWith('.css')))throw Error('Unknown outpost');
  await Promise.all([...assets,map].map(async path=>{
   const result=await read(path);
   if(result.headers.get('content-type')?.includes('html')||!(await result.arrayBuffer()).byteLength)throw Error('Invalid landing asset');
  }));
- return map;
+ return {scene,map};
 }
 export function routes({land,advance,returnedStage,holding}){
  const clock=approach(returnedStage);
@@ -138,8 +139,8 @@ export function routes({land,advance,returnedStage,holding}){
  prompt.innerHTML=`
   <div class="arrival" role="status">
    <span class="kicker">Planet approaching</span>
-   <h2>Kestrel IX</h2>
-   <small>Refinery · Vent flares · Keeper core</small>
+   <h2></h2>
+   <small></small>
   </div>
   <button type="button" aria-label="Cancel landing">
    <span>Cancel landing</span><kbd>C</kbd><strong></strong>
@@ -161,7 +162,11 @@ export function routes({land,advance,returnedStage,holding}){
  function load(level){
   checking=new AbortController();
   const timer=setTimeout(()=>checking?.abort(),8500);
-  preload(checking.signal).then(url=>{asset=url;globe.style.setProperty('--terrain','url('+url+')');},
+  preload(checking.signal).then(({scene,map})=>{
+   prompt.querySelector('h2').textContent=scene.title;
+   prompt.querySelector('small').textContent=scene.brief;
+   asset=map;globe.style.setProperty('--terrain','url('+map+')');
+  },
    ()=>{blocked=level;report('unavailable',level);}).finally(()=>{clearTimeout(timer);checking=null;});
  }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
