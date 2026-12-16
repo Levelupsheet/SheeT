@@ -4,7 +4,7 @@ import {missionHull} from './mission.js';
 import {loadShipImage} from './ship-image.js';
 import {send,shipSprite} from './authority-client.js';
 import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
-import {approach} from './approach.js';
+import {approach,LANDING_SECONDS,LANDING_MS} from './approach.js';
 import {settings} from './settings.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
@@ -64,7 +64,8 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
   if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
-  if(import.meta.env?.VITE_ABYSS_RETURN_V4==='1')url.searchParams.set('return','4');
+  if(import.meta.env?.VITE_ABYSS_RETURN_V4!=='0')url.searchParams.set('return','4');
+  if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);
   frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
@@ -180,13 +181,13 @@ export function routes({land,advance,returnedStage,holding}){
    {transform:'translate(-12vw,12vh) scale(.26)',offset:0},
    {transform:'translate(-6vw,43vh) scale(.73)',offset:.34},
    {transform:'translate(0,51vh) scale(1)'}
-  ],{duration:reduced()?0:6000,fill:'forwards'});
+  ],{duration:reduced()?0:LANDING_MS,fill:'forwards'});
  }
  function cancel(){
   if(prompt.hidden)return;
   clock.cancel();skipStage=stage;hide();
   report('cancel',stage);if(orbitOnly){advance(false);return;}
-  passing=true;passStart=Math.min(1,Number(motion.currentTime)/6000);
+  passing=true;passStart=Math.min(1,Number(motion.currentTime)/LANDING_MS);
   const transform=getComputedStyle(globe).transform;
   motion.cancel();
   motion=globe.animate([{transform},{transform:'translate(18vw,143vh) scale(2)'}],
@@ -204,7 +205,7 @@ export function routes({land,advance,returnedStage,holding}){
    if(!motion||prompt.hidden&&!passing)return null;
    if(!active)globe.style.visibility='visible';
    const t=Number(motion.currentTime)||0;
-   return {disc:globe,map:asset,fraction:passing?passStart:Math.min(1,t/6000),pass:passing?Math.min(1,t/900):0};
+   return {disc:globe,map:asset,fraction:passing?passStart:Math.min(1,t/LANDING_MS),pass:passing?Math.min(1,t/900):0};
   },
   pause(s){motion?.pause();clock.update(performance.now(),s,true,true);hide();},
   update(s,solo,paused,now,reserved=false){
@@ -259,7 +260,7 @@ export function routes({land,advance,returnedStage,holding}){
    if(prev!==offer.seconds){
     prev=offer.seconds;time.textContent='T−0'+prev;
     button.setAttribute('aria-label','Cancel landing, '+prev+' seconds remaining');
-    prompt.style.setProperty('--remaining',prev/6);
+    prompt.style.setProperty('--remaining',prev/LANDING_SECONDS);
    }
    let pressed=false;
    try{pressed=!!Array.from(navigator.getGamepads?.()||[]).find(Boolean)?.buttons?.[1]?.pressed;}catch{}

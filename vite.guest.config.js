@@ -36,7 +36,7 @@ export default defineConfig({
            [...html.matchAll(/\/orbit\/assets\/([\w.-]+)/g)].some(([,file])=>!files.includes(file)))throw Error('Incomplete orbit package');
         const map=files.find(file=>file.startsWith(terrain));
         let hullTag='';
-        if(process.env.VITE_ABYSS_HULL_V4==='1'){
+        if(process.env.VITE_ABYSS_HULL_V4!=='0'&&html.includes('name="abyss-world"')){
           // Keep the planetary package and the flight mesh generator on the
           // same commit without importing a different checkout at runtime.
           const source=await readFile(resolve('src','hull.js'));
