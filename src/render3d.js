@@ -13,7 +13,7 @@ import {shardArt} from './shard-art.js';
 import {sky,useSky} from './starfield.js';
 import * as THREE from 'three';
 import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
-import { sculptHull } from './hull.js';
+import { sculptHull,clearBackdrop } from './hull.js';
 
 const noop = () => {};
 const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop };
@@ -201,22 +201,6 @@ function build(renderer, canvas, host) {
     };
     image.src = path;
     return record;
-  }
-  // One original ship is a JPEG on a white card; lift the card away from the edges inwards.
-  function clearBackdrop(c, w, h) {
-    const data = c.getImageData(0, 0, w, h), px = data.data, seen = new Uint8Array(w * h), stack = [];
-    const white = i => px[i * 4] > 232 && px[i * 4 + 1] > 232 && px[i * 4 + 2] > 232;
-    for (let x = 0; x < w; x++) stack.push(x, x + (h - 1) * w);
-    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
-    while (stack.length) {
-      const i = stack.pop();
-      if (seen[i] || !white(i)) continue;
-      seen[i] = 1; px[i * 4 + 3] = 0;
-      const x = i % w;
-      if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1);
-      if (i >= w) stack.push(i - w); if (i < w * (h - 1)) stack.push(i + w);
-    }
-    c.putImageData(data, 0, 0);
   }
   function softTexture(draw, size = 128) {
     const surface = document.createElement('canvas'); surface.width = surface.height = size;

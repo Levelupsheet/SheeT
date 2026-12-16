@@ -33,7 +33,17 @@ export default defineConfig({
            !html.includes('/orbit/assets/planet-')||
            [...html.matchAll(/\/orbit\/assets\/([\w.-]+)/g)].some(([,file])=>!files.includes(file)))throw Error('Incomplete orbit package');
         const map=files.find(file=>file.startsWith('planet-kestrel-'));
-        await writeFile(entry,html.replace('</head>','<meta name="abyss-terrain" content="/orbit/assets/'+map+'"></head>'));
+        let hullTag='';
+        if(process.env.VITE_ABYSS_HULL_V4==='1'){
+          // Keep the planetary package and the flight mesh generator on the
+          // same commit without importing a different checkout at runtime.
+          const source=await readFile(resolve('src','hull.js'));
+          const key=createHash('sha256').update(source).digest('hex').slice(0,16);
+          const path='assets/airframe-'+key+'.js';
+          await writeFile(resolve(dir,path),source);
+          hullTag='<meta name="abyss-airframe" content="/'+path+'">';
+        }
+        await writeFile(entry,html.replace('</head>',hullTag+'<meta name="abyss-terrain" content="/orbit/assets/'+map+'"></head>'));
         await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
       }
       // Home-screen install: manifest and app icons.
