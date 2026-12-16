@@ -1,5 +1,5 @@
 import {spriteBatch} from './sprite-batch.js';
-import {warpLanes} from './warp-lanes.js';
+import {warpHaze,warpLanes} from './warp-lanes.js';
 import {flightRatio} from './flight-budget.js';
 import {tracerArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
@@ -609,7 +609,7 @@ function build(renderer, canvas, host) {
   const backPlane = new THREE.Mesh(reliefPlane, backMaterial);
   backPlane.renderOrder = -10; backPlane.frustumCulled = false; depth.add(backPlane);
   const lanes=warpLanes(backMaterial.uniforms.clock);
-  const spaceFloor=new THREE.MeshBasicMaterial({color:0x160f15,depthWrite:false});
+  const haze=warpHaze();
   backPlane.add(lanes);lanes.visible=false;
   // The stage 2 nebula is drawn once into a texture instead of every frame.
   let nebulaTarget = null;
@@ -644,11 +644,11 @@ function build(renderer, canvas, host) {
     // Stage one is a procedural field, with zero displacement. Interpolated
     // UVs on two triangles yield the same projection as the full relief grid.
     const warpField = backMaterial.uniforms.mode.value === 1;
-    backPlane.geometry = warpField || !backMaterial.uniforms.relief.value ? quad : reliefPlane;
     // Pixel-bound phones can keep a sharper hull by shading the visible
     // streaks only. The premium procedural field stays on the higher tier.
     lanes.visible=warpField&&(saver||reducedLayers||scale<.8)&&!reduced.matches;
-    backPlane.material=lanes.visible?spaceFloor:backMaterial;
+    backPlane.geometry=lanes.visible?haze.geometry:(warpField||!backMaterial.uniforms.relief.value?quad:reliefPlane);
+    backPlane.material=lanes.visible?haze.material:backMaterial;
     if (warpField) {
       backMaterial.uniforms.map.value = blank;
       backMaterial.uniforms.ready.value = 0;
@@ -1469,18 +1469,17 @@ function build(renderer, canvas, host) {
     if (!api.active || running) return;
     // A desktop entering the adaptive warp tier needs a second backdrop
     // program. Include it and the instanced variants before the first volley.
-    const floor=COARSE?null:new THREE.Mesh(quad,spaceFloor);
-    if(floor){world.add(floor);for(const batch of shotBatches)batch.reserve();}
+    const floor=new THREE.Mesh(haze.geometry,haze.material);
+    world.add(floor);
+    if(!COARSE)for(const batch of shotBatches)batch.reserve();
     const lent = [ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips].map(p => [p, p.take()]);
     const hidden = [];
     scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
     for (const o of hidden) o.visible = false;
     for (const [p, m] of lent) p.give(m);
-    if(floor){
-      world.remove(floor);
-      preparePrograms(renderer.info.programs?.slice()||[]);
-    }
+    world.remove(floor);
+    if(!COARSE)preparePrograms(renderer.info.programs?.slice()||[]);
   }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(warmShaders, { timeout: 4000 }); else setTimeout(warmShaders, 1500);
   return api;

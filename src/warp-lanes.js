@@ -46,3 +46,28 @@ export function warpLanes(clock){
  lanes.frustumCulled=false;lanes.renderOrder=-9;
  return lanes;
 }
+
+// Approximate the amber glow around the vanishing point on the light tier.
+// Precompute the display colors once. The fragment path just interpolates,
+// without polar noise, a full-screen texture, a second draw or a post pass.
+export function warpHaze(){
+ const geometry=new T.PlaneGeometry(1,1,32,24);
+ const points=geometry.getAttribute('position');
+ const colors=new Float32Array(points.count*3);
+ for(let i=0;i<points.count;i++){
+  // The streak batch projects to (0, .12) on a 16:9 plane.
+  const r=Math.hypot(points.getX(i)*16/9,points.getY(i)-.12);
+  const light=Math.exp(-6.8*r);
+  colors[i*3]=(22+63*light)/255;
+  colors[i*3+1]=(15+33*light)/255;
+  colors[i*3+2]=(21+10*light)/255;
+ }
+ geometry.setAttribute('haze',new T.BufferAttribute(colors,3));
+ const material=new T.ShaderMaterial({
+  depthWrite:false,
+  vertexShader:`attribute vec3 haze;varying vec3 tint;
+   void main(){tint=haze;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:'varying vec3 tint;void main(){gl_FragColor=vec4(tint,1.);}'
+ });
+ return {geometry,material};
+}
