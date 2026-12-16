@@ -3,7 +3,8 @@ import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
 
 import {matchmaking,rendezvous,wingVisuals,offerSpectate} from './wing.js';
 import {stage3d} from './render3d.js';
-import {render2d} from './render2d.js';
+import {missionHull} from './mission.js';
+import {render2d,resetCanvasBudget} from './render2d.js';
 import {createControls,haptic} from './controls.js';
 import {createHud} from './hud.js';
 import * as audio from './audio.js';
@@ -40,6 +41,7 @@ export async function startFlight(fresh=false,joined=null){
   flight.session=guest?localSession(guest,()=>controls.input(true)):await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
  }catch(error){controls.dispose();current=null;throw error;}
  if(flight.done)return;
+ const hull=missionHull(guest||flight.session.ship,flight.session.state);
  $('startScreen').style.display='none';
  document.body.classList.add('playing');
  if(!guest)document.body.classList.add('verified-flight');
@@ -194,7 +196,10 @@ export async function startFlight(fresh=false,joined=null){
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{
-   const restored=await takeOff(flight.session,guest||flight.session.ship,stage,kit,()=>rise(s));
+   const restored=await takeOff(flight.session,hull,stage,kit,()=>rise(s),()=>{
+    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
+    updateBackground(themeFor(s.encounter.nextStage||s.stage),s.encounter.nextStage||s.stage);
+   });
    if(guest){flight.session.frame(performance.now(),true);flight.session.proceed();}
    else{
     if(!restored)throw Error('Missing flight checkpoint');
@@ -202,6 +207,8 @@ export async function startFlight(fresh=false,joined=null){
     recoveredStage=0;
     match=matchmaking(flight.session);
    }
+   // Refit if the screen moved during the summary. First tick owns input.
+   resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();
    const next=guest?s.encounter.nextStage||s.stage:flight.session.state.stage;
    updateBackground(themeFor(next),next);hud.toast('Orbit restored','#72fff3','Stage '+next);flight.raf=requestAnimationFrame(loop);

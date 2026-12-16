@@ -23,6 +23,10 @@ function sprite(path){
 function draw(ctx,path,x,y,w,h){const img=sprite(path);if(img.complete&&img.naturalWidth)ctx.drawImage(img,x,y,w,h);}
 
 let pressure=0,lastFrame=0;
+export function resetCanvasBudget(){
+ pressure=lastFrame=0;
+ document.body.classList.remove('abyss-strained');
+}
 export function render2d(canvas,state,shipImage,now=performance.now()){
  // Alternating 16 and 90 ms frames are still a sustained overload.
  const elapsed=now-lastFrame;

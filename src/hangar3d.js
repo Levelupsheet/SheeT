@@ -5,7 +5,7 @@ import { stage3d } from './render3d.js';
 if (stage3d.active) {
   const follow = () => {
     queued=false;
-    if (!stage3d.active || document.body.classList.contains('playing')) { document.body.classList.remove('hangar-3d'); return; }
+    if (!stage3d.active || document.body.matches('.playing,.planet-active')) { document.body.classList.remove('hangar-3d'); return; }
     resume();
     const slot = document.getElementById('slot'), image = slot?.querySelector('img');
     const rect = image && slot.getClientRects().length ? slot.getBoundingClientRect() : null;
@@ -17,7 +17,7 @@ if (stage3d.active) {
   };
   let queued=false;
   function resume(){if(!queued){queued=true;requestAnimationFrame(follow);}}
-  new MutationObserver(()=>{if(!document.body.classList.contains('playing'))resume();})
+  new MutationObserver(()=>{if(!document.body.matches('.playing,.planet-active'))resume();})
    .observe(document.body,{attributes:true,attributeFilter:['class']});
   resume();
   // Drag the ship (or use the arrows) to turn it on its pad. A drag never opens the

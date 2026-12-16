@@ -16,7 +16,7 @@ import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 import { sculptHull } from './hull.js';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, spin: noop, launch: noop, setQuality: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, HULL_SIZE = 96, PILOT_SCALE = 1.4;
 const STAGES = [
@@ -71,13 +71,21 @@ function build(renderer, canvas, host) {
   let launchAt = 0;
   // Graphics quality: 'saver' limits resolution and particles. 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
-  let headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
+  let reducedLayers=false,headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
   const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
-    setQuality(mode) { if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+    prepareReturn(width,height) {
+      // The surface can be mounted for minutes and rotate between frames.
+      // Don't feed its suspended interval or old budget into the new flight.
+      api.setQuality(quality);
+      last=paceAt=0;flightClock=performance.now();dirty=true;
+      if(api.active&&running)resize(width,height);
+    },
+    setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
   const pixelRatio = () => flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale);
-  let refit=false;
+  let refit=false, fittedDpr=0;
   function fitBuffer(){
     // Changing pixel ratio and size separately allocates two framebuffers per change.
+    fittedDpr=window.devicePixelRatio||1;
     renderer.setDrawingBufferSize(cssW,cssH,pixelRatio());
     refit=false;
   }
@@ -94,16 +102,22 @@ function build(renderer, canvas, host) {
     // A brief overload should not keep a fast device at half resolution for
     // the entire session. Require sustained headroom before each small rise.
     headroom = dt < .020 ? headroom + dt : Math.max(0,headroom - dt * 3);
-    if (headroom > 6 && scale < 1) {
+    if (headroom > 6 && (scale < 1 || reducedLayers)) {
       const before = pixelRatio();
+      if(scale===1)reducedLayers=false;
       scale = Math.min(1,scale + .125);
       headroom = 0;
       if(scale>=.8)document.body.classList.remove('abyss-strained');
       if(Math.abs(pixelRatio()-before)>.02)refit=true;
     }
     pace += (dt - pace) * Math.min(1, dt * 3);
-    strain = pace > 1 / 42 ? strain + dt : Math.max(0, strain - dt * 2);
-    // Over a second below ~42 fps: trade resolution for smoothness, one step at a time.
+    // A phone sustaining a 30 Hz cadence should not lose half its linear resolution.
+    strain = pace > 1 / (COARSE?28:42) ? strain + dt : Math.max(0, strain - dt * 2);
+    // On desktop, shed expensive transparent layers and the full-screen
+    // warp shader before reducing resolution on ships and projectiles.
+    if(!COARSE&&!reducedLayers&&strain>.28){
+      reducedLayers=true;headroom=strain=0;pace=1/60;return;
+    }
     if (strain > (!COARSE && pace > .055 ? .4 : 1) && scale > .5) {
       headroom=0; const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
@@ -646,7 +660,7 @@ function build(renderer, canvas, host) {
     const warpField = backMaterial.uniforms.mode.value === 1;
     backPlane.geometry = warpField || !backMaterial.uniforms.relief.value ? quad : reliefPlane;
     if(lanes){
-      lanes.visible=warpField&&(saver||scale<.8)&&!reduced.matches;
+      lanes.visible=warpField&&(saver||reducedLayers||scale<.8)&&!reduced.matches;
       backPlane.material=lanes.visible?spaceFloor:backMaterial;
     }
     if (warpField) {
@@ -899,6 +913,7 @@ function build(renderer, canvas, host) {
   window.addEventListener('resize',invalidate);
   window.visualViewport?.addEventListener('resize',invalidate);
   function resize(width, height) {
+    if(fittedDpr!==(window.devicePixelRatio||1))refit=true;
     if(running&&!dirty&&!refit&&cssW&&width===PW&&height===PH&&typeof ResizeObserver==='function')return true;
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
@@ -1023,7 +1038,7 @@ function build(renderer, canvas, host) {
     }
     // Shed layers with high overdraw before dropping the whole renderer.
     // Keep the streak shader, ship detail, pickups and all hazard effects.
-    const thin=running&&(saver||scale<.8);
+    const thin=running&&(saver||reducedLayers||scale<.8);
     for (let i=0;i<farRocks.length;i++) {
       const mesh=farRocks[i];
       mesh.visible=!thin||i<3;
@@ -1377,7 +1392,7 @@ function build(renderer, canvas, host) {
   let lastShowcase=0;
   function idleLoop(now) {
     loop = 0;
-    if (!api.active || document.hidden) return;
+    if (!api.active || document.hidden || document.body.classList.contains('planet-active')) return;
     // A slow GPU frame is still a flight. Only one loop may draw this canvas.
     if (running && document.body.classList.contains('playing')) return;
     if (running && !document.body.classList.contains('playing')) idle();
@@ -1437,7 +1452,7 @@ function build(renderer, canvas, host) {
     renderer.render(scene, camera);
     loop = requestAnimationFrame(idleLoop);
   }
-  document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
+  document.addEventListener('visibilitychange', () => { last = paceAt = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
   // Three r160 defers uniform and attribute discovery to first draw even
   // after compile(). Finish linked desktop programs in bounded idle slices.
   // Drivers with synchronous linking may block for a single program, so

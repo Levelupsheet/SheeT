@@ -1,5 +1,7 @@
 // The browser retains only a recovery handle. All verified state lives on the flight service.
-import {send} from './authority-client.js';
+import {missionHull} from './mission.js';
+import {loadShipImage} from './ship-image.js';
+import {send,shipSprite} from './authority-client.js';
 import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
 import {approach} from './approach.js';
 import {settings} from './settings.js';
@@ -30,17 +32,23 @@ export async function recoverVisit(fresh=false){
    const result=await send(info);remember(null);return result.space;
   }
   const v=await send({...info,op:'resume'});
-  return await expedition(info,v.ship,v.state.player.heavy?'warden':'scout');
+  if(v.space?.runId===info.runId){remember(null);return v.space;}
+  document.body.classList.add('planet-active');
+  try{return await expedition(info,missionHull(v.ship),v.state.player.heavy?'warden':'scout');}
+  finally{document.body.classList.remove('planet-active');}
  }catch(error){
   if([401,403,404,409].includes(error.status)){remember(null);return;}
   throw error;
  }
 }
-export async function takeOff(session,ship,stage,loadout,rise){
+export async function takeOff(session,ship,stage,loadout,rise,prepare){
  const info={action:'planet',runId:session.state.runId,stage};
  if(info.runId){
   remember(info);
-  try{await send({...info,op:'land',loadout});}
+  try{
+   const confirmed=await send({...info,op:'land',loadout});
+   ship=missionHull(confirmed.ship,session.state);
+  }
   catch(error){
    // A lost response can follow a successful landing. Ask the server before resuming.
    try{const result=await send({...info,op:'abort'});remember(null);return result.space;}
@@ -48,16 +56,29 @@ export async function takeOff(session,ship,stage,loadout,rise){
   }
  }
  playExtractCharge();
- return expedition(info,ship,loadout,rise());
+ return expedition(info,ship,loadout,rise(),prepare);
 }
-function expedition(info,ship,loadout,rising=Promise.resolve()){
+function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
  return new Promise((resolve,reject)=>{
   const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
+  if(import.meta.env?.VITE_ABYSS_RETURN_V4==='1')url.searchParams.set('return','4');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);
   frame.title='Kestrel IX expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
   let settled=false;
+  async function ready(ticket){
+   if(typeof ticket!=='string'||ticket.length>80)return;
+   let ok=true;
+   try{
+    await rising;
+    if(settled)return;
+    // Recovery may open from a different hangar selection.
+    if(!prepare)await loadShipImage(new Image(),shipSprite(ship));
+    if(!settled)prepare?.();
+   }catch{ok=false;}
+   if(!settled)frame.contentWindow.postMessage({type:'k9-prepared',ticket,ok},location.origin);
+  }
   function close(space,error){
    if(settled)return;
    settled=true;clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();
@@ -72,6 +93,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve()){
   function receive(e){
    if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
    switch(e.data?.type){
+    case 'k9-prepare':void ready(e.data.ticket);break;
     case 'k9-hit':playKill(true);break;
     case 'k9-shard':playShard();break;
     case 'k9-inbound':playExtractCharge();break;
