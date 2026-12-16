@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { defineConfig } from 'vite';
 import { cp, readdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -36,7 +37,18 @@ export default defineConfig({
         await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
       }
       // Home-screen install: manifest and app icons.
-      await copyFile(resolve('public','manifest.webmanifest'), resolve(dir,'manifest.webmanifest'));
+      const pwa=process.env.VITE_ABYSS_PWA==='1';
+      const manifest=JSON.parse(await readFile(resolve('public','manifest.webmanifest'),'utf8'));
+      if(pwa)Object.assign(manifest,{id:'/',orientation:'any',display:'standalone',
+        description:'Pilot your ship, fight through space and recover cargo from Kestrel IX.'});
+      await writeFile(resolve(dir,'manifest.webmanifest'),JSON.stringify(manifest));
+      // Include a retirement worker on rollback so an existing install can
+      // clear only this feature's old cache and release the scope.
+      const worker=await readFile(resolve('src','abyss-worker.js'),'utf8');
+      const version=pwa?createHash('sha256').update(worker).update(JSON.stringify(manifest))
+        .update(await readFile(resolve(dir,'SheeTyGame.html')))
+        .update(await readFile(resolve('public','icons','abyss-192.png'))).digest('hex').slice(0,20):'disabled';
+      await writeFile(resolve(dir,'abyss-worker.js'),worker.replace('__ABYSS_SHELL_VERSION__',version));
       await cp(resolve('public','icons'), resolve(dir,'icons'), { recursive: true });
       await copyFile("node_modules/vite/LICENSE.md", resolve(dir, "VITE-LICENSE.txt"));
       await copyFile("node_modules/three/LICENSE", resolve(dir, "THREE-LICENSE.txt"));

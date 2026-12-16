@@ -1,3 +1,4 @@
+import {homeScreen} from './install.js';
 // Abyss entry point: the Start button launches a flight. Rules live in
 // abyss-simulation.js, the flight loop in flight.js.
 import {recoverVisit} from './landing.js';
@@ -30,3 +31,5 @@ startButton.addEventListener('click',async()=>{
  }finally{starting=false;startButton.disabled=false;startButton.textContent=label==='Launching…'?'Start Game':label;}
 });
 updateBackground(1);
+
+if(import.meta.env?.VITE_ABYSS_PWA==='1')homeScreen();
