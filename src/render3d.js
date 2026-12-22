@@ -72,7 +72,12 @@ function build(renderer, canvas, host) {
   // Graphics quality: 'saver' limits resolution and particles. 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
   let reducedLayers=false,headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
-  const api = { active: true, frame, idle, toGame, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
+  const api = { active: true, frame, idle, toGame,
+    projectGate(x,y){
+      const rect=renderer.domElement.getBoundingClientRect();
+      const point=new THREE.Vector3(gx(x),gy(y),0).project(camera);
+      return [rect.left+(1+point.x)*rect.width/2,rect.top+(1-point.y)*rect.height/2];
+    }, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     prepareReturn(width,height) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.
@@ -564,7 +569,7 @@ function build(renderer, canvas, host) {
   const backVideo = document.getElementById('levelVideo');
   const backMaterial = new THREE.ShaderMaterial({
     depthWrite: false,
-    uniforms: { map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 }, relief: { value: 0 }, grade: { value: new THREE.Vector3(1, 1, 1) }, contrast: { value: 1.6 } },
+    uniforms: { horizon:{value:new THREE.Vector4()}, map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 }, relief: { value: 0 }, grade: { value: new THREE.Vector3(1, 1, 1) }, contrast: { value: 1.6 } },
     // Bright gas lifts out of the surface toward the camera, so the footage has
     // real relief that shifts in parallax as the camera sways.
     vertexShader: `uniform sampler2D map;uniform float relief,ready;varying vec2 vUv;varying float vLift;
@@ -575,7 +580,7 @@ function build(renderer, canvas, host) {
         vLift=l;
         vec3 p=position;p.z+=l*l*relief*ready;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform sampler2D map;uniform float dim,ready,clock,mode,aspect,contrast;uniform vec3 grade;varying vec2 vUv;varying float vLift;
+    fragmentShader: `uniform sampler2D map;uniform vec4 horizon;uniform float dim,ready,clock,mode,aspect,contrast;uniform vec3 grade;varying vec2 vUv;varying float vLift;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){return n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08;}
@@ -600,6 +605,34 @@ function build(renderer, canvas, host) {
           vec3 tint=mix(vec3(1.,.5,.16),vec3(1.,.88,.66),h(vec2(lane,3.)));
           c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.3,.12,.04)*exp(-r*7.)*.22+vec3(.012,.01,.014);
         }else c=pow(texture2D(map,vUv).rgb,vec3(contrast))*grade*ready*(1.05+vLift*.35);
+        // A grazing orbital limb at scene depth. Reconstruct the sunlit
+        // hemisphere only inside the disc, leaving the flight lane clear.
+        if(horizon.w>.5&&mode<1.5){
+          vec2 orbit=(vUv-.5)*vec2(aspect,1.)*horizon.x;
+          orbit.x*=horizon.y;
+          orbit-=vec2(horizon.z*.5+.21,.055+.085*sin(clock*.071));
+          float distanceToLimb=length(orbit)-.41;
+          vec3 atmosphere=mix(vec3(.15,.48,1.),vec3(.52,.16,1.),smoothstep(-.18,.29,orbit.y));
+          if(distanceToLimb<0.){
+            vec2 xy=orbit/.41;
+            vec3 normal=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
+            vec2 uv=vec2(atan(normal.x,normal.z)+clock*.012,asin(clamp(normal.y,-1.,1.)));
+            float wind=fbm(uv*4.);
+            float billow=fbm(uv*vec2(7.,14.)+wind*3.);
+            float ocean=smoothstep(.43,.71,billow);
+            float sun=max(0.,dot(normal,normalize(vec3(-.7,.64,-.48))));
+            vec3 surface=mix(vec3(.012,.044,.14),vec3(.41,.62,.82),ocean);
+            if(horizon.w>1.5){
+              float city=smoothstep(.80,.97,n(uv*195.))*smoothstep(.53,.66,wind);
+              surface+=.19*smoothstep(.5,.68,fbm(uv*38.+billow*4.));
+              c=vec3(1.,.54,.19)*city*.62*(1.-sun);
+            }else c=vec3(0.);
+            c+=surface*(.042+sun*.8)+atmosphere*pow(1.-normal.z,4.)*.48;
+          }
+          float limb=abs(distanceToLimb);
+          float dawn=.26+.74*smoothstep(-.25,.23,orbit.y);
+          c+=dawn*(atmosphere*(.57*exp(-limb*35.)+.13*exp(-limb*9.))+vec3(.87,.98,1.)*exp(-limb*295.));
+        }
         float edge=smoothstep(0.,.12,vUv.x)*smoothstep(1.,.88,vUv.x)*smoothstep(0.,.1,vUv.y)*smoothstep(1.,.9,vUv.y);
         gl_FragColor=vec4(c*pow(1.-dim,2.2)*mix(.2,1.,edge),1.);
         #include <colorspace_fragment>
@@ -687,6 +720,9 @@ function build(renderer, canvas, host) {
     let width = Math.max((anchor.x - minX) / anchorU, (maxX - anchor.x) / (1 - anchorU));
     width = Math.max(width, backAspect * Math.max((anchor.y - minY) / anchorV, (maxY - anchor.y) / (1 - anchorV))) * 1.06;
     const height = width / backAspect;
+    const span=Math.max(1,maxY-minY);
+    const detail=core||saver||reducedLayers||scale<.8?0:quality==='ultra'||quality==='high'?2:1;
+    backMaterial.uniforms.horizon.value.set(height/span,level%2?1:-1,(maxX-minX)/span,detail);
     backMaterial.uniforms.aspect.value = backAspect;
     backPlane.scale.set(width, height, 1);
     backPlane.position.set(anchor.x + (.5 - anchorU) * width, anchor.y + (.5 - anchorV) * height, BACK_Z);
@@ -881,7 +917,14 @@ function build(renderer, canvas, host) {
     }
     base.distance = hi; base.targetY = settle(hi);
   }
-  function poseCamera(dt,focus) {
+  let pitch=0,bank=0;
+  function poseCamera(dt,focus,state) {
+    const turn=reduced.matches||!state?0:Math.min(1,(state.stage-1)*.24);
+    const heading=(state?.tick||0)/370+(state?.stage||0)*1.72;
+    const blend=1-Math.exp(-dt*1.45);
+    pitch+=(turn*(.13*Math.sin(heading)-.04)-pitch)*blend;
+    bank+=(turn*Math.cos(heading*.67)*.085-bank)*blend;
+    const reach=base.distance*(1+Math.abs(bank)*.87+Math.abs(pitch)*.32);
     const sway = pilot.seen ? (pilot.x - PW / 2) / PW : 0;
     shake = Math.max(0, shake - dt * 2.6); warp = Math.max(0, warp - dt * .9);
     const jolt = reduced.matches ? 0 : shake * shake * 9;
@@ -889,8 +932,8 @@ function build(renderer, canvas, host) {
     const fov=FOV+warp*5-mix*FOV*.27;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     target.set(sway * PW * .03 + (random() - .5) * jolt, base.targetY + (random() - .5) * jolt, 0);
     if(mix){target.x+=(gx(focus.x)-target.x)*mix*.66;target.y+=(gy(focus.y)-target.y)*mix*.67;}
-    camera.position.set(target.x + sway * PW * .07, base.targetY - Math.sin(TILT) * base.distance, Math.cos(TILT) * base.distance);
-    camera.up.set(reduced.matches ? 0 : sway * .035, 1, 0); camera.lookAt(target); camera.updateMatrixWorld(true);
+    camera.position.set(target.x + sway * PW * .07+bank*reach, base.targetY - Math.sin(TILT+pitch) * reach, Math.cos(TILT+pitch) * reach);
+    camera.up.set(reduced.matches ? 0 : sway * .035+bank*.54, 1, 0); camera.lookAt(target); camera.updateMatrixWorld(true);
     lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   }
@@ -1346,7 +1389,7 @@ function build(renderer, canvas, host) {
       burnWall.position.set(gx((state.burnX + PW) / 2), 0, -1); burnWall.scale.set(PW - state.burnX, PH, 1);
     } else burnWall.visible = false;
 
-    poseCamera(dt,state.focus);
+    poseCamera(dt,state.focus,state);
     approachGlobe(state.approach,gx,gy,reduced.matches);
     placeBackdrop(state.core);
     renderer.render(scene, camera);

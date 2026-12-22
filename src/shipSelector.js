@@ -28,10 +28,47 @@ export function warpOffer(owned,price,shards,busy=false){
  return {disabled:busy||full||short,owned:'Owned '+owned+'/'+WARP_CAP+' · ◆ '+shards.toLocaleString(),
   reason:full?'Warp bay full':short?'Need '+(price-shards)+' more ◆':''};
 }
+let workshop;
+const upgrades={
+ blaster:['Ship blaster','+18% base damage'],suit:['Field suit','+12 HP'],
+ rifle:['Strike rifle','+2 strike damage'],pulse:['Pulse array','+8 damage · Faster cooldown']
+};
+function paintWorkshop(){
+ const box=document.getElementById('workshop');
+ if(!box)return;
+ if(!workshop){box.hidden=true;return;}
+ box.hidden=false;
+ const title=document.createElement('h3');
+ title.textContent='Upgrades · '+workshop.parts+' parts · '+bank+' ◆';
+ box.replaceChildren(title);
+ const help=document.createElement('p');
+ help.textContent='Each recovered component supplies one part. Upgrades apply to all ships.';
+ box.append(help);
+ for(const {system,rank,price,parts} of workshop.offers){
+  const [name,effect]=upgrades[system],btn=document.createElement('button');
+  btn.type='button';btn.disabled=saving||rank>=5||bank<price||workshop.parts<parts;
+  btn.innerHTML='<span>'+name+' · '+rank+'/5<small>'+effect+'</small></span><b>'+(rank>=5?'MAX':parts+' part'+(parts===1?'':'s')+' · '+price+' ◆')+'</b>';
+  btn.onclick=async()=>{
+   if(saving)return;
+   const status=document.getElementById('warp-status');
+   saving=true;paintWarp();
+   try{
+    const data=await shipAction('upgrade',{system,rank});
+    workshop=data.workshop;bank=data.shards;status.textContent=name+' upgraded to rank '+(rank+1);
+   }catch(e){status.textContent=e.message;}
+   finally{saving=false;paintHull();}
+  };
+  box.append(btn);
+ }
+ if(workshop.flights){
+  const log=document.createElement('p');log.textContent='Guest flights saved · '+workshop.flights+' · Best score '+workshop.best;box.append(log);
+ }
+}
 function paintWarp(){
  if(!warpShop)return;
  warpShop.hidden=!signedIn||!Number.isSafeInteger(warps);
  if(warpShop.hidden)return;
+ paintWorkshop();
  if(chargerButton){
   chargerButton.hidden=!Number.isSafeInteger(chargers);
   if(!chargerButton.hidden){
@@ -209,7 +246,7 @@ function lockConfirmed(){
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
 async function shipAction(action,ship,requestId){
- const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestId?{action,requestId,...(removeShip?{removeShip}:{})}:ship?{action,ship}:{action})});
+ const response=await fetch('/api/sheet/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='upgrade'?{action,...ship}:requestId?{action,requestId,...(removeShip?{removeShip}:{})}:ship?{action,ship}:{action})});
  const data=await response.json();if(!response.ok){const error=Error(data.error||'Ship action unavailable');error.status=response.status;error.data=data;throw error;}return data;
 }
 const rarities = [
@@ -263,7 +300,12 @@ function queueAccess(available,signedIn){
  }else if(button.getAttribute('aria-pressed')!=='true')button.textContent='Join co-op queue';
 }
 
-function guestHangar(){
+let guestData={},localPilot={rolls:0};
+const guestSlot='abyss-solo-pilot-v1';
+export const cloudGuest=()=>guest&&!!guestData.guestPilot;
+function guestHangar(data={}){
+ try{localPilot=JSON.parse(localStorage.getItem(guestSlot))||localPilot;}catch{}
+ guestData=data.guestPilot?data:localPilot;
  queueAccess(false,false);
  const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
  guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;
@@ -280,13 +322,35 @@ function guestHangar(){
  startButton.dataset.checkpoint='';startButton.disabled=true;
  slot.setAttribute('aria-label','Guest ship preview');
  slot.removeAttribute?.('aria-haspopup');
+ const ship=findShip(guestData.ship);
+ if(ship)showGuest(ship);
+ else paintRolls();
+}
+function paintRolls(){
+ const left=3-guestData.rolls;
+ spinButton.disabled=left<=0;
+ spinButton.textContent=!left?'All 3 rolls used':(guestShip?'Roll again':'Roll a guest ship')+' · '+left+' left';
+ spinButton.title=left?'Free guest roll':'Continue with this ship';
+ document.getElementById('guest-note').textContent=cloudGuest()?
+  'Stage '+(guestData.stage||1)+' · '+(guestData.bank||0)+' ◆ banked · Sign in here within 30 days to keep your progress.':
+  'Offline guest · 3 rolls on this device. Flights cannot sync while offline.';
 }
 async function rollGuest(){
+ if(guestData.rolls>=3)return;
  spinButton.disabled=true;spinButton.textContent='Rolling…';
  startButton.disabled=true;startButton.style.display='none';
- const ship=getRandomShip();
- await animateRoll().catch(()=>{});
- if(!guest||signedIn)return;
+ try{
+  if(cloudGuest())guestData=await shipAction('roll');
+  else{
+   const {shipNum,color}=getRandomShip();
+   localPilot=guestData={rolls:guestData.rolls+1,ship:{shipNum,color}};
+   try{localStorage.setItem(guestSlot,JSON.stringify(localPilot));}catch{}
+  }
+  await animateRoll().catch(()=>{});
+  if(guest&&!signedIn)showGuest(findShip(guestData.ship));
+ }catch{accountStatus.textContent='Checking saved roll…';await loadProfile();}
+}
+function showGuest(ship){
  guestShip=ship;
  const stats=shipLoadout(ship.color);
  const image=document.createElement('img');image.src=ship.image;image.alt=ship.rarity+' guest ship';
@@ -294,7 +358,7 @@ async function rollGuest(){
  result.textContent='#'+ship.shipNum+' · '+ship.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
  document.body.dataset.tier=ship.color;
  document.getElementById('holo-chip').textContent=ship.rarity+' · Guest hull #'+ship.shipNum;
- spinButton.textContent='Roll again · Free';spinButton.disabled=false;
+ paintRolls();
  startButton.textContent='Play as guest';startButton.disabled=false;startButton.style.display='inline-block';
 }
 async function spinSlotMachine() {
@@ -431,6 +495,7 @@ async function loadProfile(){
     spinButton.hidden=false;
     guest=false;guestShip=null;
     document.getElementById('guest-note').hidden=true;
+    workshop=data.workshop;
     bank=data.shards??0;
     chargers=Number.isSafeInteger(data.chargers)?data.chargers:null;
     chargerPrice=data.chargerPrice||15;
@@ -445,16 +510,16 @@ async function loadProfile(){
     const sectorRule=document.getElementById('sector-rule');
     if(!signedIn)encounters=import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1';
     if(encounters&&sectorRule)sectorRule.textContent='Defeat a guardian each stage and a major boss every fourth stage. Keep your distance from the Graviton Warden to protect your clock.';
-    if(rule&&encounters)rule.textContent=signedIn?'Death costs unbanked shards and disables the hull. Repair it in the inventory station or fly a free loaner.':'Guest flights do not bank rewards. Roll a new ship after destruction.';
+    if(rule&&encounters)rule.textContent=signedIn?'Death costs unbanked shards and disables the hull. Repair it in the inventory station or fly a free loaner.':'Guests can retry with their last ship. Sign in to keep banked progress.';
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
-      guestHangar();
+      guestHangar(data);
       if(new URLSearchParams(location.search).get('signin')==='failed')accountStatus.textContent='Sign-in did not finish. Please retry.';
       return;
     }
     queueAccess(rewardFlights,true);
-    accountStatus.textContent=rewardFlights?displayName:'Live flights offline · reload to reconnect';
+    accountStatus.textContent=rewardFlights?displayName+(data.imported?' · Guest progress saved':''):'Live flights offline · reload to reconnect';
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
     // Only a verified server-provided balance may be displayed; null is unavailable.

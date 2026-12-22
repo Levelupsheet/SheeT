@@ -67,7 +67,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   if(import.meta.env?.VITE_ABYSS_RETURN_V4!=='0')url.searchParams.set('return','4');
   if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
-  if(settings.quality==='high'||settings.quality==='saver')url.searchParams.set('graphics',settings.quality);
+  url.searchParams.set('graphics',settings.quality);
   frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
   let settled=false;
   async function ready(ticket){
@@ -154,18 +154,25 @@ export function routes({land,advance,returnedStage,holding}){
  const globe=document.createElement('div');
  globe.className='kestrel-globe';
  globe.setAttribute('aria-hidden','true');
- let motion,passStart=0,passing=false,asset='',checking,blocked=0,lastEvent='';
+ let description,displayedLevel=0,motion,passStart=0,passing=false,asset='',checking,blocked=0,lastEvent='';
  function report(reason,level){
   const id=level+'/'+reason;
   if(id===lastEvent)return;
   lastEvent=id;window.dispatchEvent(new CustomEvent('abyss-route',{detail:{level,reason}}));
  }
+ function describe(level){
+  if(!description||displayedLevel===level)return;
+  displayedLevel=level;
+  const region=(level-1)%3;
+  prompt.querySelector('h2').textContent=[description.title,'Rime III','Cinder VII'][region];
+  prompt.querySelector('small').textContent=[description.brief,'Iceworks · Frost barrage · Marshal seal','Smelter · Pyre rush · Pyre heart'][region];
+  globe.style.filter=['','hue-rotate(175deg) saturate(.76)','sepia(.65) saturate(2.3)'][region];
+ }
  function load(level){
   checking=new AbortController();
   const timer=setTimeout(()=>checking?.abort(),8500);
   preload(checking.signal).then(({scene,map})=>{
-   prompt.querySelector('h2').textContent=scene.title;
-   prompt.querySelector('small').textContent=scene.brief;
+   description=scene;describe(level);
    asset=map;globe.style.setProperty('--terrain','url('+map+')');
   },
    ()=>{blocked=level;report('unavailable',level);}).finally(()=>{clearTimeout(timer);checking=null;});
@@ -254,7 +261,7 @@ export function routes({land,advance,returnedStage,holding}){
    if(holding()){clock.update(now,s,true,true);hide();return;}
    if(!offer.seconds){report('land',stage);clearPlanet();hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
    if(prompt.hidden){
-    report('approach',stage);approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
+    describe(stage);report('approach',stage);approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
     prompt.hidden=false;document.body.classList.add('approaching');
    }
    if(prev!==offer.seconds){

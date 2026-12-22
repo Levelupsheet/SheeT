@@ -37,3 +37,28 @@ test('Abyss handoff requires state and verifier, sets host-only session and perm
  assert.equal((await invoke('/api/sheet/logout','POST',{cookie,origin:config.origin})).status,303);
  assert.equal((await invoke('/api/sheet/profile','GET')).body.signedIn,false);
 });
+
+test('guest cookie stays host-only and links once through the signed session',async()=>{
+ const config=managedIdentity({PORT:'4323',ABYSS_SP_EARNING:'1'});
+ const calls=[];
+ const auth=abyssIdentity(config,async(url,options)=>{
+  const data=options.body&&JSON.parse(options.body);
+  calls.push({url,token:options.headers.Authorization,data});
+  return Response.json(data?.action==='linkGuest'?{imported:true}:data?{guestPilot:true}:{signedIn:true});
+ });
+ async function profile(cookie=''){
+  const req=Readable.from([]);req.url='/api/sheet/profile';req.method='GET';req.headers={cookie};
+  const res={setHeader(k,v){this[k]=v},writeHead(code){this.code=code},end(data){this.data=JSON.parse(data)}};
+  await auth(req,res);assert.equal(res.code,200);return res;
+ }
+ const first=await profile();
+ assert(first.data.guestPilot);
+ assert.match(first['Set-Cookie'],/Secure; HttpOnly; SameSite=Lax/);
+ const guest=first['Set-Cookie'].split(';')[0],session=random();
+ assert.equal(calls[0].token,'Bearer '+guest.split('=')[1]);
+ const linked=await profile(guest+'; __Host-abyss-session='+session);
+ assert(linked.data.imported&&linked.data.signedIn);
+ assert.equal(calls[1].token,'Bearer '+session);
+ assert.deepEqual(calls[1].data,{action:'linkGuest',guest:guest.split('=')[1]});
+ assert.match(linked['Set-Cookie'],/Max-Age=0/);
+});

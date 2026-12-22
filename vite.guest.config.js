@@ -50,6 +50,8 @@ export default defineConfig({
           await writeFile(resolve(dir,path),source);
           hullTag='<meta name="abyss-airframe" content="/'+path+'">';
         }
+        const racer=resolve(dir,'orbit','quantum.html');
+        await writeFile(racer,circuit.replace('<title>',hullTag+'<title>'));
         await writeFile(entry,html.replace('</head>',hullTag+'<meta name="abyss-terrain" content="/orbit/assets/'+map+'"></head>'));
         await copyFile(resolve(orbit,'THREE-LICENSE.txt'),resolve(dir,'orbit','THREE-LICENSE.txt'));
       }

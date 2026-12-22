@@ -18,7 +18,7 @@ import {frameMeter} from './frame-meter.js';
 import {finale} from './finale.js';
 import {routes,takeOff,holdOffer,recoverVisit} from './landing.js';
 import {localSession} from './local-session.js';
-import {refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
+import {cloudGuest,refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
 const $=id=>document.getElementById(id);
 // Backdrop theme for each stage (the five stage films plus the boss core look).
@@ -29,7 +29,7 @@ export const flightActive=()=>Boolean(current);
 export async function startFlight(fresh=false,joined=null){
 
  if(current)return;
- const guest=joined?null:getGuestShip();
+ const onlineGuest=cloudGuest(),guest=joined||onlineGuest?null:getGuestShip();
  const canvas=$('gameCanvas'),hud=createHud();
  const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0};
  current=flight;
@@ -47,7 +47,8 @@ export async function startFlight(fresh=false,joined=null){
  document.body.classList.add('playing');
  if(!guest)document.body.classList.add('verified-flight');
  hud.show();
- let match=guest?{stop(){}}:matchmaking(flight.session);
+ const queue=()=>guest||onlineGuest?{stop(){}}:matchmaking(flight.session);
+ let match=queue();
  const initial=flight.session.state.stage;
  updateBackground(themeFor(initial),initial);
  if(joined?.coop)hud.banner('Co-op · Stage '+initial,stageAt(initial).name,'','win');
@@ -67,7 +68,7 @@ export async function startFlight(fresh=false,joined=null){
     if(!joined?.resumedOffer)throw Error('Expired route');
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
     recoveredStage=joined.encounter.cleared;
-    match=matchmaking(flight.session);
+    match=queue();
     flight.prev=null;flight.holdingOffer=false;flight.restoring=false;flight.raf=requestAnimationFrame(loop);
    }catch{void finish({...flight.session.state,status:'interrupted'});}
    return;
@@ -107,7 +108,7 @@ export async function startFlight(fresh=false,joined=null){
  function togglePause(force){
   if(flight.done||flight.planet)return;
   const want=force??!flight.paused;
-  $('pause-kicker').textContent=guest?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
+  $('pause-kicker').textContent=guest||onlineGuest?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
   $('pause-note').textContent=guest?'Solo flight paused.':'Your live flight keeps running while this menu is open.';
   if(want){
    const report=$('flight-rate');
@@ -212,7 +213,7 @@ export async function startFlight(fresh=false,joined=null){
     if(!restored)throw Error('Missing flight checkpoint');
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined:restored,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
     recoveredStage=0;
-    match=matchmaking(flight.session);
+    match=queue();
    }
    // Refit if the screen moved during the summary. First tick owns input.
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
@@ -233,7 +234,7 @@ export async function startFlight(fresh=false,joined=null){
    if(guest)session.resync();
    else{
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined:space,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
-    match=matchmaking(flight.session);
+    match=queue();
    }
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();audio.playExtractDone();
@@ -283,7 +284,7 @@ export async function startFlight(fresh=false,joined=null){
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
-  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest),modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest||onlineGuest),onlineGuest,modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
@@ -314,9 +315,10 @@ export async function startFlight(fresh=false,joined=null){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
+ if(cloudGuest()){again.textContent='Fly again';}
+ else if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
   again.hidden=true;
-  hangar.textContent=session.mode==='verified'?'Change ship or roll again':'Roll a new ship';
+  hangar.textContent=session.mode==='verified'?'Change ship or roll again':'Hangar';
   hangar.focus();
  }else if(session.mode==='verified'&&state.status==='death'&&(!session.loaner||state.wing)){
   again.hidden=true;hangar.textContent=session.loaner?'Hangar':'Hangar · Repair';

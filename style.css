@@ -1263,23 +1263,12 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 #hud-timer.dilated:not(.low){filter:drop-shadow(0 0 5px #36ffb86b);color:#95ffd6}
 
 /* Flight shortcuts stay outside the steering and fire targets. */
-.race-gate:not([hidden]){
- position:fixed;z-index:180;top:calc(max(env(safe-area-inset-top),8px) + clamp(119px,17vh,168px));
- right:max(10px,env(safe-area-inset-right));display:flex;gap:9px;align-items:center;
- padding:5px 12px 5px 5px;background:linear-gradient(100deg,#140d38ef,#101930ed);
- border:1px solid #a692fd;border-radius:36px 9px 9px 36px;color:#fff;font:700 13px system-ui;
- text-align:left;box-shadow:0 0 20px #542fff44;touch-action:manipulation;cursor:pointer
-}
-.race-gate i{height:50px;width:50px;border-radius:50%;position:relative;
- background:repeating-conic-gradient(from 75deg,#87ffff,#5d75ff 27deg,#472794 52deg,#c0a4ff 71deg,#87ffff 90deg);
- box-shadow:inset 0 0 8px #cfedff,0 0 14px #667bff9c;animation:gate-orbit 2.5s linear infinite}
-.race-gate i:before,.race-gate i:after{content:"";position:absolute;border-radius:50%;inset:12%;border:2px solid #b6feff;transform:scaleX(.85);box-shadow:0 0 9px #fff}
-.race-gate i:after{inset:23%;background:#07071e;box-shadow:0 0 10px 3px #fff,inset 4px 6px 5px #50249b}
-.race-gate small{display:block;font:500 11px system-ui;color:#dfd5ff}
-.race-gate b{color:#7bfaff;font-variant-numeric:tabular-nums}
-@keyframes gate-orbit{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.race-gate i{animation:none}}
-@media(max-height:520px){.race-gate:not([hidden]){top:28%;right:12px}.race-gate i{height:36px;width:36px}}
+.race-gate:not([hidden]){position:fixed;pointer-events:none;z-index:180;top:31%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;color:#d7ffff;font:800 clamp(11px,2.8vw,15px) system-ui;letter-spacing:.08em;background:linear-gradient(90deg,transparent,#090b29ed 14% 86%,transparent);padding:10px 32px;border-block:1px solid #879fff9c}
+.race-gate:not(.danger)::after{display:block;content:"Fly in to race · Steer away to fight";font:500 12px system-ui;letter-spacing:.015em;margin-top:4px}
+.race-gate.danger{color:#ffb48b;border-color:#ef7342}
+.rift{position:fixed;pointer-events:none;z-index:5;transform:translate(-50%,-50%);animation:riftSpin 4s linear infinite}
+@keyframes riftSpin{to{transform:translate(-50%,-50%) rotate(-360deg)}}
+@media(prefers-reduced-motion:reduce){.rift{animation:none}}
 .race-tunnel,.race-tunnel canvas{position:fixed;inset:0;width:100%;height:100%;background:#06071b}
 .race-tunnel{z-index:2147483647;color:white;pointer-events:all}
 .race-tunnel div{position:absolute;inset:64% 0 auto;text-align:center;text-shadow:0 2px 12px #000,0 2px 8px #000}
@@ -1288,3 +1277,8 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 #repairDock #buy-charger:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:5px;padding:12px 14px;margin:4px 0;border:1px solid #66ffd6a8;background:linear-gradient(110deg,#0b3a3b,#09182a);color:#bcfff3;font:700 13px system-ui;border-radius:10px;min-height:44px;width:100%}
 #buy-charger:disabled{opacity:.58}
 #cache-controls #charger{border-color:#7fffd0!important;color:#a1ffdf!important}
+#workshop button{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;padding:11px 12px;margin-block:5px;text-align:left;border:1px solid #5de1ff80;border-radius:9px;background:linear-gradient(115deg,#163555,#0a1225);font:700 13px system-ui;color:#f4fbff}
+#workshop button small{display:block;color:#a9c0d7;font-weight:500}
+#workshop button b{color:#8df8ff;font-size:12px}
+#workshop button:disabled{opacity:.68}
+#workshop p{font:500 12px/1.45 system-ui;color:#b6cee2}

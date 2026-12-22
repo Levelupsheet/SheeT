@@ -1,7 +1,7 @@
 // Verified flights: the server runs the simulation. No scores, hit claims, loot,
 // RNG, elapsed time or coordinates are sent: only steering, fire and extract.
 import {motionFrame,createShipMotion} from './render-motion.js';
-import {rewardFlightsEnabled} from './shipSelector.js';
+import {cloudGuest,rewardFlightsEnabled} from './shipSelector.js';
 import {TERMINAL,RULES_VERSION} from './abyss-simulation.js';
 
 export const authorityPreviewAllowed=()=>rewardFlightsEnabled();
@@ -23,7 +23,7 @@ export function shipSprite(ship){return '/Sprites/playerShip'+ship.shipNum+'_'+s
 // Starts a server run and keeps it fed with input. frame() returns a smoothed
 // presentation of the latest verified snapshot; the snapshot itself is never altered.
 export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joined}){
- if(!authorityPreviewAllowed())throw Error('Verified flights unavailable');
+ if(!authorityPreviewAllowed()&&!cloudGuest())throw Error('Verified flights unavailable');
  let wingExtract=false,forward=false;
  const move=()=>{const v=input(true);if(forward){v.use="continue";forward=false;}return v;};
  let state=joined??await send({action:'start',requestId:requestId(),...(fresh?{fresh:true}:{})}),sequence=state.sequence,done=false,timer=0;

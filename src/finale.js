@@ -1,15 +1,9 @@
 // Only presentation. Authority owns the kill, the quiet interval and the pickup.
 export function finale(){
- const skip=document.createElement('button'),calm=matchMedia('(prefers-reduced-motion: reduce)');
- skip.className='finish-skip';skip.textContent='Skip camera';skip.hidden=true;
- document.body.append(skip);
- let skipped=0,current=0;
- skip.onclick=()=>{skipped=current;skip.hidden=true;};
+ const calm=matchMedia('(prefers-reduced-motion: reduce)');
  function frame(v,route){
   const i=v.clear?.impact,age=v.tick-i?.tick;
-  current=i?.tick;
-  const focus=age>=0&&age<120&&current!==skipped&&!calm.matches&&!v.boss&&!v.departure;
-  if(skip.hidden===focus)skip.hidden=!focus;
+  const focus=age>=0&&age<120&&!calm.matches&&!v.boss&&!v.departure;
   let out=v;
   if(v.sheetShard)out={...out,shards:[...v.shards,{...v.sheetShard,sheet:true}]};
   if(focus){
@@ -29,5 +23,5 @@ export function finale(){
   }
   return out;
  }
- return {frame,dispose:()=>skip.remove()};
+ return {frame,dispose(){}};
 }

@@ -1,6 +1,11 @@
 // Limit the 3D drawing buffer, never the flight coordinates or the HTML instruments.
 // Scale from the capped resolution, so a high-DPI screen can also shed load.
 export function flightRatio(width,height,dpr,quality,coarse,scale=1){
+ if(quality==='ultra'){
+  const budget=coarse?3400000:8294400;
+  return Math.min(Math.max(dpr,1.4),coarse?3:2.5,Math.sqrt(budget/Math.max(1,width*height)));
+ }
+ if(quality==='balanced')return Math.min(dpr,1.35,Math.sqrt(1900000/Math.max(1,width*height)));
  const saver=quality==='saver';
  if(coarse){
   // Preserve one sample per CSS pixel for small phone playfields. On large

@@ -4,7 +4,7 @@ import {homeScreen} from './install.js';
 // abyss-simulation.js, the flight loop in flight.js.
 import {recoverVisit} from './landing.js';
 import {authorityPreviewAllowed} from './authority-client.js';
-import {getSelectedShip,getGuestShip} from './shipSelector.js';
+import {cloudGuest,getSelectedShip,getGuestShip} from './shipSelector.js';
 import {loadShipImage} from './ship-image.js';
 import {startFlight,flightActive} from './flight.js';
 import * as audio from './audio.js';
@@ -22,7 +22,7 @@ startButton.addEventListener('click',async()=>{
   const ship=getSelectedShip();
   if(!ship){status().textContent='Confirm a ship first.';return;}
   await loadShipImage(new Image(),ship.image);
-  const recovered=!getGuestShip()?(await recoverRace()??await recoverVisit(startButton.dataset.fresh==='true')):null;
+  const recovered=(!getGuestShip()||cloudGuest())?(await recoverRace()??await recoverVisit(startButton.dataset.fresh==='true')):null;
   if(!document.hidden)await startFlight(startButton.dataset.fresh==='true',recovered);
  }catch(error){
   console.error('Abyss startup failed',error);

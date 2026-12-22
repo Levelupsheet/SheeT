@@ -20,7 +20,7 @@
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
   <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
   <div id="startScreen">
-  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V12</small>
+  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V13</small>
   <p class="hangar-sub">Hangar deck // Hull dispatch</p>
   <p id="play-mode">Live flights</p>
   <div class="ship-account" aria-label="Ship profile">
@@ -39,7 +39,7 @@
     <button id="spin-button" hidden>Spin for Ship</button>
     <button id="claim-button" style="display:none;">Use Ship</button>
   </section>
-  <p id="guest-note" hidden>Guest flights are solo. Ships, shards and progress won’t be saved.</p>
+  <p id="guest-note" hidden>Guest flights are solo. Three rolls per guest pilot.</p>
   <div id="result"></div>
 
   <section id="progression" hidden aria-label="Hull progress">
@@ -116,6 +116,7 @@
     <div id="warp-shop" hidden>
       <button id="buy-warp" type="button"><span class="warp-name">Buy instant warp · <b id="warp-price">30</b> ◆</span><small id="warp-owned">Owned 0/3</small></button>
       <button id="buy-charger" type="button" hidden><span>Shield charger · <b id="charger-price">15</b> ◆</span><small id="charger-owned">Owned 0/3</small></button>
+      <section id="workshop" hidden></section>
       <p id="warp-status" role="status"></p>
     </div>
     <h3>Shard exchange</h3>
@@ -165,7 +166,8 @@
     <label class="setting"><span>Vibration</span><input type="checkbox" data-setting="haptics" /></label>
     <small id="haptic-support"></small>
     <label class="setting" id="surface-loadout" hidden><span>Landing suit</span><select data-setting="suit"><option value="scout">Scout · 120 HP</option><option value="warden">Warden · 155 HP</option></select></label>
-    <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="high">High</option><option value="saver">Battery saver</option></select></label>
+    <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="saver">Low / saver</option></select></label>
+    <small>Applies to flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more battery.</small>
     <section id="home-screen" hidden aria-label="Home screen">
       <small id="install-note"></small>
       <button id="install-app" type="button" hidden>Install Abyss</button>
@@ -184,7 +186,12 @@
     <p>Sign in and join the queue before launch or from Pause. Collect 20 shards each. The first pilot to clear a stage can wait up to two minutes for the other. Once both are ready, extraction starts in five seconds unless you choose Stay solo. Survive extraction to bank your haul. The next flight starts at the lower of your two extraction stages and counts as a new daily flight.</p>
     <p>Share stage progress and boss battles. Your HP, hull wear, loot and score stay yours. Extract separately or keep flying if your wingmate leaves. If destroyed, spectate your wingmate or return to the hangar.</p>
     <h2>Wormhole racing</h2>
-    <p>Return from a planet or cancel landing in solo flight to open a wormhole for 16 seconds. Tap it or press R to enter at racing speed. Steer, brake and boost through one lap. Throttle is automatic. Finish in any position to reach 90% of the wave. You can also pause the race and return without the shortcut.</p>
+    <p>Return from a planet or cancel landing in solo flight to open a wormhole for 7 seconds. Steer into the vortex to race or away to fight. Double tap Gas to boost. Steer, brake and boost through one lap. Throttle is automatic. Finish in any position to reach 90% of the wave. You can also pause the race and return without the shortcut.</p>
+    <p>Amber gates trigger Hyperdrive. Cyan gates grant Aegis and repair shields. Pink gates fire an EMP that slows nearby unprotected rivals.</p>
+    <h2>Planet salvage</h2>
+    <p>Look beyond the main route for a sealed cache. Collect the boss shard and board your ship to secure your parts. In the hangar, open Inventory station to upgrade your suit, strike rifle, pulse or ship blaster with parts and shards.</p>
+    <h2>Gravity warning</h2>
+    <p>When a black hole crosses the flight path, keep steering away from the center. Staying inside the event horizon for 0.8 seconds without protection destroys your ship.</p>
     <h2>Power-ups</h2>
     <div id="codex-grid" class="codex-grid"></div>
     <h3>Boss caches</h3>

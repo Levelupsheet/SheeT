@@ -16,6 +16,7 @@ import {createHash,randomBytes} from 'node:crypto';
 const random=()=>randomBytes(32).toString('base64url');
 const hash=value=>createHash('sha256').update(value).digest('base64url');
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+const guestName='__Host-abyss-guest';
 const flowName='__Host-abyss-flow',sessionName='__Host-abyss-session',selectName='__Host-abyss-select-account';
 const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
 const read=(req,name)=>(req.headers.cookie??'').split(/;\s*/).find(item=>item.startsWith(name+'='))?.slice(name.length+1);
@@ -62,14 +63,41 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         if(valid(old))await exchange('abyss-profile','DELETE',null,old).catch(()=>{});
         return redirect(res,'/',[expired,cookie(sessionName,data.session,28800)]);
       }
-      const session=read(req,sessionName);
+      const session=read(req,sessionName),guest=read(req,guestName);
+      const profile=path==='/api/sheet/profile';
+      if(config.earning&&!valid(session)&&((profile&&req.method==='GET')||((profile||path==='/api/sheet/authority')&&req.method==='POST'))){
+        if(req.method==='POST'&&(req.headers.origin!==config.origin||!valid(guest)))return reply(res,403,{error:'Refresh the hangar.'});
+        const input=req.method==='GET'?{action:'profile'}:await readJson(req);
+        if(!input||profile&&req.method==='POST'&&input.action!=='roll')return reply(res,400,{error:'Invalid guest request'});
+        const token=valid(guest)?guest:random();
+        if(!valid(guest)||profile&&req.method==='POST')res.setHeader('Set-Cookie',cookie(guestName,token,2592000));
+        const response=await exchange('abyss-guest','POST',input,token);
+        if(response.arrayBuffer)return await flightResponse(req,res,response);
+        return reply(res,response.status,await response.json());
+      }
       if(path==='/api/sheet/profile'&&['GET','POST'].includes(req.method)){
         if(!valid(session))return reply(res,req.method==='GET'?200:401,{signedIn:false,ship:null});
         if(req.method==='POST'&&(req.headers.origin!==config.origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))return reply(res,403,{error:'Same-origin request required'});
         const body=req.method==='POST'?await readJson(req):undefined;
         if(req.method==='POST'&&!body)return reply(res,400,{error:'Invalid ship'});
+        let imported=false;
+        if(config.earning&&valid(guest)&&req.method==='GET'){
+          const transfer=await exchange('abyss-profile','POST',{action:'linkGuest',guest},session);
+          if(transfer.ok){imported=!!(await transfer.json()).imported;res.setHeader('Set-Cookie',cookie(guestName,'',0));}
+          else if(transfer.status!==401)return reply(res,503,{error:'Retry guest sync'});
+        }
         const response=await exchange('abyss-profile',req.method,body,session);
-        if(response.status===401&&req.method==='GET')return reply(res,200,{signedIn:false,ship:null});
+        if(imported&&response.ok)return reply(res,200,{...await response.json(),imported:true});
+        if(response.status===401&&req.method==='GET'){
+          res.setHeader('Set-Cookie',cookie(sessionName,'',0));
+          if(config.earning){
+            const token=valid(guest)?guest:random();
+            res.setHeader('Set-Cookie',[cookie(sessionName,'',0),cookie(guestName,token,2592000)]);
+            const result=await exchange('abyss-guest','POST',{action:'profile'},token);
+            return reply(res,result.status,await result.json());
+          }
+          return reply(res,200,{signedIn:false,ship:null});
+        }
         return reply(res,response.status,await response.json());
       }
       if(path==='/api/sheet/authority'&&req.method==='POST'){

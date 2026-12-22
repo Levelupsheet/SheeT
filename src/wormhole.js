@@ -1,3 +1,7 @@
+import {settings} from './settings.js';
+import {stage3d} from './render3d.js';
+import {fitFlightViewport} from './render-motion.js';
+import {wormholeGate,touchingGate} from './abyss-simulation.js';
 import {endRace,wormholeOpen} from './abyss-simulation.js';
 import {send} from './authority-client.js';
 
@@ -15,37 +19,66 @@ export async function recoverRace(){
  }catch(e){if([401,403,404,409].includes(e.status)){remember(null);return;}throw e;}
 }
 
+// Bake the gas filaments once. The gate and both jumps share the texture.
+let cloud;
+function vortex(){
+ if(cloud)return cloud;
+ const c=cloud=document.createElement('canvas');c.width=c.height=768;
+ const g=c.getContext('2d');g.translate(384,384);
+ const field=g.createRadialGradient(0,0,58,0,0,380);
+ for(const [stop,color] of [[0,'#070323'],[.115,'#28279c'],[.14,'#ffffff'],[.165,'#63ffff'],[.27,'#4e63eecf'],[.48,'#732cc496'],[1,'#20157000']])field.addColorStop(stop,color);
+ g.fillStyle=field;g.fillRect(-384,-384,768,768);g.globalCompositeOperation='lighter';
+ let seed=16;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ for(let i=0;i<1550;i++){
+  const phi=i%7*.8976+rand()**2*.68,depth=rand(),r=105+depth**2*212;
+  g.strokeStyle=i%3?'rgba(55,71,179,.12)':'rgba(91,46,167,.16)';
+  g.lineWidth=.25+rand()**4*5;g.beginPath();
+  for(let j=0;j<=14;j++){
+   const d=r+j*2.6,a=phi+2.7*Math.log(d/100)+.045*Math.sin(d*.06+i);
+   g.lineTo(d*Math.cos(a),d*Math.sin(a));
+  }
+  g.stroke();
+ }
+ return c;
+}
 export function wormholeOffer(enter){
- const gate=document.createElement('button');
- gate.type='button';gate.className='race-gate';gate.hidden=true;
- gate.innerHTML='<i aria-hidden="true"></i><span>Enter wormhole <b></b><small>Race 1 lap · Advance to 90%</small></span>';
- const label=gate.querySelector('b'),detail=gate.querySelector('small');
- document.body.append(gate);
- let pressed=false;
- const choose=()=>{if(!gate.hidden){gate.hidden=true;enter();}};
- gate.onclick=choose;
- const key=e=>{if(!gate.hidden&&e.code==='KeyR'&&!e.repeat){e.preventDefault();choose();}};
- window.addEventListener('keydown',key);
+ const gate=document.createElement('div'),disc=document.createElement('canvas');
+ gate.className='race-gate';disc.className='rift';gate.hidden=disc.hidden=true;
+ gate.setAttribute('role','status');document.body.append(gate,disc);
+ let primed=false;
  return {
   update(s,eligible){
-   gate.hidden=!eligible||!wormholeOpen(s);
-   if(gate.hidden)return;
-   const value=Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s';
-   if(label.textContent!==value){
-    label.textContent=value;
-    detail.textContent='Stage '+s.stage+' · 1 lap to 90%';
+   if(!primed&&s.encounter?.phase==='choice'){
+    primed=true;vortex();
+    const link=document.createElement('link');link.rel='prefetch';link.href='/orbit/quantum.html';document.head.append(link);
    }
-   let down=false;
-   try{down=Array.from(navigator.getGamepads?.()||[]).some(p=>p?.buttons[2]?.pressed);}catch{}
-   if(down&&!pressed)choose();
-   pressed=down;
+   disc.hidden=gate.hidden=!eligible||!wormholeOpen(s);
+   if(!disc.hidden){
+    const {x,y}=wormholeGate(s);
+    if(!disc.dataset.ready){
+     disc.width=disc.height=768;disc.getContext('2d').drawImage(vortex(),0,0);disc.dataset.ready='1';
+    }
+    function point(x){
+     if(stage3d.active)return stage3d.projectGate(x,y);
+     const r=document.getElementById('gameCanvas').getBoundingClientRect(),v=fitFlightViewport(r.width,r.height);
+     return [r.left+v.x+x*v.scale,r.top+v.y+y*v.scale];
+    }
+    const [left,top]=point(x);
+    Object.assign(disc.style,{left:left+'px',top:top+'px',width:Math.abs(point(x+250)[0]-left)*2+'px'});
+    const value=(x<360?'◀︎ LEFT':'RIGHT ▶︎')+'  /  WORMHOLE RACE  ·  '+Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s';
+    if(gate.textContent!==value)gate.textContent=value;
+    if(touchingGate(s)){disc.hidden=gate.hidden=true;enter();}
+   }else if(eligible&&s.core?.sweep){
+    gate.hidden=false;
+    const warn='DANGER  /  BLACK HOLE '+(s.core.warning?(s.core.side===1?'FROM RIGHT':'FROM LEFT'):'· BREAK AWAY');
+    if(gate.textContent!==warn)gate.textContent=warn;
+   }
+   gate.classList.toggle('danger',!!s.core?.sweep);
   },
-  dispose(){gate.remove();window.removeEventListener('keydown',key);}
+  dispose(){gate.remove();disc.remove();}
  };
 }
 
-// A portal with a vanishing point, rotating spiral arms and depth-sorted
-// filament rings. Only drawn while changing scenes.
 function tunnel(title){
  const screen=document.createElement('section');
  screen.className='race-tunnel';
@@ -60,19 +93,19 @@ function tunnel(title){
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
   g.setTransform(1,0,0,1,w*.5,h*.44);
   g.fillStyle='#030414';g.fillRect(-w,-h,w*2,h*2);
-  const r=Math.min(w,h)*.105;
-  g.globalCompositeOperation='lighter';
-  for(let j=0;j<46;j++){
-   const z=1-((j/46+t*.00043)%1),a=z*3.5+t*.00048;
-   const radius=r/(z+.016);
-   g.lineWidth=Math.min(6,1.3/z);
-   g.strokeStyle=j%4?'rgba(69,60,209,.46)':'rgba(46,224,255,.73)';
-   g.beginPath();g.ellipse(0,0,radius,radius*.86,a,0,Math.PI*2);g.stroke();
-   for(let i=0;i<11;i++){
-    const phi=i*2.399+j*7.7+a;
-    g.beginPath();g.moveTo(Math.cos(phi)*radius,Math.sin(phi)*radius);
-    g.lineTo(Math.cos(phi+.07)*radius*1.31,Math.sin(phi+.07)*radius*1.31);g.stroke();
-   }
+  const r=Math.min(w,h)*.09;
+  for(let j=0;j<3;j++){
+   const u=(j/3+t*.00028)%1,size=r*(3.2+u*u*15);
+   g.save();g.rotate(-t*.00038-j*.71);
+   g.globalAlpha=j===0?.94:.44*Math.sin(u*Math.PI);
+   g.drawImage(vortex(),-size,-size,size*2,size*2);g.restore();
+   g.globalCompositeOperation='lighter';
+  }
+  for(let j=0;j<128;j++){
+   const u=(j*.617+t*.00058)%1,a=j*2.4-t*.0002,d=r*(1.4+u*u*9);
+   g.strokeStyle=j%3?'#788cff88':'#abffffaa';
+   g.lineWidth=u*1.8;g.beginPath();g.moveTo(Math.cos(a)*d,Math.sin(a)*d);
+   g.lineTo(Math.cos(a+.012)*d*(1+u*.26),Math.sin(a+.012)*d*(1+u*.26));g.stroke();
   }
   g.globalCompositeOperation='source-over';
   if(!calm())raf=requestAnimationFrame(paint);
@@ -108,7 +141,7 @@ export async function raceTrip(session,hull){
    if(closed)return;
    closed=true;clearTimeout(timer);removeEventListener('message',message);
    screen.close();frame.remove();
-   screen=tunnel(rank?'Position '+rank+' / 6 · Returning to orbit':'Returning to orbit');
+   screen=tunnel(rank?'Position '+rank+' / 6 · Stage '+s.stage:'Returning to orbit');
    try{
     try{await queue;}catch{rank=0;}
     await wait(calm()?200:1150);
@@ -128,7 +161,7 @@ export async function raceTrip(session,hull){
    if(event==='ready'){
     clearTimeout(timer);
     timer=setTimeout(()=>leave(0),600000);
-    setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();}},Math.max(0,1050-performance.now()+started));
+    setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1050-performance.now()+started));
    }else if(event==='drive'&&verified){
     const n=++seq;
     queue=queue.then(()=>request('raceInput',{seq:n,drive}));
@@ -137,9 +170,9 @@ export async function raceTrip(session,hull){
    else if(event==='exit')leave(0);
   }
   addEventListener('message',message);
-  timer=setTimeout(()=>leave(0),22000);
+  timer=setTimeout(()=>leave(0),45000);
   frame.onerror=()=>leave(0);
-  frame.src='/orbit/quantum.html?'+new URLSearchParams({flight:1,stage:s.stage,hull:hull.shipNum,paint:hull.color});
+  frame.src='/orbit/quantum.html?'+new URLSearchParams({flight:1,graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
   document.body.append(frame);
  });
 }

@@ -31,7 +31,7 @@ test('guest rolls and rerolls require no claims or account writes',async()=>{
  assert.equal(element('wing-mode').disabled,true);
  assert.equal(element('wing-mode').textContent,'Sign in for co-op');
  assert.equal(game.getSelectedShip(),null);
- for(let i=0;i<2;i++){
+ for(let i=0;i<3;i++){
   await roll.onclick();
   assert.ok(game.getGuestShip()?.image);
   assert.equal(game.getSelectedShip(),game.getGuestShip());
@@ -41,6 +41,9 @@ test('guest rolls and rerolls require no claims or account writes',async()=>{
   assert.equal(element('startButton').textContent,'Play as guest');
   assert.equal(element('progression').hidden,true);
  }
+ assert.equal(roll.disabled,true);
+ const last=game.getGuestShip();
+ await roll.onclick();assert.equal(game.getGuestShip(),last);
  assert.deepEqual(requests,[['/api/sheet/profile','GET']]);
 });
 

@@ -13,12 +13,12 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 export function renderFlightReport({level,outcome,runId,receipt,stats={},records=null,note=null}){
  const host=document.getElementById('flightReport');
  document.body.classList.remove('playing');
- const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=!stats.guest&&['extracted','completed','timeout'].includes(outcome);
+ const info=OUTCOMES[outcome]||OUTCOMES.interrupted,kept=(!stats.guest||stats.onlineGuest)&&['extracted','completed','timeout'].includes(outcome);
  const card=el('section','run-results');card.dataset.outcome=outcome;card.dataset.tone=info.tone;
  card.append(el('div','run-kicker',stats.guest?'SHEETY ABYSS · GUEST FLIGHT':'SHEETY ABYSS · '+info.kicker.toUpperCase()));
- card.append(el('h1','',(stats.guest||stats.destroyed)&&outcome==='death'?'Ship destroyed':info.title));
+ card.append(el('h1','',stats.guest&&outcome==='death'?'Flight ended':stats.destroyed&&outcome==='death'?'Ship destroyed':info.title));
  const loot=el('div','run-loot');
- loot.append(el('span','run-loot-label',stats.guest?'Shards collected':kept?'Shards banked':'Shards lost'));
+ loot.append(el('span','run-loot-label',stats.guest&&!stats.onlineGuest?'Shards collected':kept?'Shards banked':'Shards lost'));
  const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(stats.guest||kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
  card.append(loot);
  if(outcome==='timeout'&&stats.lootLost)card.append(el('p','run-records','Unsecured boss shards lost · '+fmt(stats.lootLost)));
@@ -40,10 +40,15 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  const actions=el('div','run-actions');
  const again=el('button','primary','Fly again');again.dataset.restart='';again.dataset.action='again';
  const hangar=el('button','','Hangar');hangar.dataset.action='hangar';
+ if(stats.onlineGuest){
+  const link=el('button','primary','Sign in & save');
+  link.onclick=()=>location.assign('/api/sheet/login');
+  actions.append(link);
+ }
  actions.append(again,hangar);card.append(actions);
  host.replaceChildren(card);host.hidden=false;
  document.getElementById('startScreen').style.display='none';
- updateFlightReceipt(receipt,runId,stats.guest?'Guest result only. Sign in before flying to save ships and bank shards.':note);
+ updateFlightReceipt(receipt,runId,stats.onlineGuest?'Sign in to save banked loot and progress to your profile.':stats.guest?'Offline flight · No account rewards.':note);
  again.focus({preventScroll:true});
  return host;
 }
