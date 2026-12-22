@@ -11,12 +11,12 @@ const identity=abyssIdentity();
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'dist-guest');
 await stat(join(root, 'SheeTyGame.html'));
-const types = { '.webp':'image/webp', '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
+const types = { '.mp3':'audio/mpeg', '.webp':'image/webp', '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  const planet=path==='/orbit/planet.html';
+  const planet=path==='/orbit/planet.html'||path==='/orbit/quantum.html';
   res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+(planet?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'");
   if (path.startsWith('/api/sheet/')) return identity(req,res);
   if (path.startsWith('/api/')) { res.writeHead(410).end(); return; }
@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
   const worker=path==='/abyss-worker.js';
   const game = path === '/' || path === '/SheeTyGame.html';
-  const bundle=/^\/orbit\/assets\/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|glb|webp)$/.test(path);
+  const bundle=/^\/orbit\/assets\/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|glb|webp|mp3)$/.test(path);
   const asset = bundle || /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg)$/.test(path);
   if (/^\/Sounds\/Sonic(?:-audio)?\./i.test(path)) { res.writeHead(404).end(); return; }
   const media = path==='/manifest.webmanifest' || /^\/icons\/abyss-[\w-]+\.png$/.test(path) || path==='/Sprites/sheet-icon.svg' || /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
@@ -35,7 +35,7 @@ const server = createServer(async (req, res) => {
     if (!info.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(file).toLowerCase();
     const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
-    if(bundle&&ext!=='.glb'&&ext!=='.webp'&&!req.headers.range){
+    if(bundle&&ext!=='.mp3'&&ext!=='.glb'&&ext!=='.webp'&&!req.headers.range){
       headers.Vary='Accept-Encoding';
       if(/(?:^|,)[ ]*gzip(?:,|$)/.test(req.headers['accept-encoding']||'')){
         delete headers['Content-Length'];headers['Content-Encoding']='gzip';

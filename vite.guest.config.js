@@ -23,13 +23,18 @@ export default defineConfig({
         if(!process.env.SHEETY_ORBIT_DIST||process.env.VITE_ABYSS_ENCOUNTERS!=='1')throw Error('Build Orbit and enable encounters before packaging Kestrel IX');
         const orbit=resolve(process.env.SHEETY_ORBIT_DIST);
         await cp(resolve(orbit,'planet.html'),resolve(dir,'orbit','planet.html'));
+        await cp(resolve(orbit,'quantum.html'),resolve(dir,'orbit','quantum.html'));
         for(const file of await readdir(resolve(orbit,'assets'))){
-          if(/^(?:hull-|renderer-|planet-)[\w-]+\.(?:js|css|glb|webp)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
+          if(/^[\w.-]+-[\w-]{8,}\.(?:js|css|glb|webp|mp3)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
         }
         const entry=resolve(dir,'orbit','planet.html');
         const files=await readdir(resolve(dir,'orbit','assets'));
         const html=await readFile(entry,'utf8');
         const terrain=readDestination(html).terrain+'-';
+        const circuit=await readFile(resolve(dir,'orbit','quantum.html'),'utf8');
+        if(!circuit.includes('/orbit/assets/quantum-')||
+           [...circuit.matchAll(/\/orbit\/assets\/([\w.-]+)/g)].some(([,file])=>!files.includes(file))||
+           !['.mp3','.webp'].every((ext,i)=>files.filter(f=>f.startsWith(i?'arc':'phase')&&f.endsWith(ext)).length>=(i?8:3)))throw Error('Incomplete wormhole circuit');
         const required=[terrain,'planet-refinery-','planet-vapor-','renderer-','hull-'];
         if(!required.every(prefix=>files.some(file=>file.startsWith(prefix)))||
            !html.includes('/orbit/assets/planet-')||

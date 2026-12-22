@@ -14,13 +14,14 @@ const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let guest=false,guestShip=null;
 export const getGuestShip=()=>guest&&!signedIn?guestShip:null;
-let encounters=false,signedIn=false,bank=0,warps=null,warpPrice=30;
+let encounters=false,signedIn=false,bank=0,warps=null,warpPrice=30,chargers=null,chargerPrice=15;
 export const WARP_CAP=3;
 const repairButton=document.getElementById('repair');
 const progress=new Map();
 const key=s=>s.shipNum+'-'+s.color;
 // Hangar warp shop: banked shards buy instant extraction warps for the next flight.
 // Shown only when signed in and the server reports warps.
+const chargerButton=document.getElementById('buy-charger');
 const warpShop=document.getElementById('warp-shop'),warpButton=document.getElementById('buy-warp');
 export function warpOffer(owned,price,shards,busy=false){
  const full=owned>=WARP_CAP,short=shards<price;
@@ -31,22 +32,32 @@ function paintWarp(){
  if(!warpShop)return;
  warpShop.hidden=!signedIn||!Number.isSafeInteger(warps);
  if(warpShop.hidden)return;
+ if(chargerButton){
+  chargerButton.hidden=!Number.isSafeInteger(chargers);
+  if(!chargerButton.hidden){
+   document.getElementById('charger-price').textContent=String(chargerPrice);
+   document.getElementById('charger-owned').textContent='Owned '+chargers+'/3';
+   chargerButton.disabled=saving||chargers>=3||bank<chargerPrice;
+   chargerButton.title=chargers>=3?'Shield bay full':bank<chargerPrice?'Need '+(chargerPrice-bank)+' more shards':'Block 2 hits for 12 seconds';
+  }
+ }
  const offer=warpOffer(warps,warpPrice,bank,saving);
  document.getElementById('warp-price').textContent=String(warpPrice);
  document.getElementById('warp-owned').textContent=offer.owned;
  warpButton.disabled=offer.disabled;warpButton.title=offer.reason;
  warpShop.dataset.full=String(warps>=WARP_CAP);
 }
-warpButton?.addEventListener('click',async()=>{
- if(saving||warpButton.disabled)return;
+for(const [button,kind] of [[warpButton,'warp'],[chargerButton,'charger']])button?.addEventListener('click',async()=>{
+ if(saving||button.disabled)return;
  const status=document.getElementById('warp-status');
  saving=true;status.textContent='';paintWarp();
  try{
-  const data=await shipAction('warp');
+  const data=await shipAction(kind);
+  if(Number.isSafeInteger(data.chargers))chargers=data.chargers;
   if(Number.isSafeInteger(data.shards))bank=data.shards;
   if(Number.isSafeInteger(data.warps))warps=data.warps;
-  status.textContent='Warp loaded · it rides with your next flight';
- }catch(e){status.textContent=e.message||'Warp unavailable';}
+  status.textContent=kind==='charger'?'Shield ready · tap Shield or press Q in flight':'Warp loaded · it rides with your next flight';
+ }catch(e){status.textContent=e.message||'Supply unavailable';}
  finally{saving=false;paintHull();paintWarp();}
 });
 function paintHull(){
@@ -61,7 +72,7 @@ function paintHull(){
  const maxArmor=base.armor+h.level-1+stats.armorBonus;
  const damage=h.disabled?maxArmor:h.damage||0;
  const armor=Math.max(0,maxArmor-damage);
- result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Armor '+armor+' · Ammo '+(base.ammo+25*(h.level-1));
+ result.textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Hull '+armor+'/'+maxArmor+' · Ammo '+(base.ammo+25*(h.level-1));
  const floor=125*h.level*(h.level-1);
  const bar=document.getElementById('hull-xp');
  bar.max=h.next-floor;bar.value=h.xp-floor;
@@ -73,7 +84,7 @@ function paintHull(){
  const state=h.destroyed?'Destroyed':h.chrono?'Time dilation active':h.disabled?'Disabled':damage?'Damaged':'Ready';
  const chip=document.getElementById('holo-chip');if(chip)chip.textContent=claimedShip.rarity+' · Hull #'+claimedShip.shipNum+' · '+state;
  document.getElementById('condition').textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Lv '+h.level+' · '+bank.toLocaleString()+' ◆';
- document.getElementById('repair-info').textContent='Armor '+armor+'/'+maxArmor+' · '+(h.repairs||0)+' previous repairs. '+(damage?(bank<h.cost?'Need '+(h.cost-bank)+' more shards.':'Repair restores this hull only. Each repair increases its next price.'):'Hull fully restored.');
+ document.getElementById('repair-info').textContent='Hull '+armor+'/'+maxArmor+' · '+(h.repairs||0)+' previous repairs. '+(damage?(bank<h.cost?'Need '+(h.cost-bank)+' more shards.':'Repair restores this hull only. Each repair increases its next price.'):'Hull fully restored.');
  repairButton.hidden=!damage;
  repairButton.disabled=!damage||bank<h.cost||saving;
  repairButton.textContent='Repair hull #'+claimedShip.shipNum+' · '+h.cost+' ◆';
@@ -421,6 +432,8 @@ async function loadProfile(){
     guest=false;guestShip=null;
     document.getElementById('guest-note').hidden=true;
     bank=data.shards??0;
+    chargers=Number.isSafeInteger(data.chargers)?data.chargers:null;
+    chargerPrice=data.chargerPrice||15;
     warps=Number.isSafeInteger(data.warps)?Math.max(0,data.warps):null;
     warpPrice=Number.isSafeInteger(data.warpPrice)&&data.warpPrice>0?data.warpPrice:30;
     pointsBalance=null;progress.clear();
@@ -432,7 +445,7 @@ async function loadProfile(){
     const sectorRule=document.getElementById('sector-rule');
     if(!signedIn)encounters=import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1';
     if(encounters&&sectorRule)sectorRule.textContent='Defeat a guardian each stage and a major boss every fourth stage. Keep your distance from the Graviton Warden to protect your clock.';
-    if(rule&&encounters)rule.textContent=signedIn?'Destruction costs your hull and unbanked shards. Choose another ship or roll a free replacement.':'Guest flights do not bank rewards. Roll a new ship after destruction.';
+    if(rule&&encounters)rule.textContent=signedIn?'Death costs unbanked shards and disables the hull. Repair it in the inventory station or fly a free loaner.':'Guest flights do not bank rewards. Roll a new ship after destruction.';
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){

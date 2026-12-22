@@ -18,7 +18,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
   try{return Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected!==false);}
   catch{return null;} // Permissions policy can deny access inside an embed.
  };
- let menuHeld=false;
+ let menuHeld=false,chargerHeld=false;
  const inactive=()=>document.hidden||blocked();
  const listen=(el,type,fn,opts)=>{if(!el)return;el.addEventListener(type,fn,opts);off.push(()=>el.removeEventListener(type,fn,opts));};
  function toWorld(event){
@@ -37,6 +37,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
   if(inactive()||e.target.closest?.('dialog,.planet-route')||(e.target===extractButton&&e.code==='Space'))return;
   if(e.code==='Escape'||e.code==='KeyP'){swallow(e);if(!e.repeat)onPause?.();return;}
   if(e.code==='KeyE'){swallow(e);if(!e.repeat)startHold('KeyE');return;}
+  if(e.code==='KeyQ'){swallow(e);if(!e.repeat)pending='charger';return;}
   if(e.code==='KeyW'&&e.shiftKey){swallow(e);if(!e.repeat)pending='warp';return;}
   if(!STEER_KEYS.includes(e.code)&&e.code!=='Space')return;
   swallow(e);keys.add(e.code);if(e.code!=='Space')mouse=target=null;
@@ -84,7 +85,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  listen(extractButton,'keyup',e=>{if(e.code==='Enter'||e.code==='Space'){swallow(e);endHold(e.code);}},true);
  listen(extractButton,'blur',()=>{if(owner==='Enter'||owner==='Space')endHold(owner);});
  let pending=null;
- for(const kind of ['immune','warp']){
+ for(const kind of ['immune','warp','charger']){
   const button=document.getElementById(kind);
   const use=()=>{if(!inactive()&&!button.disabled&&!button.hidden){pending=kind;haptic(26);}};
   listen(button,'pointerdown',e=>{swallow(e);use();},true);
@@ -114,6 +115,9 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
     if(Math.abs(pad.axes[0])>.3){dx=Math.sign(pad.axes[0]);aimAt=null;}
     if(Math.abs(pad.axes[1])>.3){dy=Math.sign(pad.axes[1]);aimAt=null;}
    }
+   const charge=!!pad?.buttons[4]?.pressed;
+   if(charge&&!chargerHeld)pending='charger';
+   chargerHeld=charge;
    const firePad=Boolean(pad?.buttons[0]?.pressed||pad?.buttons[7]?.pressed||pad?.buttons[5]?.pressed);
    if(pad?.buttons[3]?.pressed)startHold('pad');
    else endHold('pad');

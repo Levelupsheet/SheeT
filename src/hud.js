@@ -11,7 +11,7 @@ function style(el,name,value){if(el&&el.style.getPropertyValue(name)!==value)el.
 
 export function createHud(){
  const refreshScanner=scanner();
- const immune=$('immune'),warp=$('warp'),label=$('extractButton').querySelector('.ex-label');
+ const charger=$('charger'),immune=$('immune'),warp=$('warp'),label=$('extractButton').querySelector('.ex-label');
  const el={hud:$('hud'),score:$('hud-score'),stage:$('hud-stage'),seconds:$('hud-seconds'),timer:$('hud-timer'),loot:$('hud-loot'),lootBox:$('hud-loot-box'),
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
@@ -77,7 +77,7 @@ export function createHud(){
     const nearby=core&&Math.hypot(core.x-player.x-player.width/2,core.y-player.y-player.height/2)<core.radius+95;
     const message=nearby?'Gravity · Steer outward':s.boss?.kind==='graviton'?
      (warning?.mode==='ring'?'Pulse · dodge':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
-     warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
+     warning?.lanes?.length?'Dodge marked lanes':warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message&&!nearby||waiting[e.phase]){
      const landing=e.phase==='choice'&&(approaching||reserved);
@@ -90,7 +90,7 @@ export function createHud(){
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
    // Hull level chip and ship power against the stage's recommendation.
-   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
+   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level+(s.wear?' · Hull '+(s.player.maxHP-s.wear)+'/'+s.player.maxHP:''));}
    if(el.power){
     const need=recommendedPower(s.stage);
     set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+(s.power<need?' · Aim '+need:''):'');
@@ -109,7 +109,12 @@ export function createHud(){
    set(immune,'disabled',s.immuneSeconds>0);
    set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
    set(warp,'hidden',!s.warp);
-   set(warp,'disabled',!s.warp||s.encounter?.finishUntil>s.tick||!!s.encounter&&s.encounter.phase!=='choice');
+   set(warp,'disabled',!s.warp||!s.warpReady||!!s.extract);
+   if(charger){
+    set(charger,'hidden',!s.chargers);
+    set(charger,'disabled',!!s.buffs?.shield||!!s.immuneSeconds||!!s.extract||['intro','recovery','choice'].includes(s.encounter?.phase));
+    set(charger,'textContent','Shield ×'+(s.chargers||0));
+   }
    set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));

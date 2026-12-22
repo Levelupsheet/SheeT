@@ -69,8 +69,9 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   ctx.fillStyle=hex(weaponColor(b.kind,b.level)[1]);if(b.kind==='plasma'){ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,b.width/2,0,Math.PI*2);ctx.fill();}else ctx.fillRect(b.x,b.y,b.width,b.height);}
  ctx.fillStyle='#ffd34a';for(const m of state.missiles||[])ctx.fillRect(m.x,m.y,m.width,m.height);
  for(const b of state.enemyBullets||[]){
-  const size=Math.max(38,b.width*3.6);
-  ctx.drawImage(hostileArt(),b.x+(b.width-size)/2,b.y+(b.height-size)/2,size,size);
+  ctx.save();ctx.translate(b.x+b.width/2,b.y+b.height/2);
+  ctx.rotate(Math.atan2(b.vy||0,b.vx||0)+Math.PI/2);
+  ctx.drawImage(hostileArt(),-18,-36,36,82);ctx.restore();
  }
  const p=state.player;
  if(state.beam&&p){const g=ctx.createLinearGradient(state.beam.x-state.beam.width/2,0,state.beam.x+state.beam.width/2,0);g.addColorStop(0,'rgba(255,60,120,0)');g.addColorStop(.5,'rgba(255,230,240,.95)');g.addColorStop(1,'rgba(255,60,120,0)');ctx.fillStyle=g;ctx.fillRect(state.beam.x-state.beam.width/2,0,state.beam.width,p.y);}
@@ -116,11 +117,22 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   if(a.beam)ctx.fillRect(a.beam.x-a.beam.width/2,0,a.beam.width,a.y);
  }
  if(p&&!(p.hurt&&Math.floor(now/80)%2)){
+  ctx.save();
+  if(state.teleport){
+   const x=p.x+p.width/2,y=p.y+p.height/2,k=state.teleport;
+   ctx.translate(x,y);ctx.scale(Math.max(.01,1-k*2),1+k*2);ctx.translate(-x,-y);
+   ctx.globalAlpha=1-k;
+  }
   const size=p.width*.59,flame=state.departure?188:size*(1.53+.11*Math.sin(now*.032));
   const tail=p.y+p.height*.86;
   ctx.drawImage(jetArt(),p.x+(p.width-size)/2,tail-flame*.28,size,flame);
-  draw(ctx,shipImage,p.x,p.y,p.width,p.height);
+  draw(ctx,shipImage,p.x,p.y,p.width,p.height);ctx.restore();
   if(state.immuneSeconds||state.buffs?.shield){ctx.strokeStyle='rgba(110,200,255,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.72,0,Math.PI*2);ctx.stroke();}
+ }
+ if(state.teleport&&p){
+  const x=p.x+p.width/2,k=state.teleport;
+  ctx.globalAlpha=1-k;ctx.strokeStyle='#76fff7';ctx.lineWidth=28*(1-k);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,p.y+p.height);ctx.stroke();
+  ctx.globalAlpha=1;
  }
  if(state.extract&&p){ctx.strokeStyle='rgba(120,255,220,.9)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.9,-Math.PI/2,-Math.PI/2+Math.PI*2*state.extract.progress);ctx.stroke();}
  ctx.restore();

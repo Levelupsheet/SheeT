@@ -29,8 +29,14 @@ export const tracerArt=bake(96,160,c=>{
  }
  halo(c,0,47,36,6,[[0,'#fff'],[.34,'#95ffffba'],[1,'#37daff00']]);
 });
-export const hostileArt=bake(80,80,c=>{
- halo(c,40,40,40,40,[[0,'white'],[.12,'#fff1f6'],[.23,'#ff72c4'],[.34,'#fa1b80'],[.42,'#530a57dd'],[.48,'#f0219299'],[1,'#ff008800']]);
+// Red-orange lance, dark keyline and two hot fins. Loot stays faceted cyan.
+export const hostileArt=bake(64,148,c=>{
+ halo(c,32,59,32,59,[[0,'#ffdf6c'],[.4,'#ff300099'],[1,'#ff210000']]);
+ c.lineCap='round';c.lineJoin='round';
+ for(const [w,col,y] of [[20,'#320516',124],[14,'#ff2914',120],[6,'#fff4ac',86]]){
+  c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(32,31);c.lineTo(32,y);c.stroke();
+ }
+ c.strokeStyle='#ff561b';c.lineWidth=5;c.beginPath();c.moveTo(14,53);c.lineTo(32,24);c.lineTo(50,53);c.stroke();
 });
 export const jetArt=bake(96,164,c=>{
  halo(c,48,59,48,59,[[0,'white'],[.2,'#5cffff'],[.44,'#00bdff99'],[1,'#156bff00']]);

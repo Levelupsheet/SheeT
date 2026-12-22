@@ -27,6 +27,7 @@ export function localSession(ship,input,seed=(globalThis.crypto.getRandomValues(
  return {
   mode:'local',image:ship.image,sim,proceed(){advance=true;},extractForWing(){warp=true;},
   get state(){return next;},
+  resync(){prev=next=publicState(sim);last=acc=0;},
   frame(now,paused){
    if(!last)last=now;
    const dt=Math.min(now-last,100);last=now;

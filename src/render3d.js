@@ -1,7 +1,7 @@
 import {spriteBatch} from './sprite-batch.js';
 import {warpHaze,warpLanes} from './warp-lanes.js';
 import {flightRatio} from './flight-budget.js';
-import {tracerArt} from './flight-art.js';
+import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
 // existing engine; this module only draws the state it is handed each frame.
@@ -836,7 +836,10 @@ function build(renderer, canvas, host) {
   const gems=spriteBatch(world,quad,gemMaterial,3);
   const shafts=spriteBatch(world,quad,additive(new THREE.MeshBasicMaterial({map:boltMap})),4);
   const halos=spriteBatch(world,quad,additive(new THREE.MeshBasicMaterial({map:glowMap})),2);
-  const shotBatches=[gems,shafts,halos];
+  const hostileMap=new THREE.CanvasTexture(hostileArt());
+  hostileMap.colorSpace=THREE.SRGBColorSpace;
+  const lances=spriteBatch(world,quad,new THREE.MeshBasicMaterial({map:hostileMap,transparent:true,depthWrite:false}),6);
+  const shotBatches=[gems,shafts,halos,lances];
   // One flush per material, including both pilots' spread and plasma volleys.
 
   // ---------- state ----------
@@ -1094,6 +1097,11 @@ function build(renderer, canvas, host) {
       const fit = fitHull(record, p.width * PILOT_SCALE, p.height * PILOT_SCALE, true);
       playerShip.position.set(gx(cx), gy(cy), lift);
       playerShip.scale.set(fit.width, fit.height, fit.bodyW * .15);
+      if(state.teleport){
+        playerShip.scale.x*=Math.max(.008,1-state.teleport*2.4);
+        playerShip.scale.y*=1+state.teleport*2.4;
+        playerShip.visible=state.teleport<.54;
+      }
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
       if (Number.isFinite(p.hp) && pilot.hp !== null) {
         if (p.hp < pilot.hp) { shake = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
@@ -1108,7 +1116,7 @@ function build(renderer, canvas, host) {
         const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.08:.8) * thrust * flick;
         glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : (finish||0x74c8ff));
         glow.position.set(at.x, at.y - length * .22, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
-        if (!reduced.matches&&(!saver||tick%2===0)) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
+        if (!state.teleport&&!reduced.matches&&(!saver||tick%2===0)) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
         const ratio = p.hp / Math.max(1, p.maxHP), blink = Math.floor(clock * 10) % 2;
@@ -1236,11 +1244,9 @@ function build(renderer, canvas, host) {
     });
     sync(state.enemyBullets,hostile,()=>({cx:0,cy:0,fresh:true}),(r,b)=>{
       const cx=b.x+b.width/2,cy=b.y+b.height/2;
-      const angle=r.fresh?0:Math.atan2(-(cy-r.cy),cx-r.cx)-Math.PI/2;
+      const angle=Math.atan2(-(b.vy||cy-r.cy),b.vx||cx-r.cx)-Math.PI/2;
       r.cx=cx;r.cy=cy;r.fresh=false;
-      const pulse=reduced.matches?1:1+.18*Math.sin(clock*22+cx);
-      shafts.add(gx(cx),gy(cy),1,30*pulse,52*pulse,0xffe0fa,angle);
-      halos.add(gx(cx),gy(cy),0,64*pulse,64*pulse,0xff3fd0);
+      lances.add(gx(cx),gy(cy),2,36,82,0xffffff,angle);
     },r=>{if(inside(r)&&r.cy<PH-4)spray(gx(r.cx),gy(r.cy),8,200,0xff6ad8,6,.3);});
     for(const batch of shotBatches)batch.finish();
     sync(state.powerups, pickups, item => {

@@ -1,3 +1,4 @@
+import {raceTrip,wormholeOffer} from './wormhole.js';
 // Live flights use only server snapshots.
 import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
 
@@ -143,13 +144,14 @@ export async function startFlight(fresh=false,joined=null){
    const delay=!b.encounter&&b.clear?.kind==='boss'?2700:0;
    setTimeout(()=>{
     if(flight.done||flight.planet||flight.session.state.stage!==b.stage||b.encounter?.phase==='choice')return;
-    hud.stage(b.stage,!!b.encounter);audio.playStage();
+    if(!b.encounter?.wormholeUntil)hud.stage(b.stage,!!b.encounter);
+    audio.playStage();
     if(b.encounter?b.stage%4===0:stageAt(b.stage).boss){audio.playBossWarning();haptic([80,60,80]);}
    },delay);
   }
   if(b.encounter&&b.encounter.phase!==a.encounter?.phase){
    if(b.boss){hud.toast(b.boss.name,'#ffbc7b',b.boss.kind==='graviton'?'Keep clear to protect your clock':'Dodge the marked lanes');audio.playBossWarning();}
-   if(b.encounter.phase==='recovery')hud.toast('Major incoming','#ffdc91','Hull +2 · Ammo restored');
+   if(b.encounter.phase==='recovery')hud.toast('Major incoming','#ffdc91','HP +2 · Ammo restored');
 
   }
   if(b.boss&&a.boss&&b.boss.phase>a.boss.phase){
@@ -171,13 +173,14 @@ export async function startFlight(fresh=false,joined=null){
   }else render2d(canvas,v,image,now);
   if(!flight.done&&!flight.planet){hud.update(instruments,match.reserved?.());match.update?.(instruments);}
  }
- function rise(state){
+ function rise(state,teleport=false){
    const start=performance.now(),p=state.player;
    return new Promise(resolve=>{
     const rise=now=>{
-     const k=Math.min(1,(now-start)/980);
-     present({...state,extract:null,beam:null,departure:k,
-      player:{...p,hurt:false,y:p.y-(p.y+p.height*3)*k*k}},now);
+     const k=Math.min(1,(now-start)/(matchMedia('(prefers-reduced-motion: reduce)').matches?250:1050));
+     const jump=teleport?Math.max(0,(k-.32)/.68):0;
+     present({...state,extract:teleport?{progress:1-k}:null,beam:null,departure:k,teleport:jump,
+      player:{...p,hurt:false,y:p.y-(p.y+p.height*3)*(teleport?jump**3:k*k)}},now);
      if(k<1)requestAnimationFrame(rise);else resolve();
     };
     requestAnimationFrame(rise);
@@ -219,6 +222,26 @@ export async function startFlight(fresh=false,joined=null){
   }catch{void finish({...s,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
  }
+ const gate=wormholeOffer(async()=>{
+  if(flight.done||flight.paused||flight.planet||controls.extracting()||match.searching?.())return;
+  const session=flight.session;
+  flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  match.stop(session.state);session.suspend?.();timing.reset();
+  document.body.classList.add('planet-active');audio.playExtractCharge();
+  try{
+   const {space,finished}=await raceTrip(session,hull);
+   if(guest)session.resync();
+   else{
+    flight.session=await createVerifiedSession(send=>controls.input(send),{joined:space,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    match=matchmaking(flight.session);
+   }
+   resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
+   flight.prev=null;controls.release();hud.show();audio.playExtractDone();
+   hud.toast(finished?'Circuit complete':'Orbit restored','#96ffff',finished?'90% to boss · Finish the wave':'Flight resumed');
+   flight.raf=requestAnimationFrame(loop);
+  }catch{void finish({...session.state,status:'interrupted'});}
+  finally{flight.planet=false;document.body.classList.remove('planet-active');}
+ });
  function loop(now){
   if(flight.done||flight.planet)return;
   flight.raf=requestAnimationFrame(loop);
@@ -235,10 +258,11 @@ export async function startFlight(fresh=false,joined=null){
   // Set the approach state before the first instrument paint. The server's
   // longer route window must never overlap the four-second descent clock.
   route.update(authoritative,!flight.session.loaner&&!match.searching?.()&&!authoritative.wing,flight.paused,performance.now(),match.reserved?.());
+  gate.update(authoritative,import.meta.env.VITE_ABYSS_PLANET==='1'&&!flight.paused&&!flight.planet&&!flight.session.loaner&&!authoritative.coop&&!match.searching?.()&&!controls.extracting());
   if(!flight.planet)present(v,now);
  }
  async function finish(state,{silent=false}={}){
-  if(flight.done)return;flight.done=true;current=null;route.dispose();finishCamera.dispose();
+  if(flight.done)return;flight.done=true;current=null;gate.dispose();route.dispose();finishCamera.dispose();
   const transfer=match.stop(state);
   cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();flight.session.stop();
   pauseButton.removeEventListener('click',onPause);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
@@ -251,7 +275,7 @@ export async function startFlight(fresh=false,joined=null){
   else if(outcome==='death'){audio.playKill(true);haptic([90,50,140]);}
   if(outcome==='extracted'&&state.player){
    hud.hide();
-   await rise(state);
+   await rise(state,true);
   }else{
    if(stage3d.active&&state.player)present({...state,status:outcome},performance.now());
    await new Promise(r=>setTimeout(r,outcome==='death'||outcome==='completed'?1100:250));
@@ -290,7 +314,7 @@ export async function startFlight(fresh=false,joined=null){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(state.encounter&&state.status==='death'&&!session.loaner){
+ if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
   again.hidden=true;
   hangar.textContent=session.mode==='verified'?'Change ship or roll again':'Roll a new ship';
   hangar.focus();
