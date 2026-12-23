@@ -13,6 +13,13 @@ export function flightRatio(width,height,dpr,quality,coarse,scale=1){
   const floor=quality==='auto'?Math.min(1,dpr,Math.sqrt(380000/Math.max(1,width*height))):.6;
   return Math.max(floor,Math.min(dpr,saver?1:quality==='auto'?1.25:1.5)*scale);
  }
- const pixels=saver?800000:quality==='high'?4147200:1296000;
+ // A desktop on Auto starts at the full-HD class budget. The renderer still sheds
+ // resolution within a second when measured frame time says the adapter cannot hold it.
+ const pixels=saver?800000:quality==='high'?4147200:2600000;
  return Math.min(dpr,saver?1:2,Math.sqrt(pixels/Math.max(1,width*height)))*scale;
+}
+// Upper bound on the flight buffer whatever the setting. Touch screens and Auto keep the
+// long-standing 2.6 megapixel ceiling; High and Ultra on a desktop may fill a 3440 x 1440 panel.
+export function flightCeiling(quality,coarse){
+ return !coarse&&(quality==='high'||quality==='ultra')?5000000:2600000;
 }

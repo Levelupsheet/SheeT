@@ -17,10 +17,17 @@ test('renderers are presentation only and both flight modes keep a 2D fallback',
 });
 
 test('Auto limits desktop fill even on 4K and Retina screens and keeps a sharp phone floor',async()=>{
- const {flightRatio}=await import('../src/flight-budget.js');
+ const {flightRatio,flightCeiling}=await import('../src/flight-budget.js');
+ // A 1440p desktop on Auto is no longer stretched from 59%: it draws at least 84% of native.
+ assert.ok(flightRatio(2560,1440,1,'auto',false)>=.83);
+ assert.equal(flightRatio(1920,1080,1,'auto',false),1);
+ // High fills an ultrawide 1440p panel; touch and Auto keep the old ceiling.
+ assert.ok(Math.min(Math.sqrt(flightCeiling('high',false)/(3440*1440)),flightRatio(3440,1440,1,'high',false))>=.91);
+ assert.equal(flightCeiling('auto',false),2600000);
+ assert.equal(flightCeiling('ultra',true),2600000);
  for(const [w,h,dpr] of [[1440,900,2],[3840,2160,1],[1920,1080,1.5],[960,600,1]]){
   const pixels=(q,s=1)=>w*h*flightRatio(w,h,dpr,q,false,s)**2;
-  assert.ok(pixels('auto')<=1296001);
+  assert.ok(pixels('auto')<=2600001);
   assert.equal(pixels('auto',.5),pixels('auto')/4);
   assert.ok(pixels('high')>=pixels('auto'));
   assert.ok(pixels('saver')<=800001);

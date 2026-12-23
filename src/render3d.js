@@ -1,7 +1,7 @@
 import {flightOptics,flightProbe} from './flight-optics.js';
 import {spriteBatch} from './sprite-batch.js';
 import {warpHaze,warpLanes} from './warp-lanes.js';
-import {flightRatio} from './flight-budget.js';
+import {flightRatio,flightCeiling} from './flight-budget.js';
 import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
@@ -88,7 +88,7 @@ function build(renderer, canvas, host) {
       if(api.active&&running)resize(width,height);
     },
     setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => Math.min(Math.sqrt(2600000/Math.max(1,cssW*cssH)),flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale));
+  const pixelRatio = () => Math.min(Math.sqrt(flightCeiling(quality,COARSE)/Math.max(1,cssW*cssH)),flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale));
   let refit=false, fittedDpr=0;
   function fitBuffer(){
     // Changing pixel ratio and size separately allocates two framebuffers per change.
