@@ -30,7 +30,10 @@ if (button && overlay) {
     event.stopImmediatePropagation(); event.preventDefault();
     playing = true;
     prepareSoundEffects();   // inside the tap, for Safari's audio unlock
-    const saved=(!getGuestShip()&&pendingOfferStage())||Number(button.dataset.checkpoint);
+    // A pending landing decision is a recovery handle, not a banked level.
+    const offer=!getGuestShip()&&pendingOfferStage();
+    const checkpoint=Number(button.dataset.checkpoint);
+    const saved=offer||checkpoint;
     const begin=fresh=>{
       const n=fresh?1:saved;
       button.dataset.fresh=String(fresh);
@@ -44,10 +47,22 @@ if (button && overlay) {
     if(!saved){begin(true);return;}
     const choice=document.getElementById('launchChoice');
     choice.returnValue='cancel';
-    document.getElementById('resumeStage').textContent='Resume stage '+saved;
+    document.getElementById('resumeStage').textContent=offer?
+      'Return to landing decision — Level '+offer:'Continue expedition — Level '+checkpoint;
+    document.getElementById('saveState').textContent=checkpoint?
+      'Saved at Level '+checkpoint+' · '+stageAt(checkpoint).name:'Landing decision pending';
+    document.getElementById('launchDetail').textContent=offer?
+      'Reconnect to check your pending landing. New game abandons this flight and replaces any saved checkpoint.':
+      'New game replaces this ship’s checkpoint after confirmation. Your gear, ship condition and banked shards carry over.';
     choice.addEventListener('close',async()=>{
-      if(choice.returnValue==='cancel'){playing=false;return;}
-      if(choice.returnValue==='fresh'&&!await askPilot('Restart at stage 1?', 'This replaces the stage '+saved+' checkpoint. Your damage, gear, level and banked shards stay with you.', 'Restart flight')){playing=false;return;}
+      if(!['resume','fresh'].includes(choice.returnValue)){playing=false;return;}
+      const effect=(offer?'This abandons the pending landing. ':'')+
+        (checkpoint?'This replaces your Level '+checkpoint+' checkpoint. ':'')+
+        'You keep your ships, damage, gear, pilot progress and banked shards.';
+      if(choice.returnValue==='fresh'&&!await askPilot('Start a new game at Level 1?',effect,'Start new game')){
+        playing=false;
+        return;
+      }
       begin(choice.returnValue==='fresh');
     },{once:true});
     choice.showModal();

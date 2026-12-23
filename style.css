@@ -1325,3 +1325,15 @@ html body #startScreen h1{letter-spacing:-.045em!important;background:linear-gra
   html body #startScreen #holo-bay .holo-rot {top:46%}
   html body #startScreen #holo-chip {font-size:13px;letter-spacing:.14em}
 }
+
+/* Expedition level belongs to this hull. Keep it distinct from pilot XP. */
+html body #startScreen #startButton[data-checkpoint]:not([data-checkpoint=""]){
+ max-width:100%;font:850 clamp(13px,3.65vw,16px)/1.15 system-ui!important;
+ letter-spacing:.01em!important;text-transform:none;white-space:normal;text-wrap:balance
+}
+html body #startScreen #startButton[data-checkpoint]:not([data-checkpoint=""])::before{
+ content:"SAVED  /  NEW GAME";letter-spacing:.18em
+}
+html body dialog#launchChoice #saveState{color:#a4ffe6}
+html body dialog#launchChoice [value="fresh"]{border-color:#e1b06f8a;color:#ffe0ae}
+html body dialog#launchChoice [value="cancel"]{background:none;border-color:transparent}

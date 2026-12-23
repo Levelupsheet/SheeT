@@ -125,7 +125,7 @@ function paintHull(){
  repairButton.hidden=!damage;
  repairButton.disabled=!damage||bank<h.cost||saving;
  repairButton.textContent='Repair hull #'+claimedShip.shipNum+' · '+h.cost+' ◆';
- startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Resume stage '+h.stage:'Start Game';
+ startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Continue expedition — Level '+h.stage:'New game — Level 1';
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
  document.body.dataset.tier=claimedShip.color;
  const n=h.disabled?1:h.saved?h.stage:1,sector=stageAt(n);
@@ -134,7 +134,7 @@ function paintHull(){
  const roles={scout:'flanking scouts',rock:'asteroids',shooter:'ranged shooters',diver:'divers',interceptor:'interceptors',gunship:'gunships',drone:'drones'};
  const foes=[...new Set(sector.pool.map(item=>roles[item[2]]||item[2]))];
  const intel=document.getElementById('mission-intel');
- if(intel)intel.textContent=(h.disabled?'Loaner':h.saved?'Resume':'Launch')+' · Stage '+n+' · '+sector.name+'\nThreats · '+foes.join(', ')+(sector.hazard==='core'?(n===3?' · gravity well':' · moving black hole'):sector.hazard==='burn'?' · solar flare':'')+'\n'+(n===next?'Boss on this stage':'Next boss · Stage '+next)+' · '+(encounters?encounterAt(next,true):BOSSES[stageAt(next).boss]).name+(h.disabled&&h.saved?'\nRepair to resume stage '+h.stage+'.':'');
+ if(intel)intel.textContent=(h.disabled?'Loaner':h.saved?'Saved checkpoint':'No saved checkpoint')+' · Stage '+n+' · '+sector.name+'\nThreats · '+foes.join(', ')+(sector.hazard==='core'?(n===3?' · gravity well':' · moving black hole'):sector.hazard==='burn'?' · solar flare':'')+'\n'+(n===next?'Boss on this stage':'Next boss · Stage '+next)+' · '+(encounters?encounterAt(next,true):BOSSES[stageAt(next).boss]).name+(h.disabled&&h.saved?'\nRepair to resume stage '+h.stage+'.':'');
  if(encounters&&intel)intel.textContent+='\n'+encounterAt(n).name+' guards this stage. Repair disabled hulls with banked shards.';
  if(h.destroyed){
   result.textContent='Hull destroyed · Choose a ship or roll again';

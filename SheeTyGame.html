@@ -126,12 +126,12 @@
     <p id="sale-status" role="status"></p>
     <form method="dialog"><button>Back to hangar</button></form>
   </dialog>
-  <dialog id="launchChoice" class="abyss-sheet" aria-label="Select flight">
-    <h2>Start game</h2>
-    <p>New Game erases this ship’s checkpoint and starts at stage 1. You keep your level, gear and banked shards.</p>
+  <dialog id="launchChoice" class="abyss-sheet" aria-labelledby="saveState" aria-describedby="launchDetail">
+    <h2 id="saveState">Expedition</h2>
+    <p id="launchDetail"></p>
     <form method="dialog">
-      <button id="resumeStage" class="primary" value="resume">Resume</button>
-      <button value="fresh">New Game</button>
+      <button id="resumeStage" class="primary" value="resume" autofocus>Continue expedition</button>
+      <button value="fresh">New game — Level 1</button>
       <button value="cancel">Cancel</button>
     </form>
   </dialog>

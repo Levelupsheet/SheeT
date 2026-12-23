@@ -81,6 +81,7 @@ test('ship tap, disabled hull selection, repair and XP progress',async()=>{
  assert.equal(element('repair').hidden,true);
  assert.equal(element('bank').textContent,'◆ 270');
  assert.equal(element('startButton').dataset.checkpoint,'3');
+ assert.equal(element('startButton').textContent,'Continue expedition — Level 3');
  // Old server: no warps field, no shop.
  assert.equal(element('warp-shop').hidden,true);
  // Warp shop: buy with banked shards, refusals are shown, the cap disables it.
