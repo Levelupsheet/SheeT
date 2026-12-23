@@ -140,7 +140,7 @@ function paintHull(){
   result.textContent='Hull destroyed · Choose a ship or roll again';
   station.textContent='Inventory station · Supplies & SP';
   startButton.dataset.checkpoint='';
-  document.getElementById('repair-info').textContent='This wreck cannot be repaired. Choose another ship or roll a free replacement.';
+  document.getElementById('repair-info').textContent='This wreck cannot be repaired. Choose another ship or roll a free replacement'+(h.saved&&h.stage>1?': it continues your expedition at Level '+h.stage+'.':'.');
   repairButton.hidden=repairButton.disabled=true;
   if(intel)intel.textContent='Banked shards and your other ships are safe.';
  }
@@ -595,7 +595,7 @@ export function displayUserClaims(claims) {
     button.addEventListener('click',async()=>{
       if(saving||pendingRespin)return;
       if(h?.destroyed){
-        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new level 1 ship. '+odds(),'Replace for free')||saving)return;
+        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new hull. '+(h.saved&&h.stage>1?'It continues your expedition at Level '+h.stage+'. ':'')+'Hull level and gear start fresh. '+odds(),'Replace for free')||saving)return;
         if(fleet.open)fleet.close();
         saving=true;startButton.disabled=true;
         let message='';

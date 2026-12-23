@@ -288,7 +288,8 @@ export async function startFlight(fresh=false,joined=null){
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
-  const stats={destroyed:!!state.encounter&&!state.encounter.repairable&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest||onlineGuest),onlineGuest,modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  // A singularity takes the hull itself (state.collapse); the server marks it destroyed.
+  const stats={destroyed:(!!state.collapse||!!state.encounter&&!state.encounter.repairable)&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest||onlineGuest),onlineGuest,modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
