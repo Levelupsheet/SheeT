@@ -1296,3 +1296,32 @@ html body #startScreen h1{letter-spacing:-.045em!important;background:linear-gra
 @keyframes gateLight{to{filter:brightness(1.24) drop-shadow(0 0 12px #25fbd6)}}
 .hull-reel{position:fixed;inset:0;z-index:2147483647;background:radial-gradient(ellipse 40% 28%,#204a66,#020918ed);display:grid;align-content:center;justify-items:center;gap:25px;pointer-events:all;color:#b2ffff;font:800 16px system-ui;letter-spacing:.16em;text-transform:uppercase}
 .hull-reel img{width:min(44vw,240px);height:min(36vh,216px);object-fit:contain;filter:drop-shadow(0 0 19px #60cfffab)}
+
+/* The flight renderer reads #slot's live bounds for the turntable. Keep
+   the same controls and focus order when the deck moves beside dispatch. */
+@media (pointer:fine) and (min-width:1100px) and (min-height:680px) {
+  html body #startScreen:not([style*="display: none"]):not([hidden]):not(:has(.run-results)) {
+    display:grid!important;
+    grid-template-columns:min(52vw, 105dvh, 1080px) min(39vw, 480px);
+    grid-auto-rows:max-content;
+    place-content:safe center!important;
+    justify-items:center;
+    gap:clamp(5px, .9dvh, 12px) clamp(24px, 3vw, 72px)!important;
+  }
+  html body #startScreen > :not(#holo-bay, #build-tag) {grid-column:2}
+  html body #startScreen #holo-bay {
+    grid-area:1 / 1 / span 14;
+    align-self:center;
+    width:100%!important;
+    max-width:none!important;
+    margin:0;
+    padding:clamp(30px, 5dvh, 56px) 12px 18px;
+  }
+  html body #startScreen #holo-bay #slot {
+    width:min(42vw, 84dvh, 870px)!important;
+    max-height:none;
+    height:min(23vw, 46dvh, 476px)!important;
+  }
+  html body #startScreen #holo-bay .holo-rot {top:46%}
+  html body #startScreen #holo-chip {font-size:13px;letter-spacing:.14em}
+}

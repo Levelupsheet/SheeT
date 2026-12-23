@@ -30,7 +30,7 @@ export function createHud(){
    chipKey=key;chips.clear();el.effects.replaceChildren();
    for(const c of list){
     const chip=document.createElement('div');chip.className='hud-chip';chip.style.setProperty('--c',POWERUP_INFO[c.kind].color);
-    const img=document.createElement('img');img.src='/Sprites/'+POWERUP_ART[c.kind];img.alt='';
+    const img=document.createElement('img');img.src=POWERUP_ART[c.kind];img.alt='';
     const label=document.createElement('span');const bar=document.createElement('i');
     chip.title=c.kind==='time'?'Time dilation · slower clock and hostile motion':POWERUP_INFO[c.kind].name;chip.append(img,label,bar);el.effects.append(chip);chips.set(c.kind,{chip,label,bar});
    }

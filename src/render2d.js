@@ -63,7 +63,7 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   ctx.drawImage(shardArt(),c.x+c.width/2-r,c.y+c.height/2-r,2*r,2*r);
  }
  for(const e of state.enemies||[])draw(ctx,'/Sprites/'+e.asset,e.x,e.y,e.width,e.height);
- for(const u of state.powerups||[])draw(ctx,'/Sprites/'+(POWERUP_ART[u.kind]||POWERUP_ART.ammo),u.x,u.y,u.width,u.height);
+ for(const u of state.powerups||[])draw(ctx,(POWERUP_ART[u.kind]||POWERUP_ART.ammo),u.x,u.y,u.width,u.height);
  for(const b of state.bullets||[]){
   if(!b.kind||b.kind==='blaster'){ctx.drawImage(tracerArt(),b.x+b.width/2-24,b.y+b.height/2-32,48,80);continue;}
   ctx.fillStyle=hex(weaponColor(b.kind,b.level)[1]);if(b.kind==='plasma'){ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,b.width/2,0,Math.PI*2);ctx.fill();}else ctx.fillRect(b.x,b.y,b.width,b.height);}

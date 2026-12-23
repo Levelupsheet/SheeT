@@ -39,13 +39,13 @@ $('open-settings')?.addEventListener('click',()=>{paint();hapticSupport();openSh
 // Flight manual and briefing
 function card(kind){
  const info=POWERUP_INFO[kind],item=document.createElement('div');item.className='codex-card';item.style.setProperty('--c',info.color);
- const img=document.createElement('img');img.src='/Sprites/'+POWERUP_ART[kind];img.alt='';img.loading='lazy';
+ const img=document.createElement('img');img.src=POWERUP_ART[kind];img.alt='';img.loading='lazy';
  const text=document.createElement('div');const name=document.createElement('b');name.textContent=info.name;const body=document.createElement('p');body.textContent=info.text;
  text.append(name,body);item.append(img,text);return item;
 }
 const grid=$('codex-grid');if(grid)grid.replaceChildren(...Object.keys(POWERUP_INFO).map(card));
 const brief=$('briefing-powerups');
-if(brief)brief.replaceChildren(...Object.keys(POWERUP_INFO).map(kind=>{const i=document.createElement('img');i.src='/Sprites/'+POWERUP_ART[kind];i.alt=POWERUP_INFO[kind].name;i.title=POWERUP_INFO[kind].name;i.loading='lazy';return i;}));
+if(brief)brief.replaceChildren(...Object.keys(POWERUP_INFO).map(kind=>{const i=document.createElement('img');i.src=POWERUP_ART[kind];i.alt=POWERUP_INFO[kind].name;i.title=POWERUP_INFO[kind].name;i.loading='lazy';return i;}));
 $('open-codex')?.addEventListener('click',()=>openSheet('codexSheet'));
 // Device records
 export function paintRecords(){

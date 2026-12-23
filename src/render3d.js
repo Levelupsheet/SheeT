@@ -1,3 +1,4 @@
+import {autoPressure} from './auto-pressure.js';
 import {flightOptics,flightProbe} from './flight-optics.js';
 import {spriteBatch} from './sprite-batch.js';
 import {warpHaze,warpLanes} from './warp-lanes.js';
@@ -72,7 +73,8 @@ function build(renderer, canvas, host) {
   let launchAt = 0;
   // Graphics quality: 'saver' limits resolution and particles. 'auto' starts sharp
   // and steps the resolution down only if this device cannot hold a steady frame rate.
-  let reducedLayers=false,headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1, pace = 1 / 60, strain = 0;
+  let reducedLayers=false,headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1;
+  const pressure=autoPressure(COARSE);
   const api = { active: true, frame, idle, toGame,
     projectGate(x,y){
       const rect=renderer.domElement.getBoundingClientRect();
@@ -83,11 +85,11 @@ function build(renderer, canvas, host) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.
       if(scale!==1||lightweight)api.setQuality(quality);
-      reducedLayers=false;strain=overload=headroom=0;pace=1/60;
+      reducedLayers=false;overload=headroom=0;pressure.reset();
       last=paceAt=0;flightClock=performance.now();dirty=true;
       if(api.active&&running)resize(width,height);
     },
-    setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
+    setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; pressure.reset(); cssW = 0; } };
   const pixelRatio = () => Math.min(Math.sqrt(flightCeiling(quality,COARSE)/Math.max(1,cssW*cssH)),flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale));
   let refit=false, fittedDpr=0;
   function fitBuffer(){
@@ -117,16 +119,12 @@ function build(renderer, canvas, host) {
       if(scale>=.8)document.body.classList.remove('abyss-strained');
       if(Math.abs(pixelRatio()-before)>.02)refit=true;
     }
-    pace += (dt - pace) * Math.min(1, dt * 3);
-    // A phone sustaining a 30 Hz cadence should not lose half its linear resolution.
-    strain = pace > 1 / (COARSE?28:42) ? strain + dt : Math.max(0, strain - dt * 2);
-    // On desktop, shed expensive transparent layers and the full-screen
-    // warp shader before reducing resolution on ships and projectiles.
-    if(!reducedLayers&&strain>(COARSE?.6:.28)){
-      reducedLayers=true;headroom=strain=0;pace=1/60;return;
+    const factor=pressure.sample(dt,reducedLayers);
+    if(factor===0){
+      reducedLayers=true;headroom=0;return;
     }
-    if (strain > (!COARSE && pace > .055 ? .4 : 1) && scale > .5) {
-      headroom=0; const before = pixelRatio(); scale = Math.max(.5, scale * (pace > .055 ? .65 : .78)); strain = 0; pace = 1 / 60;
+    if(factor<1 && scale>.5){
+      headroom=0;const before=pixelRatio();scale=Math.max(.5,scale*factor);
       // Reallocating the drawing buffer is costly: only when the ratio really changes.
       if(scale<.72)document.body.classList.add('abyss-strained');
       if (Math.abs(pixelRatio() - before) > .02) refit = true;
@@ -182,7 +180,7 @@ function build(renderer, canvas, host) {
   }
   function spritePath(source) {
     if (!source) return '';
-    if (source.startsWith('/Sprites/') || source.startsWith('/Levels/')) return source;
+    if (source.startsWith('data:image/svg+xml,') || source.startsWith('/Sprites/') || source.startsWith('/Levels/')) return source;
     try { return new URL(source, location.href).pathname; } catch { return String(source); }
   }
   // Sprites are drawn small, so keep GPU memory low by resampling large originals.
@@ -1403,15 +1401,17 @@ function build(renderer, canvas, host) {
     sync(state.powerups, pickups, item => {
       const mesh = ships.take(), halo = glows.take(), color = new THREE.Color(POWERUP_INFO[item.kind]?.color || '#4ab8ff').getHex();
       halo.material.color.set(color);
-      return { mesh, halo, cx: 0, cy: 0, color, sprite: sprite('/Sprites/' + (POWERUP_ART[item.kind] || POWERUP_ART.ammo), 128) };
+      return { mesh, halo, cx: 0, cy: 0, color, sprite: sprite((POWERUP_ART[item.kind] || POWERUP_ART.ammo), 128) };
     }, (r, u) => {
       r.cx = u.x + u.width / 2; r.cy = u.y + u.height / 2;
       const size = u.width * 1.25;
       const fit = fitHull(r.sprite, size, size, false);
       r.mesh.position.set(gx(r.cx), gy(r.cy), 0); r.mesh.scale.set(fit.width, fit.height, size * .22);
-      r.mesh.rotation.set(.35 * Math.sin(clock * 2.2), clock * 2.6, 0);
-      aimShip(r.mesh, r.sprite, rimColor, .12 + .12 * Math.sin(clock * 6));
-      r.halo.position.set(gx(r.cx), gy(r.cy), -6); r.halo.scale.setScalar(size * (2.6 + .4 * Math.sin(clock * 5)));
+      // Rock the face toward the pilot. Full rotations hide the glyph edge-on.
+      const motion=reduced.matches ? 0 : 1;
+      r.mesh.rotation.set(motion*.16*Math.sin(clock*2.2),motion*.32*Math.sin(clock*2.6),0);
+      aimShip(r.mesh,r.sprite,rimColor.setHex(r.color),.02);
+      r.halo.position.set(gx(r.cx), gy(r.cy), -6); r.halo.scale.setScalar(size * (2.1 + motion * .2 * Math.sin(clock * 3)));
     }, (r, silent) => {
       ships.give(r.mesh); glows.give(r.halo);
       if (!silent && inside(r) && r.cy < PH - 6) { ring(gx(r.cx), gy(r.cy), 14, 130, r.color, .55); spray(gx(r.cx), gy(r.cy), 22, 260, r.color, 8, .7); }
