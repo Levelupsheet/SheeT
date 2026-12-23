@@ -21,7 +21,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  loot.append(el('span','run-loot-label',stats.guest&&!stats.onlineGuest?'Shards collected':kept?'Shards banked':'Shards lost'));
  const lootValue=el('strong','run-loot-value',(kept?'+':'')+fmt(stats.guest||kept?stats.loot:(stats.lootLost??stats.loot)));loot.append(lootValue);
  card.append(loot);
- if(stats.destroyed&&!stats.guest&&outcome==='death')card.append(el('p','run-records','The singularity took this hull and everything aboard. Roll a free replacement in the hangar: it continues from your saved level.'));
+ if(stats.destroyed&&!stats.guest&&outcome==='death')card.append(el('p','run-records','The singularity took this hull and everything aboard. Roll a free replacement in the hangar, then continue on this level or start a new game at Level 1.'));
  if(outcome==='timeout'&&stats.lootLost)card.append(el('p','run-records','Unsecured boss shards lost · '+fmt(stats.lootLost)));
  const metrics=el('div','run-metrics');
  const metric=(label,value,id)=>{const m=el('div');m.append(el('span','',label));const b=el('b','',value);if(id)b.id=id;m.append(b);metrics.append(m);};
