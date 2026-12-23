@@ -385,11 +385,18 @@ async function spinSlotMachine() {
 
 async function animateRoll(){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const frame=document.createElement('img');frame.alt='Rolling ship';slot.replaceChildren(frame);
+ const reel=document.createElement('div')
+ reel.className='hull-reel';reel.setAttribute('role','status')
+ const frame=document.createElement('img'),label=document.createElement('strong')
+ frame.alt='Rolling ship';reel.append(frame,label);document.body.append(reel)
+ try{
  for(let i=0;i<24;i++){
-  frame.src=getRandomShip().image;
+  const roll=getRandomShip()
+  frame.src=roll.image;label.textContent=roll.rarity+' · HULL #'+roll.shipNum
+  frame.animate?.([{transform:'translateY(-18%)',opacity:.4},{transform:'none',opacity:1}],90)
   await new Promise(resolve=>setTimeout(resolve,45+Math.max(0,i-16)*14));
  }
+ }finally{reel.remove?.()}
 }
 
 function setBalance(balance){

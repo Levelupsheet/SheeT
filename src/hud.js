@@ -76,7 +76,7 @@ export function createHud(){
     const core=s.core,player=s.player;
     const nearby=core&&Math.hypot(core.x-player.x-player.width/2,core.y-player.y-player.height/2)<core.radius+95;
     const message=nearby?'Gravity · Steer outward':s.boss?.kind==='graviton'?
-     (warning?.mode==='ring'?'Pulse · dodge':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
+     (warning?.mode==='ring'?'Pulse · align with gap':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
      warning?.lanes?.length?'Dodge marked lanes':warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message&&!nearby||waiting[e.phase]){

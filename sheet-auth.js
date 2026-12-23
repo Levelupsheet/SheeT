@@ -107,7 +107,7 @@ export function abyssIdentity(config=managedIdentity(),request=fetch){
         const body=await readJson(req);
         if(!body)return reply(res,400,{error:'Invalid input'});
         const response=await exchange('abyss-authority','POST',body,session);
-        if(['input','wing','watch','planet'].includes(body.action)&&response.arrayBuffer)return await flightResponse(req,res,response);
+        if(['input','wing','watch','planet','sortie'].includes(body.action)&&response.arrayBuffer)return await flightResponse(req,res,response);
         return reply(res,response.status,await response.json());
       }
       if(path==='/api/sheet/practice')return reply(res,410,{error:'Score submission retired'});

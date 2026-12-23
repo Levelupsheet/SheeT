@@ -88,7 +88,7 @@ function build(renderer, canvas, host) {
       if(api.active&&running)resize(width,height);
     },
     setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; strain = 0; pace = 1 / 60; cssW = 0; } };
-  const pixelRatio = () => flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale);
+  const pixelRatio = () => Math.min(Math.sqrt(2600000/Math.max(1,cssW*cssH)),flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale));
   let refit=false, fittedDpr=0;
   function fitBuffer(){
     // Changing pixel ratio and size separately allocates two framebuffers per change.
@@ -892,8 +892,23 @@ function build(renderer, canvas, host) {
     }
   });
   const engines = [glowMesh(driveTexture),glowMesh(driveTexture)]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
+  const tide=new THREE.Mesh(new THREE.RingGeometry(.96,1,96),additive(new THREE.MeshBasicMaterial({color:0xffaa56,side:THREE.DoubleSide})))
+  const tideGap={value:0}
+  tide.material.onBeforeCompile=shader=>{
+    shader.uniforms.tideGap=tideGap
+    shader.fragmentShader='uniform float tideGap;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+      '#include <clipping_planes_fragment>\n if (abs(vUv.x*2.-1.)<tideGap) discard;')
+  }
+  tide.material.defines={USE_UV:''}
+  world.add(tide);tide.visible=false
+  const scan=softTexture((c,n)=>{
+   const g=c.createLinearGradient(0,0,n,0)
+   for(const [x,v] of [[0,'#ff7a28'],[.06,'#ff450022'],[.49,'#ff5300aa'],[.5,'#ffffff'],[.51,'#ff5300aa'],[.94,'#ff450022'],[1,'#ff7a28']])g.addColorStop(x,v)
+   c.fillStyle=g;c.fillRect(0,0,n,n)
+   for(let i=0;i<n;i+=12){c.fillStyle='#ffeaaa';c.fillRect(0,i,n*.09,3);c.fillRect(.91*n,i,n*.09,3)}
+  },256)
   const warnings=[0,1].map(()=>{
-    const marker=new THREE.Mesh(new THREE.PlaneGeometry(70,1280),new THREE.MeshBasicMaterial({color:0xff6b22,transparent:true,opacity:.32,depthWrite:false}));
+    const marker=new THREE.Mesh(new THREE.PlaneGeometry(70,1280),new THREE.MeshBasicMaterial({map:scan,color:0xffffff,transparent:true,opacity:.32,depthWrite:false}));
     world.add(marker);marker.visible=false;return marker;
   });
   const satellites=Array.from({length:7},()=>{
@@ -961,7 +976,8 @@ function build(renderer, canvas, host) {
 
   // ---------- state ----------
   let PW = 390, PH = 700, cssW = 0, cssH = 0, cssLeft = -1, cssTop = -1;
-  const gx = x => x - PW / 2, gy = y => PH / 2 - y;
+  let spread=1;
+  const gx = x => (x - PW / 2)*spread, gy = y => PH / 2 - y;
   const base = { distance: 1000, targetY: 0 };
   const target = new THREE.Vector3(), rimColor = new THREE.Color(0xff9a4a);
   let last = 0, clock = 0, travel = 0, shake = 0, warp = 0, stage = 0, lastFrame = 0, running = false, loop = 0;
@@ -971,6 +987,7 @@ function build(renderer, canvas, host) {
   let bossState = null, showcaseShip = null;
 
   function fitCamera(width, height) {
+    spread=running&&width>height?Math.min(2.75,width/height*1.55):1;
     camera.aspect = width / height; camera.fov = FOV; camera.updateProjectionMatrix();
     const corner = new THREE.Vector3();
     const pose = (distance, targetY) => {
@@ -993,7 +1010,7 @@ function build(renderer, canvas, host) {
     let lo = 50, hi = 20000;
     for (let i = 0; i < 26; i++) {
       const mid = (lo + hi) / 2; settle(mid);
-      const fits = Math.abs(edge(PW / 2, -PH / 2).x) <= .97 && edge(0, PH / 2).y <= top && Math.abs(edge(PW / 2, PH / 2).x) <= .97;
+      const fits = Math.abs(edge(PW*spread / 2, -PH / 2).x) <= .97 && edge(0, PH / 2).y <= top && Math.abs(edge(PW*spread / 2, PH / 2).x) <= .97;
       if (fits) hi = mid; else lo = mid;
     }
     base.distance = hi; base.targetY = settle(hi);
@@ -1056,7 +1073,7 @@ function build(renderer, canvas, host) {
     if (!api.active || !running) return null;
     const point = toWorld(clientX, clientY);
     if (!point) return null;
-    return { x: Math.max(0, Math.min(PW, point.x + PW / 2)), y: Math.max(0, Math.min(PH, PH / 2 - point.y)) };
+    return { x: Math.max(0, Math.min(PW, point.x/spread + PW / 2)), y: Math.max(0, Math.min(PH, PH / 2 - point.y)) };
   }
 
   // ---------- entity bookkeeping ----------
@@ -1368,8 +1385,18 @@ function build(renderer, canvas, host) {
     });
     sync(state.enemyBullets,hostile,()=>({cx:0,cy:0,fresh:true}),(r,b)=>{
       const cx=b.x+b.width/2,cy=b.y+b.height/2;
-      const angle=Math.atan2(-(b.vy||cy-r.cy),b.vx||cx-r.cx)-Math.PI/2;
+      const angle=Math.atan2(-(b.vy||cy-r.cy),(b.vx??cx-r.cx)*spread)-Math.PI/2;
       r.cx=cx;r.cy=cy;r.fresh=false;
+      if(state.boss){
+        // Twin ion wakes follow the actual projected path, including widescreen banking.
+        const ax=Math.cos(angle),ay=Math.sin(angle)
+        const halo=state.boss.major?0xff61dc:0xffac62
+        const speed=Math.hypot((b.vx||0)*spread,b.vy||0)
+        const extent=Math.min(130,62+speed*3)
+        for(const side of [-1,1]){
+          lances.add(gx(cx)+ay*25+ax*side*5,gy(cy)-ax*25+ay*side*5,1,12,extent,halo,angle)
+        }
+      }
       lances.add(gx(cx),gy(cy),2,36,82,0xffffff,angle);
     },r=>{if(inside(r)&&r.cy<PH-4)spray(gx(r.cx),gy(r.cy),8,200,0xff6ad8,6,.3);});
     for(const batch of shotBatches)batch.finish();
@@ -1401,14 +1428,23 @@ function build(renderer, canvas, host) {
       m.material.color.setHex(field?(b.open?0x44ffdb:b.guarded?0xb989ff:0xff9442):seg&&!b.echo?0x78cdff:0xffbf67);
       m.scale.setScalar(r);
     }
+    const pulse=b?.pulse,age=state.tick-pulse?.at
+    tide.visible=!!pulse&&pulse.mode==='ring'&&age>=0&&age<=92
+    if(tide.visible){
+      tide.position.set(gx(b.x+b.width/2),gy(b.y+b.height/2),1)
+      const r=132+age*10
+      tideGap.value=79/r
+      tide.scale.set(r*spread,r,1)
+    }
+    if(state.collapse){playerShip.scale.multiplyScalar(1-state.collapse);playerShip.rotation.z+=state.collapse*9}
     for(let i=0;i<warnings.length;i++){
-      const x=b?.warning?.lanes[i],m=warnings[i];m.visible=Number.isFinite(x);
+      const live=pulse?.mode==="well"&&age>=0&&age<48;const x=(live?pulse:b?.warning)?.lanes[i],m=warnings[i];m.scale.x=spread*(live?90/70:1);m.visible=Number.isFinite(x);
       if(m.visible){
        // Start a well's column at the disk. A beam drawn across the event
        // horizon would hide both the silhouette and the pilot's aim point.
        const top=b.kind==='graviton'?Math.max(0,b.y+b.height*.83-120):0;
        m.scale.y=1-top/1280;m.position.set(gx(x),gy((1280+top)/2),-4);
-       m.material.opacity=reduced.matches?.36:.28+.09*Math.sin(clock*11);}
+       m.material.opacity=live?1:reduced.matches?.56:.52+.19*Math.sin(clock*11);}
     }
     if (b) {
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -1463,7 +1499,7 @@ function build(renderer, canvas, host) {
       const offset=core.radius*.38/Math.max(1,camera.position.z);
       coreRing.position.set(gx(core.x),gy(core.y),0);
       coreRing.position.lerp(camera.position,-offset);
-      coreRing.scale.set(core.radius,core.radius,core.radius*.2);
+      coreRing.scale.set(core.radius*spread,core.radius,core.radius*.2);
     } else coreRing.visible = false;
     if (Number.isFinite(state.burnX)) {
       burnWall.visible = true; burnWall.material.uniforms.clock.value = clock;
@@ -1495,7 +1531,7 @@ function build(renderer, canvas, host) {
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
-    for(const m of warnings)m.visible=false;
+    tide.visible=false;for(const m of warnings)m.visible=false;
     approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
   }
   // Menu: turn the chosen ship in 3D inside its frame.
@@ -1547,7 +1583,7 @@ function build(renderer, canvas, host) {
         const yaw = padYaw * (1 - k);
         // A broad delta wing can overhang the chip at quarter turn.
         // Keep its rotating silhouette inside the desktop slot.
-        const clearance = cssW>=900 ? Math.min(1, r.height*.85/Math.max(fit.bodyW,fit.bodyH)) : 1;
+        const clearance = cssW>=900 ? Math.min(1, r.height*.85/Math.max(fit.bodyW,fit.bodyH)) : .64;
         playerShip.visible = record.ready && k < 1;
         playerShip.position.set(center.x, center.y + span * (cssW>=900?0:.035) + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
         playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16).multiplyScalar(clearance);

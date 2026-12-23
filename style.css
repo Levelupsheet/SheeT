@@ -1263,10 +1263,10 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 #hud-timer.dilated:not(.low){filter:drop-shadow(0 0 5px #36ffb86b);color:#95ffd6}
 
 /* Flight shortcuts stay outside the steering and fire targets. */
-.race-gate:not([hidden]){position:fixed;pointer-events:none;z-index:180;top:31%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;color:#d7ffff;font:800 clamp(11px,2.8vw,15px) system-ui;letter-spacing:.08em;background:linear-gradient(90deg,transparent,#090b29ed 14% 86%,transparent);padding:10px 32px;border-block:1px solid #879fff9c}
+.race-gate:not([hidden]){position:fixed;pointer-events:none;z-index:180;top:24%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;color:#d7ffff;font:800 clamp(11px,2.8vw,15px) system-ui;letter-spacing:.08em;background:linear-gradient(90deg,transparent,#090b29ed 14% 86%,transparent);padding:10px 32px;border-block:1px solid #879fff9c}
 .race-gate:not(.danger)::after{display:block;content:"Fly in to race · Steer away to fight";font:500 12px system-ui;letter-spacing:.015em;margin-top:4px}
 .race-gate.danger{color:#ffb48b;border-color:#ef7342}
-.rift{position:fixed;pointer-events:none;z-index:5;transform:translate(-50%,-50%);animation:riftSpin 4s linear infinite}
+.rift{position:fixed;pointer-events:none;z-index:5;transform:translate(-50%,-50%);animation:gateLight 1.3s alternate ease-in-out infinite}
 @keyframes riftSpin{to{transform:translate(-50%,-50%) rotate(-360deg)}}
 @media(prefers-reduced-motion:reduce){.rift{animation:none}}
 .race-tunnel,.race-tunnel canvas{position:fixed;inset:0;width:100%;height:100%;background:#06071b}
@@ -1292,3 +1292,7 @@ html body #startScreen h1{letter-spacing:-.045em!important;background:linear-gra
 @media (min-width:900px) and (min-height:700px){
  html body #startScreen #holo-bay #slot{height:clamp(156px,23dvh,240px)!important}
 }
+
+@keyframes gateLight{to{filter:brightness(1.24) drop-shadow(0 0 12px #25fbd6)}}
+.hull-reel{position:fixed;inset:0;z-index:2147483647;background:radial-gradient(ellipse 40% 28%,#204a66,#020918ed);display:grid;align-content:center;justify-items:center;gap:25px;pointer-events:all;color:#b2ffff;font:800 16px system-ui;letter-spacing:.16em;text-transform:uppercase}
+.hull-reel img{width:min(44vw,240px);height:min(36vh,216px);object-fit:contain;filter:drop-shadow(0 0 19px #60cfffab)}

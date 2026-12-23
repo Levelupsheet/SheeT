@@ -43,11 +43,12 @@ export async function recoverVisit(fresh=false){
  }
 }
 export async function takeOff(session,ship,stage,loadout,rise,prepare){
- const info={action:'planet',runId:session.state.runId,stage};
+ const info={action:session.state.coop?'sortie':'planet',runId:session.state.runId,stage};
  if(info.runId){
   remember(info);
   try{
    const confirmed=await send({...info,op:'land',loadout});
+   if(confirmed.space){remember(null);return confirmed.space;}
    ship=missionHull(confirmed.ship,session.state);
   }
   catch(error){
@@ -63,13 +64,14 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
  return new Promise((resolve,reject)=>{
   const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
+  if(info.action==='sortie')url.searchParams.set('wing','1')
   if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
   if(import.meta.env?.VITE_ABYSS_RETURN_V4!=='0')url.searchParams.set('return','4');
   if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   url.searchParams.set('graphics',settings.quality);
   frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
-  let settled=false;
+  let settled=false,prepared=false;
   async function ready(ticket){
    if(typeof ticket!=='string'||ticket.length>80)return;
    let ok=true;
@@ -78,13 +80,18 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
     if(settled)return;
     // Recovery may open from a different hangar selection.
     if(!prepare)await loadShipImage(new Image(),shipSprite(ship));
-    if(!settled)prepare?.();
+    if(!settled){prepare?.();prepared=true;}
    }catch{ok=false;}
    if(!settled)frame.contentWindow.postMessage({type:'k9-prepared',ticket,ok},location.origin);
   }
   function close(space,error){
    if(settled)return;
-   settled=true;clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();
+   settled=true;clearTimeout(timer);window.removeEventListener('message',receive);
+   if(prepared&&!error&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    frame.style.pointerEvents='none'
+    const fade=frame.animate([{opacity:1},{opacity:0}],{duration:620,fill:'forwards'})
+    fade.finished.then(()=>frame.remove(),()=>frame.remove())
+   }else frame.remove();
    if(error){reject(error);return;}
    remember(null);playExtractDone();resolve(space);
   }
@@ -217,6 +224,13 @@ export function routes({land,advance,returnedStage,holding}){
   pause(s){motion?.pause();clock.update(performance.now(),s,true,true);hide();},
   update(s,solo,paused,now,reserved=false){
    const e=s.encounter;
+   if(s.touring&&s.wing&&e?.phase==='choice'&&!s.extract&&s.tick>=e.finishUntil&&!s.trip){
+    if(skipStage===e.cleared){hide();return}
+    stage=e.cleared;orbitOnly=true;prompt.hidden=false;prompt.classList.add('orbit-only')
+    label.textContent='Skip team landing · '+Math.max(0,Math.ceil((e.finishUntil+480-s.tick)/60))+'s'
+    button.setAttribute('aria-label','Skip team landing')
+    return
+   }
    if(enabled&&solo&&e&&!asset&&!checking&&(s.boss||e.phase==='choice')&&blocked!==s.stage)load(s.stage);
    if(e?.finishUntil>s.tick){hide();return;}
    if(enabled&&solo&&e?.phase==='choice'&&!asset&&!paused&&!s.extract&&!document.hidden&&skipStage!==e.cleared){

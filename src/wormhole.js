@@ -14,7 +14,7 @@ export async function recoverRace(){
  try{info=JSON.parse(sessionStorage.getItem(checkpoint));}catch{}
  if(!info?.runId)return;
  try{
-  const reply=await send({action:'planet',runId:info.runId,stage:info.stage,op:'raceExit'});
+  const reply=await send({action:info.action||'planet',runId:info.runId,stage:info.stage,op:'raceExit'});
   remember(null);return reply.space;
  }catch(e){if([401,403,404,409].includes(e.status)){remember(null);return;}throw e;}
 }
@@ -56,7 +56,18 @@ export function wormholeOffer(enter){
    if(!disc.hidden){
     const {x,y}=wormholeGate(s);
     if(!disc.dataset.ready){
-     disc.width=disc.height=768;disc.getContext('2d').drawImage(vortex(),0,0);disc.dataset.ready='1';
+     disc.width=disc.height=768;
+     const ctx=disc.getContext('2d');ctx.translate(384,384)
+     const halo=ctx.createRadialGradient(0,0,0,0,0,280)
+     ;['#ffffff','#9afff9','#08dfcd','#13daef62','#00729700'].forEach((color,i)=>halo.addColorStop(i/4,color))
+     ctx.fillStyle=halo;ctx.fillRect(-300,-300,600,600)
+     for(let i=0;i<4;i++){
+      ctx.lineWidth=9-i;ctx.strokeStyle=i%2?'#00ffdc':'#f7ffff'
+      ctx.setLineDash([62+i*8,15]);ctx.beginPath();ctx.arc(0,0,105+19*i,0,Math.PI*2);ctx.stroke()
+     }
+     ctx.setLineDash([]);ctx.strokeStyle='#063256';ctx.lineWidth=15
+     for(let y=-46;y<=34;y+=40){ctx.beginPath();ctx.moveTo(-46,y+24);ctx.lineTo(0,y);ctx.lineTo(46,y+24);ctx.stroke()}
+     disc.dataset.ready='1';
     }
     function point(x){
      if(stage3d.active)return stage3d.projectGate(x,y);
@@ -64,10 +75,11 @@ export function wormholeOffer(enter){
      return [r.left+v.x+x*v.scale,r.top+v.y+y*v.scale];
     }
     const [left,top]=point(x);
-    Object.assign(disc.style,{left:left+'px',top:top+'px',width:Math.abs(point(x+250)[0]-left)*2+'px'});
+    Object.assign(disc.style,{left:left+'px',top:top+'px',width:Math.min(innerHeight*.6,Math.abs(point(x+250)[0]-left)*2)+'px'});
     const value=(x<360?'◀︎ LEFT':'RIGHT ▶︎')+'  /  WORMHOLE RACE  ·  '+Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s';
     if(gate.textContent!==value)gate.textContent=value;
-    if(touchingGate(s)){disc.hidden=gate.hidden=true;enter();}
+    if(s.coop)gate.textContent=touchingGate(s)?'Hold position · Waiting for wingmate':'BOTH FLY IN TO RACE · '+Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s'
+    else if(touchingGate(s)){disc.hidden=gate.hidden=true;enter();}
    }else if(eligible&&s.core?.sweep){
     gate.hidden=false;
     const warn='DANGER  /  BLACK HOLE '+(s.core.warning?(s.core.side===1?'FROM RIGHT':'FROM LEFT'):'· BREAK AWAY');
@@ -115,7 +127,7 @@ function tunnel(title){
 }
 
 export async function raceTrip(session,hull){
- const s=session.state,info={action:'planet',runId:s.runId,stage:s.stage};
+ const s=session.state,info={action:s.coop?'sortie':'planet',runId:s.runId,stage:s.stage};
  const verified=!!s.runId;
  const request=async(op,extra={})=>{
   for(let attempt=0;;attempt++){
@@ -127,9 +139,13 @@ export async function raceTrip(session,hull){
  frame.title='Quantum SheeT · Wormhole race';frame.className='planet-surface';frame.allow='gamepad; fullscreen';
  let screen=tunnel('Entering the circuit'),seq=0,queue=Promise.resolve(),timer,closed=false;
  const started=performance.now();
+ let grid;
  if(verified){
   remember(info);
-  try{await request('raceStart');}
+  try{
+   grid=await request('raceStart');
+   if(grid.space){screen.close();remember(null);return grid;}
+  }
   catch(e){
    screen.close();
    if(e.status===409){remember(null);return {space:s,finished:false};}
@@ -146,11 +162,13 @@ export async function raceTrip(session,hull){
     try{await queue;}catch{rank=0;}
     await wait(calm()?200:1150);
     if(verified){
-     const result=await request(rank?'raceFinish':'raceExit');
+     let result=await request(rank?'raceFinish':'raceExit');
+     if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}
+     while(result.waiting){await wait(750);result=await request('raceFinish')}
      remember(null);resolve(result);
     }else{
-     endRace(session.sim,!!rank);
-     resolve({finished:!!rank});
+     endRace(session.sim,!!rank,rank);
+     resolve({finished:!!rank,rank});
     }
    }catch(e){reject(e);}
    finally{screen.close();}
@@ -164,7 +182,11 @@ export async function raceTrip(session,hull){
     setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1050-performance.now()+started));
    }else if(event==='drive'&&verified){
     const n=++seq;
-    queue=queue.then(()=>request('raceInput',{seq:n,drive}));
+    queue=queue.then(async()=>{
+     const snapshot=await request('raceInput',{seq:n,drive})
+     if(snapshot.space&&!closed){leave(0);return}
+     if(snapshot.cars&&!closed)frame.contentWindow?.postMessage({type:'wing-grid',snapshot},location.origin)
+    });
     queue.catch(()=>leave(0));
    }else if(event==='finish')leave(rank);
    else if(event==='exit')leave(0);
@@ -172,7 +194,7 @@ export async function raceTrip(session,hull){
   addEventListener('message',message);
   timer=setTimeout(()=>leave(0),45000);
   frame.onerror=()=>leave(0);
-  frame.src='/orbit/quantum.html?'+new URLSearchParams({flight:1,graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
+  frame.src='/orbit/quantum.html?'+new URLSearchParams({...(grid?.ships?{seat:grid.seat,ships:JSON.stringify(grid.ships)}:{}),flight:1,graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
   document.body.append(frame);
  });
 }

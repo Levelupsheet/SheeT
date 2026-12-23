@@ -34,18 +34,18 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  const sp=el('div','run-ledger');
  const spRow=el('div','run-sp');spRow.append(el('span','','SheeT Points'));const points=el('strong','','—');points.id='run-points';spRow.append(points);
  const balanceRow=el('div','run-sp');balanceRow.append(el('span','','SP balance'));const balance=el('strong','','—');balance.id='run-balance';balanceRow.append(balance);
- const id=el('code','',runId||'');id.id='run-id';
+ const id=el('code','',runId||'');id.id='run-id';id.hidden=!!stats.guest;
  const status=el('p','',' ');status.id='run-save-status';status.setAttribute('role','status');
  spRow.hidden=balanceRow.hidden=!receipt;sp.append(spRow,balanceRow,id,status);card.append(sp);
  const actions=el('div','run-actions');
- const again=el('button','primary','Fly again');again.dataset.restart='';again.dataset.action='again';
+ const again=el('button','primary',stats.guest?'Restart game':'Fly again');again.dataset.restart='';again.dataset.action='again';
  const hangar=el('button','','Hangar');hangar.dataset.action='hangar';
  if(stats.onlineGuest){
   const link=el('button','primary','Sign in & save');
   link.onclick=()=>location.assign('/api/sheet/login');
   actions.append(link);
  }
- actions.append(again,hangar);card.append(actions);
+ if(stats.onlineGuest)hangar.hidden=true;actions.append(again,hangar);card.append(actions);
  host.replaceChildren(card);host.hidden=false;
  document.getElementById('startScreen').style.display='none';
  updateFlightReceipt(receipt,runId,stats.onlineGuest?'Sign in to save banked loot and progress to your profile.':stats.guest?'Offline flight · No account rewards.':note);

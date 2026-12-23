@@ -9,6 +9,7 @@ test('paid respin shows Claim Ship and preserves the complete collection without
  const old={shipNum:3,color:'green'},next={shipNum:2,color:'blue'};let selected=old,owned=[old],balance=696,respinCalls=0,selectCalls=0;
  globalThis.document={body:{append:noop},getElementById:element,createElement:kind=>{
   const e=element('new'+nodes.size);
+  if(kind==='div')e.append=image=>{e.firstChild=image};
   if(kind==='dialog')Object.assign(e,{remove:noop,showModal(){this.returnValue='accept';this.onclose();}});
   return e;
  }};
@@ -23,7 +24,9 @@ test('paid respin shows Claim Ship and preserves the complete collection without
   return {ok:true,json:async()=>({signedIn:true,displayName:'Pilot',ship:selected,ownedShips:owned,pointsBalance:balance,rerollsEnabled:true,rerollPrice:50,rewardsEnabled:true})};
  };
  let frames=0;
- element('slot').replaceChildren=image=>{
+ document.body.append=reel=>{
+  if(reel.className!=='hull-reel')return;
+  const image=reel.firstChild;
   if(image?.alt==='Rolling ship')Object.defineProperty(image,'src',{set(value){if(value)frames++;}});
  };
  const module=await import('../src/shipSelector.js');

@@ -109,7 +109,7 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
    const next=await send({action:'claim',runId:state.runId});
    return next.reward;
   },
-  proceed(){if(!state.coop)forward=true;},
+  proceed(){if(!state.coop||state.touring)forward=true;},
   suspend(){done=true;worker?.terminate();worker=null;clearTimeout(timer);},
   stop(){const sendLeave=!done;done=true;worker?.terminate();worker=null;clearTimeout(timer);if(sendLeave)abandon();}
  };

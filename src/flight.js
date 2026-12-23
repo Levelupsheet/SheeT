@@ -1,3 +1,4 @@
+import {settings} from './settings.js';
 import {raceTrip,wormholeOffer} from './wormhole.js';
 // Live flights use only server snapshots.
 import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
@@ -195,7 +196,7 @@ export async function startFlight(fresh=false,joined=null){
  async function land(stage,kit){
   if(flight.done||flight.planet||flight.paused||match.searching?.())return;
   const s=flight.session.state;
-  if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop||s.extract)return;
+  if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop&&s.trip!=='ground'||s.extract)return;
   timing.reset();flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
@@ -204,7 +205,7 @@ export async function startFlight(fresh=false,joined=null){
     resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
     const destination=s.encounter.nextStage||s.stage;
     updateBackground(themeFor(destination),destination);
-    // Submit a single quiet frame under the debrief. Bake the next backdrop
+    // Submit a single quiet frame under the last orbital frame. Bake the next backdrop
     // while the clock is stopped, without running either simulation.
     present({...s,stage:destination,clear:null,departure:0},performance.now());
    });
@@ -215,7 +216,7 @@ export async function startFlight(fresh=false,joined=null){
     recoveredStage=0;
     match=queue();
    }
-   // Refit if the screen moved during the summary. First tick owns input.
+   // Refit if the screen moved during the ascent. First tick owns input.
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();
    const next=guest?s.encounter.nextStage||s.stage:flight.session.state.stage;
@@ -223,14 +224,14 @@ export async function startFlight(fresh=false,joined=null){
   }catch{void finish({...s,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
  }
- const gate=wormholeOffer(async()=>{
+ const enterCircuit=async()=>{
   if(flight.done||flight.paused||flight.planet||controls.extracting()||match.searching?.())return;
   const session=flight.session;
   flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
   match.stop(session.state);session.suspend?.();timing.reset();
   document.body.classList.add('planet-active');audio.playExtractCharge();
   try{
-   const {space,finished}=await raceTrip(session,hull);
+   const {space,finished,rank,teamRank}=await raceTrip(session,hull);
    if(guest)session.resync();
    else{
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined:space,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
@@ -238,11 +239,12 @@ export async function startFlight(fresh=false,joined=null){
    }
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();audio.playExtractDone();
-   hud.toast(finished?'Circuit complete':'Orbit restored','#96ffff',finished?'90% to boss · Finish the wave':'Flight resumed');
+   hud.toast(finished?'Circuit complete':'Orbit restored','#96ffff',finished?'P'+rank+' · '+(105-(teamRank||rank)*15)+'% to boss':'Flight resumed');
    flight.raf=requestAnimationFrame(loop);
   }catch{void finish({...session.state,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
- });
+ };
+ const gate=wormholeOffer(enterCircuit);
  function loop(now){
   if(flight.done||flight.planet)return;
   flight.raf=requestAnimationFrame(loop);
@@ -255,11 +257,13 @@ export async function startFlight(fresh=false,joined=null){
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
   const authoritative=flight.session.state;
+  if(authoritative.trip==='ground'){void land(authoritative.stage,settings.suit==='warden'?'warden':'scout');return}
+  if(authoritative.trip==='race'){void enterCircuit();return}
   feedback(flight.prev,authoritative);flight.prev=authoritative;
   // Set the approach state before the first instrument paint. The server's
   // longer route window must never overlap the four-second descent clock.
   route.update(authoritative,!flight.session.loaner&&!match.searching?.()&&!authoritative.wing,flight.paused,performance.now(),match.reserved?.());
-  gate.update(authoritative,import.meta.env.VITE_ABYSS_PLANET==='1'&&!flight.paused&&!flight.planet&&!flight.session.loaner&&!authoritative.coop&&!match.searching?.()&&!controls.extracting());
+  gate.update(authoritative,import.meta.env.VITE_ABYSS_PLANET==='1'&&!flight.paused&&!flight.planet&&!flight.session.loaner&&(!authoritative.coop||authoritative.touring)&&!match.searching?.()&&!controls.extracting());
   if(!flight.planet)present(v,now);
  }
  async function finish(state,{silent=false}={}){
@@ -315,7 +319,7 @@ export async function startFlight(fresh=false,joined=null){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(cloudGuest()){again.textContent='Fly again';}
+ if(cloudGuest()){again.textContent='Restart game';}
  else if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
   again.hidden=true;
   hangar.textContent=session.mode==='verified'?'Change ship or roll again':'Hangar';
@@ -324,7 +328,7 @@ function wireReport(report,session,state){
   again.hidden=true;hangar.textContent=session.loaner?'Hangar':'Hangar · Repair';
   hangar.focus();
  }
- if(session.mode==='verified'&&state.status==='extracted'&&!session.loaner)again.textContent='Start Game';
+ if(session.mode==='verified'&&state.status==='extracted'&&!session.loaner)again.textContent='Restart game';
  const leave=async start=>{
   again.disabled=hangar.disabled=true;
   if(session.mode==='verified'||state.encounter&&state.status==='death')await refreshAccount();
