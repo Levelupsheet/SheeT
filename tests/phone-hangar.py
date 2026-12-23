@@ -27,15 +27,13 @@ with sync_playwright() as pw:
     assert msg['removeShip']==dict(shipNum=2,color='green')
     rolls.append(msg['requestId'])
     if len(rolls)==1:
+     profile.update(pointsBalance=39,pendingRespin=dict(requestId=msg['requestId'],removeShip=msg['removeShip']))
      return route.fulfill(status=503,json=dict(error='Response lost'))
     assert rolls[0]==rolls[1]
     fresh=dict(shipNum=3,color='purple',progress=dict(level=1,cost=0,damage=0,xp=0,next=250,stage=1,gear=0))
-    profile.update(pointsBalance=39,ownedShips=[pilot,third,fresh])
+    profile.pop('pendingRespin')
+    profile.update(ship=fresh,pointsBalance=39,ownedShips=[pilot,third,fresh])
     return route.fulfill(json=dict(ship=fresh,ownedShips=profile['ownedShips'],pointsBalance=39))
-   if op=='select':
-    assert route.request.post_data_json['ship']==dict(shipNum=3,color='purple')
-    profile.update(ship=profile['ownedShips'][-1])
-    return route.fulfill(json=dict(ship=profile['ship']))
    assert op=='salvageHull'
    fresh=dict(shipNum=2,color='green',progress=dict(level=1,cost=0,damage=0,xp=0,next=250,stage=1,gear=0))
    profile.update(ship=fresh,ownedShips=[fresh])
@@ -65,17 +63,22 @@ with sync_playwright() as pw:
  capture('full-hangar')
  replace.get_by_text('Remove and respin · 50 SP').tap()
  expect(p.locator("#spin-button")).to_have_text("Recover respin",timeout=15000)
+ p.reload()
+ expect(p.locator('#spin-button')).to_have_text('Recover respin')
+ expect(p.locator('#spin-button')).to_be_enabled()
  tap('#slot');tap('#fleet-roll')
  p.locator('.hull-reel img').wait_for()
+ expect(p.locator('.hull-reel strong')).to_have_text('Hull 03')
  capture('rolling')
  p.locator('.hull-reel').wait_for(state='detached')
- tap('#claim-button')
+ assert not p.locator('#claim-button').is_visible()
+ expect(p.locator('#startButton')).to_be_enabled()
  p.locator('body[data-tier="purple"]').wait_for()
  tap('#slot')
  assert p.locator('#fleet-roll').is_disabled()
  assert 'Earn 11 more SP' in p.locator('#roll-odds').text_content()
  capture('insufficient')
- assert actions==['respin','respin','select'] and len(set(rolls))==1
+ assert actions==['respin','respin'] and len(set(rolls))==1
  profile.update(ship=pilot,ownedShips=[pilot])
  h.update(destroyed=True,disabled=True,chrono=False)
  p.reload();p.locator('#salvage-hull').wait_for()
@@ -85,5 +88,5 @@ with sync_playwright() as pw:
  p.locator('#startButton').wait_for()
  capture('replaced')
  print('actions',actions,'native dialogs',dialogs,'errors',errors)
- assert actions==['respin','respin','select','salvageHull'] and not dialogs and not errors
+ assert actions==['respin','respin','salvageHull'] and not dialogs and not errors
  b.close()

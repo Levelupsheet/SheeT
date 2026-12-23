@@ -670,7 +670,6 @@ body.playing #flightHud #healthBarContainer{position:static;display:flex;align-i
 #flight-armor-value{min-width:4ch;text-align:right;font:700 10px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#f7ce9a}
 @media(max-width:350px){body.playing #flightHud .flight-stat{padding:2px 3px;gap:3px}body.playing #flightHud .flight-stat>span{font-size:8px}body.playing #flightHud :is(#timerDisplay,#ammoDisplay){font-size:10px;padding:2px}}
 @media(prefers-reduced-motion:reduce){#flightHud #healthBar{transition:none}}
-#startScreen #claim-button.respin-claim{background:linear-gradient(110deg,#e56c24,#ffc477);border:1px solid #ffd49b;color:#28140c;font-weight:800;min-height:44px;box-shadow:0 0 12px #f19b4750}
 
 /* Full-bleed backdrop and consistent flight navigation. */
 #universe-return{position:fixed;z-index:30;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:1px solid #d89a6288;border-radius:8px;background:#0e0d15b8;color:#ffe1ba;font:700 12px/1 system-ui;text-decoration:none;box-shadow:0 2px 8px #0006}
@@ -1264,11 +1263,12 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 
 /* Flight shortcuts stay outside the steering and fire targets. */
 .race-gate:not([hidden]){position:fixed;pointer-events:none;z-index:180;top:24%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;color:#d7ffff;font:800 clamp(11px,2.8vw,15px) system-ui;letter-spacing:.08em;background:linear-gradient(90deg,transparent,#090b29ed 14% 86%,transparent);padding:10px 32px;border-block:1px solid #879fff9c}
-.race-gate:not(.danger)::after{display:block;content:"Fly in to race · Steer away to fight";font:500 12px system-ui;letter-spacing:.015em;margin-top:4px}
+.race-gate:not(.danger):not([hidden]){left:var(--side);top:clamp(112px,20dvh,200px);padding:5px 9px;text-transform:none;letter-spacing:.01em;font:600 clamp(11px,2.9vw,15px) system-ui;border:0;border-left:2px solid #80ffff;background:linear-gradient(95deg,#060f29d9,#12204077,transparent);text-align:left;text-shadow:0 1px 3px #000}
+.race-gate:not(.danger)::before{display:block;content:"Wormhole";font:850 .88em system-ui;letter-spacing:.21em;text-transform:uppercase;color:#84fff6}
+@media(max-height:490px){.race-gate:not(.danger):not([hidden]){top:70px}}
 .race-gate.danger{color:#ffb48b;border-color:#ef7342}
-.rift{position:fixed;pointer-events:none;z-index:5;transform:translate(-50%,-50%);animation:gateLight 1.3s alternate ease-in-out infinite}
-@keyframes riftSpin{to{transform:translate(-50%,-50%) rotate(-360deg)}}
-@media(prefers-reduced-motion:reduce){.rift{animation:none}}
+.rift{position:fixed;pointer-events:none;z-index:5;transform:translate(-50%,-73.076923%);height:auto;max-width:none}
+.rift[hidden],.race-gate[hidden]{display:none!important}
 .race-tunnel,.race-tunnel canvas{position:fixed;inset:0;width:100%;height:100%;background:#06071b}
 .race-tunnel{z-index:2147483647;color:white;pointer-events:all}
 .race-tunnel div{position:absolute;inset:64% 0 auto;text-align:center;text-shadow:0 2px 12px #000,0 2px 8px #000}
@@ -1293,9 +1293,6 @@ html body #startScreen h1{letter-spacing:-.045em!important;background:linear-gra
  html body #startScreen #holo-bay #slot{height:clamp(156px,23dvh,240px)!important}
 }
 
-@keyframes gateLight{to{filter:brightness(1.24) drop-shadow(0 0 12px #25fbd6)}}
-.hull-reel{position:fixed;inset:0;z-index:2147483647;background:radial-gradient(ellipse 40% 28%,#204a66,#020918ed);display:grid;align-content:center;justify-items:center;gap:25px;pointer-events:all;color:#b2ffff;font:800 16px system-ui;letter-spacing:.16em;text-transform:uppercase}
-.hull-reel img{width:min(44vw,240px);height:min(36vh,216px);object-fit:contain;filter:drop-shadow(0 0 19px #60cfffab)}
 
 /* The flight renderer reads #slot's live bounds for the turntable. Keep
    the same controls and focus order when the deck moves beside dispatch. */

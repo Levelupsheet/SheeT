@@ -114,3 +114,43 @@ test('ship tap, disabled hull selection, repair and XP progress',async()=>{
  assert.deepEqual(warpOffer(0,30,29),{disabled:true,owned:'Owned 0/3 · ◆ 29',reason:'Need 1 more ◆'});
  assert.equal(warpOffer(2,30,30).disabled,false);
 });
+
+test('the first account roll still waits for confirmation, then a reload can recover a paid roll at zero SP',async()=>{
+ const element=mockHangar(),actions=[]
+ const free={shipNum:2,color:'green'},paid={shipNum:1,color:'orange'}
+ const profile={signedIn:true,rulesVersion:RULES_VERSION,rewardsEnabled:true,rerollsEnabled:true,rerollPrice:50,pointsBalance:50,ownedShips:[]}
+ const order=crypto.randomUUID()
+ globalThis.location={search:''}
+ globalThis.matchMedia=()=>({matches:true})
+ globalThis.fetch=async(url,opts)=>{
+  let data=profile
+  if(opts.method==='POST'){
+   const body=JSON.parse(opts.body)
+   actions.push(body)
+   if(body.action==='roll')data={pendingShip:free}
+   if(body.action==='confirm'){
+    profile.ship=free;profile.ownedShips=[free]
+   }
+   if(body.action==='respin')data={ship:paid,ownedShips:[free,paid],pointsBalance:0}
+  }
+  return {ok:true,json:async()=>data}
+ }
+ const game=await import('../src/shipSelector.js?firstAndPending')
+ await new Promise(resolve=>setImmediate(resolve))
+ const spin=element('spin-button'),claim=element('claim-button')
+ await spin.onclick()
+ assert.equal(game.getSelectedShip(),null)
+ assert.equal(claim.style.display,'inline-block')
+ await claim.onclick()
+ assert.equal(game.getSelectedShip().shipNum,2)
+ assert.equal(element('startButton').disabled,false)
+ profile.pendingRespin={requestId:order};profile.pointsBalance=0
+ await game.refreshAccount()
+ assert.equal(spin.textContent,'Recover respin')
+ assert.equal(spin.disabled,false)
+ await spin.onclick()
+ assert.deepEqual(actions,[{action:'roll'},{action:'confirm'},{action:'respin',requestId:order}])
+ assert.equal(game.getSelectedShip().color,'orange')
+ assert.equal(element('startButton').disabled,false)
+ assert.equal(spin.disabled,true)
+})

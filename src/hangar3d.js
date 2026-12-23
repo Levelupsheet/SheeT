@@ -7,6 +7,12 @@ if (stage3d.active) {
     queued=false;
     if (!stage3d.active || document.body.matches('.playing,.planet-active')) { document.body.classList.remove('hangar-3d'); return; }
     resume();
+    const reel = document.querySelector('.hull-reel');
+    if (reel) {
+      const rect = reel.querySelector('.reveal-slot').getBoundingClientRect();
+      stage3d.showcase(reel.dataset.source, rect, reel);
+      return;
+    }
     const slot = document.getElementById('slot'), image = slot?.querySelector('img');
     const rect = image && slot.getClientRects().length ? slot.getBoundingClientRect() : null;
     const shown = Boolean(rect && rect.bottom > 0 && rect.top < window.innerHeight && !document.querySelector('dialog[open]'));

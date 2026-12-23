@@ -1,8 +1,8 @@
+import {drawPortal,primePortal} from './portal-art.js';
 import {settings} from './settings.js';
 import {stage3d} from './render3d.js';
 import {fitFlightViewport} from './render-motion.js';
-import {wormholeGate,touchingGate} from './abyss-simulation.js';
-import {endRace,wormholeOpen} from './abyss-simulation.js';
+import {wormholeGate,touchingGate,endRace,wormholeOpen,TICK_HZ} from './abyss-simulation.js';
 import {send} from './authority-client.js';
 
 const checkpoint='abyss-quantum-return';
@@ -19,7 +19,7 @@ export async function recoverRace(){
  }catch(e){if([401,403,404,409].includes(e.status)){remember(null);return;}throw e;}
 }
 
-// Bake the gas filaments once. The gate and both jumps share the texture.
+// The two full-screen jumps share this larger tunnel texture.
 let cloud;
 function vortex(){
  if(cloud)return cloud;
@@ -45,29 +45,26 @@ export function wormholeOffer(enter){
  const gate=document.createElement('div'),disc=document.createElement('canvas');
  gate.className='race-gate';disc.className='rift';gate.hidden=disc.hidden=true;
  gate.setAttribute('role','status');document.body.append(gate,disc);
- let primed=false;
+ let primed=false,lastPaint=-Infinity,sampleTick=-1,received=0;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  return {
   update(s,eligible){
    if(!primed&&s.encounter?.phase==='choice'){
-    primed=true;vortex();
+    primed=true;primePortal();vortex();
     const link=document.createElement('link');link.rel='prefetch';link.href='/orbit/quantum.html';document.head.append(link);
    }
    disc.hidden=gate.hidden=!eligible||!wormholeOpen(s);
    if(!disc.hidden){
-    const {x,y}=wormholeGate(s);
-    if(!disc.dataset.ready){
-     disc.width=disc.height=768;
-     const ctx=disc.getContext('2d');ctx.translate(384,384)
-     const halo=ctx.createRadialGradient(0,0,0,0,0,280)
-     ;['#ffffff','#9afff9','#08dfcd','#13daef62','#00729700'].forEach((color,i)=>halo.addColorStop(i/4,color))
-     ctx.fillStyle=halo;ctx.fillRect(-300,-300,600,600)
-     for(let i=0;i<4;i++){
-      ctx.lineWidth=9-i;ctx.strokeStyle=i%2?'#00ffdc':'#f7ffff'
-      ctx.setLineDash([62+i*8,15]);ctx.beginPath();ctx.arc(0,0,105+19*i,0,Math.PI*2);ctx.stroke()
-     }
-     ctx.setLineDash([]);ctx.strokeStyle='#063256';ctx.lineWidth=15
-     for(let y=-46;y<=34;y+=40){ctx.beginPath();ctx.moveTo(-46,y+24);ctx.lineTo(0,y);ctx.lineTo(46,y+24);ctx.stroke()}
-     disc.dataset.ready='1';
+    const now=performance.now();
+    if(s.tick!==sampleTick){sampleTick=s.tick;received=now;}
+    // Fill the short gaps between server snapshots. The server alone
+    // decides contact, including the 15-tick acknowledgement window.
+    const tick=s.tick+Math.min(5,(now-received)*TICK_HZ/1000);
+    const {x,y,radius}=wormholeGate(s,tick);
+    if(disc.width!==448||(!reduced.matches&&now-lastPaint>=33)||disc.dataset.side!==String(s.encounter.gateSide)){
+     disc.dataset.side=String(s.encounter.gateSide);
+     drawPortal(disc,reduced.matches?0:tick/TICK_HZ,s.encounter.gateSide);
+     lastPaint=now;
     }
     function point(x){
      if(stage3d.active)return stage3d.projectGate(x,y);
@@ -75,17 +72,21 @@ export function wormholeOffer(enter){
      return [r.left+v.x+x*v.scale,r.top+v.y+y*v.scale];
     }
     const [left,top]=point(x);
-    Object.assign(disc.style,{left:left+'px',top:top+'px',width:Math.min(innerHeight*.6,Math.abs(point(x+250)[0]-left)*2)+'px'});
-    const value=(x<360?'◀︎ LEFT':'RIGHT ▶︎')+'  /  WORMHOLE RACE  ·  '+Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s';
+    const size=Math.abs(point(x+radius)[0]-left)*448/125;
+    Object.assign(disc.style,{left:left+'px',top:top+'px',width:size+'px'});
+    const hit=touchingGate(s);
+    const value=s.coop?(hit?'Waiting for wingmate':'Enter together to race'):'Fly through to race';
     if(gate.textContent!==value)gate.textContent=value;
-    if(s.coop)gate.textContent=touchingGate(s)?'Hold position · Waiting for wingmate':'BOTH FLY IN TO RACE · '+Math.ceil((s.encounter.wormholeUntil-s.tick)/60)+'s'
-    else if(touchingGate(s)){disc.hidden=gate.hidden=true;enter();}
+    // Keep the invitation near the other instruments. The portal passes
+    // through the playfield without ever intercepting pointer events.
+    gate.style.setProperty('--side',x<360?'72%':'28%');
+    if(!s.coop&&hit){disc.hidden=gate.hidden=true;enter();}
    }else if(eligible&&s.core?.sweep){
     gate.hidden=false;
     const warn='DANGER  /  BLACK HOLE '+(s.core.warning?(s.core.side===1?'FROM RIGHT':'FROM LEFT'):'· BREAK AWAY');
     if(gate.textContent!==warn)gate.textContent=warn;
    }
-   gate.classList.toggle('danger',!!s.core?.sweep);
+   gate.classList.toggle('danger',disc.hidden&&!!s.core?.sweep);
   },
   dispose(){gate.remove();disc.remove();}
  };

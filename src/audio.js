@@ -129,3 +129,16 @@ export function stopHum() {
 // Background music is disabled until distribution rights are established.
 export function stopMusic() {}
 export function playBackgroundMusic() { return null; }
+
+// Short mechanical lock and a resolving chord, routed through game volume.
+export function playHullScan(){
+ noise(.85,{from:240,to:3700,volume:.11});
+ tone(70,1.2,{volume:.13,slide:3.2});
+ for(const t of [0,.16,.36,.6,.91])tone(820+t*230,.085,{volume:.044,delay:t,slide:.76});
+}
+export function playHullArrival(tier){
+ noise(.8,{from:1250,to:125,volume:.16});
+ tone(135,.88,{volume:.24,slide:.31});
+ [220,330,440,554,660,880,1108].slice(0,tier+2).forEach((f,i)=>
+  tone(f,1.42,{volume:.105/(i+1),delay:.046*i}));
+}

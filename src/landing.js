@@ -66,7 +66,6 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
   if(info.action==='sortie')url.searchParams.set('wing','1')
   if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
-  if(import.meta.env?.VITE_ABYSS_RETURN_V4!=='0')url.searchParams.set('return','4');
   if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
   if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
   url.searchParams.set('graphics',settings.quality);
@@ -89,7 +88,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    settled=true;clearTimeout(timer);window.removeEventListener('message',receive);
    if(prepared&&!error&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     frame.style.pointerEvents='none'
-    const fade=frame.animate([{opacity:1},{opacity:0}],{duration:620,fill:'forwards'})
+    const fade=frame.animate([{opacity:1},{opacity:0}],{duration:320,fill:'forwards'})
     fade.finished.then(()=>frame.remove(),()=>frame.remove())
    }else frame.remove();
    if(error){reject(error);return;}

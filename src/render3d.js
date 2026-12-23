@@ -1535,9 +1535,10 @@ function build(renderer, canvas, host) {
     approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
   }
   // Menu: turn the chosen ship in 3D inside its frame.
-  function showcase(source, rect) {
+  function showcase(source, rect, reel = null) {
     if (!api.active || running) return;
-    showcaseShip = source && rect && rect.width ? { source, rect } : null;
+    const since = reel ? (showcaseShip?.reel === reel ? showcaseShip.since : performance.now()) : 0;
+    showcaseShip = source && rect && rect.width ? { source, rect, reel, since } : null;
     if (showcaseShip && !loop) loop = requestAnimationFrame(idleLoop);
   }
   // Keeps explosions finishing after a run ends, and drives the menu showcase.
@@ -1569,7 +1570,11 @@ function build(renderer, canvas, host) {
     show();
     const dt = step(now);
     if (showcaseShip) {
-      const r = showcaseShip.rect, record = sprite(showcaseShip.source, 512);
+      const {rect:r,reel,since} = showcaseShip, record = sprite(showcaseShip.source, 512);
+      const age = reduced.matches ? 1.7 : (now-since)*.001;
+      const approach = 1-Math.pow(1-Math.min(1,age/1.36),3);
+      const paint = reel?.dataset.paint || document.body.dataset.tier;
+      if(reel)reel.firstElementChild.classList.toggle('mesh-ready',record.ready);
       poseCamera(dt);
       const a = toWorld(r.left + r.width / 2, r.top + r.height / 2);
       if (a) {
@@ -1583,23 +1588,31 @@ function build(renderer, canvas, host) {
         const yaw = padYaw * (1 - k);
         // A broad delta wing can overhang the chip at quarter turn.
         // Keep its rotating silhouette inside the desktop slot.
-        const clearance = cssW>=900 ? Math.min(1, r.height*.85/Math.max(fit.bodyW,fit.bodyH)) : .64;
+        const clearance = reel ? .44+.56*approach : cssW>=900 ? Math.min(1, r.height*.85/Math.max(fit.bodyW,fit.bodyH)) : .64;
         playerShip.visible = record.ready && k < 1;
         playerShip.position.set(center.x, center.y + span * (cssW>=900?0:.035) + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
         playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16).multiplyScalar(clearance);
         playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, yaw);
+        if(reel){
+          // Turn the existing textured hull in the existing WebGL context.
+          // Sweep from a low silhouette to a three-quarter plan view.
+          playerShip.position.set(center.x,center.y+span*(1-approach)*.18,0);
+          playerShip.rotation.set(-1.05+approach*.84,.62*(1-approach)+.16*Math.sin(age*2),-2.35*(1-approach)-.16+.12*Math.sin(age*1.4));
+        }
         padTint.setHex(tints[document.body.dataset.rarity]??0x5fe3f2);
         padRingA.material.color.copy(padTint);padRingB.material.color.copy(padTint).multiplyScalar(1.6);padRingC.material.color.copy(padTint);
-        pad.visible = k < 1; pad.position.set(center.x, center.y - r.height * .31, -span * .14); pad.scale.setScalar(Math.min(span * .38,r.height*.59));
+        pad.visible = !reel && k < 1; pad.position.set(center.x, center.y - r.height * .31, -span * .14); pad.scale.setScalar(Math.min(span * .38,r.height*.59));
         padCone.scale.set(1, .55, 1); padCone.position.z = .275; padRingB.rotation.z = clock * .8; padRingC.rotation.z = -clock * .5;
         padDisc.material.uniforms.clock.value = padCone.material.uniforms.clock.value = clock;
         padRingA.material.opacity = .65 + .25 * Math.sin(clock * 2.4);
         const tail = enginePoint(playerShip, record, fit, 0).clone();
         if (k > 0 && k < 1 && random() < .9) for (let s = 0; s < 3; s++) spark(tail.x + (random() - .5) * fit.bodyW * .3, tail.y, tail.z, (random() - .5) * 60, -320 - random() * 200, 0, .4 + random() * .3, 10 + random() * 8, 0x74c8ff, .8);
-        aimShip(playerShip, record, rimColor.set(finishes[document.body.dataset.tier]||0x8fdcff), 0);
+        const flash = reel && !reduced.matches ? .24 * Math.exp(-(((age-1.28)/.12)**2)) : 0;
+        aimShip(playerShip, record, rimColor.set(finishes[paint]||0x8fdcff), flash);
+        const engineFit = reel ? {...fit,bodyW:fit.bodyW*clearance,bodyH:fit.bodyH*clearance} : fit;
         engines.forEach((glow, i) => {
-          const at = enginePoint(playerShip, record, fit, i ? 1 : -1), flick = .85 + .15 * Math.sin(clock * 47 + i), length = fit.bodyW * .5 * flick * (1 + k * 4);
-          glow.material.color.set(finishes[document.body.dataset.tier]||0x74c8ff);
+          const at = enginePoint(playerShip, record, engineFit, i ? 1 : -1), flick = .85 + .15 * Math.sin(clock * 47 + i), length = fit.bodyW * .5 * flick * (1 + k * 4) * (reel ? .57*approach : 1);
+          glow.material.color.set(finishes[paint]||0x74c8ff);
           glow.visible = playerShip.visible; glow.position.set(at.x, at.y - length * .2, at.z - 2); glow.scale.set(fit.bodyW * .28 * flick * (1 + k * 1.5), length, 1);
         });
       }
