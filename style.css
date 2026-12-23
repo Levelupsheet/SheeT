@@ -1282,3 +1282,13 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 #workshop button b{color:#8df8ff;font-size:12px}
 #workshop button:disabled{opacity:.68}
 #workshop p{font:500 12px/1.45 system-ui;color:#b6cee2}
+
+/* Orbital dock. Keep the hangar controls above the static atmosphere. */
+#holo-bay .dock-wall{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;pointer-events:none;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px)}
+html body #startScreen #holo-bay #slot{height:clamp(105px,18.5dvh,235px)!important}
+html body #startScreen #holo-chip{background:#03091ee0;border-color:#87daff77;letter-spacing:.16em}
+html body #startScreen #holo-bay .holo-rot{background:#061632db!important;border:1px solid #7defff85!important}
+html body #startScreen h1{letter-spacing:-.045em!important;background:linear-gradient(177deg,#fff 22%,#a6faff 58%,#8198ff 87%)!important;background-clip:text!important;-webkit-background-clip:text!important;filter:drop-shadow(0 0 20px #5386fc6b)!important}
+@media (min-width:900px) and (min-height:700px){
+ html body #startScreen #holo-bay #slot{height:clamp(156px,23dvh,240px)!important}
+}

@@ -304,7 +304,11 @@ function build(renderer, canvas, host) {
             n=normalize(n+normalize(vT)*(l-lx)*1.8+normalize(vB)*(l-ly)*1.8);
             float lit=max(dot(n,light),0.);
             float shine=pow(max(dot(reflect(-light,n),v),0.),26.);
-            c=t.rgb*(.5+.9*lit)+shine*.3+rim*fres*.26;
+            vec3 reflected=reflect(-v,n);
+            float strip=exp(-31.*abs(reflected.y-.31*reflected.x-.15));
+            float rail=exp(-19.*abs(abs(reflected.x)-.68));
+            vec3 env=vec3(.19,.55,1.)*strip+vec3(.82,.44,.22)*rail;
+            c=t.rgb*(.51+1.04*lit)+shine*.46+rim*fres*.32+env*(.08+.46*fres);
           }else{
             // Keel: the same plating in shadow, edged by the stage light.
             float lit=max(dot(n,light),0.);
@@ -362,8 +366,21 @@ function build(renderer, canvas, host) {
     return geometry;
   }
   const rockShapes = [0, 1, 2, 3, 4, 5].map(rockGeometry);
+  // Bake fracture edges and impact pits once, shared by every asteroid.
+  const regolith=softTexture((ctx,s)=>{
+    let seed=73;
+    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    ctx.fillStyle='#dddddd';ctx.fillRect(0,0,s,s);
+    for(let j=0;j<1340;j++){
+      const x=s*rand(),y=s*rand(),r=.4+rand()**6*13;
+      const g=ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,'#292929aa');g.addColorStop(.65,'#48484888');g.addColorStop(.8,'#ffffffaf');g.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
+    }
+  },256);
+  regolith.wrapS=regolith.wrapT=THREE.RepeatWrapping;
   const rocks = pool(() => {
-    const mesh = new THREE.Mesh(rockShapes[0], new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .92, metalness: .06 }));
+    const mesh = new THREE.Mesh(rockShapes[0], new THREE.MeshStandardMaterial({ map:regolith, vertexColors: true, flatShading: true, roughness: .8, metalness: .09 }));
     world.add(mesh); return mesh;
   });
   // Molten rogue meteors glow from within.
@@ -602,8 +619,8 @@ function build(renderer, canvas, host) {
           float thin=smoothstep(.42,.0,abs(fract(al)-.5));
           float run=fract(.32/max(r,.02)*(.5+seed*.5)-clock*(.7+seed*1.1)+seed*9.);
           float streak=smoothstep(.0,.05,run)*smoothstep(.55,.05,run)*step(.5,seed)*thin;
-          vec3 tint=mix(vec3(1.,.5,.16),vec3(1.,.88,.66),h(vec2(lane,3.)));
-          c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.3,.12,.04)*exp(-r*7.)*.22+vec3(.012,.01,.014);
+          vec3 tint=mix(vec3(.35,.49,1.),vec3(1.,.79,.55),h(vec2(lane,3.)));
+          c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.22,.08,.4)*exp(-r*6.)*.34+vec3(.005,.009,.027);
         }else c=pow(texture2D(map,vUv).rgb,vec3(contrast))*grade*ready*(1.05+vLift*.35);
         // A grazing orbital limb at scene depth. Reconstruct the sunlit
         // hemisphere only inside the disc, leaving the flight lane clear.
@@ -629,7 +646,22 @@ function build(renderer, canvas, host) {
             }else c=vec3(0.);
             c+=surface*(.042+sun*.8)+atmosphere*pow(1.-normal.z,4.)*.48;
           }
+          // Inclined ice belt. Occlude the far half behind the planet
+          // and attenuate the dust where it passes through the umbra.
+          vec2 belt=mat2(.935,.355,-.355,.935)*orbit;
+          float band=length(belt*vec2(1.,5.5));
+          if(band>.483&&band<.719&&(distanceToLimb>0.||belt.y<0.)){
+            float grain=n(vec2(band*168.,17.));
+            float ice=(.08+.24*grain+.15*sin(100.*band))*(.73+.27*sin(321.*band));
+            ice*=smoothstep(.483,.524,band)*(1.-smoothstep(.665,.719,band));
+            ice*=smoothstep(.004,.009,abs(band-.605));
+            vec3 dust=mix(vec3(.29,.45,.74),vec3(1.,.65,.44),smoothstep(.53,.66,band));
+            c=mix(c,dust,clamp(ice*(.61+.39*abs(belt.x)),0.,.46));
+          }
           float limb=abs(distanceToLimb);
+          vec2 sunrise=orbit-vec2(-.347,.218);
+          float flare=length(sunrise);
+          c+=vec3(.79,.64,1.)*(1.8*exp(-flare*67.)+.24*exp(-flare*14.)+.65*exp(-abs(sunrise.y)*500.-abs(sunrise.x)*11.));
           float dawn=.26+.74*smoothstep(-.25,.23,orbit.y);
           c+=dawn*(atmosphere*(.57*exp(-limb*35.)+.13*exp(-limb*9.))+vec3(.87,.98,1.)*exp(-limb*295.));
         }
@@ -722,7 +754,7 @@ function build(renderer, canvas, host) {
     const height = width / backAspect;
     const span=Math.max(1,maxY-minY);
     const detail=core||saver||reducedLayers||scale<.8?0:quality==='ultra'||quality==='high'?2:1;
-    backMaterial.uniforms.horizon.value.set(height/span,level%2?1:-1,(maxX-minX)/span,detail);
+    backMaterial.uniforms.horizon.value.set(height/span,level%2?1:-1,(maxX-minX)/span-Math.min(.66,Math.max(0,cssW/Math.max(1,cssH)-1)*.74),detail);
     backMaterial.uniforms.aspect.value = backAspect;
     backPlane.scale.set(width, height, 1);
     backPlane.position.set(anchor.x + (.5 - anchorU) * width, anchor.y + (.5 - anchorV) * height, BACK_Z);
@@ -817,7 +849,15 @@ function build(renderer, canvas, host) {
   wingShip.visible=wingMarker.visible=false;
   world.add(wingMarker);
   const playerShip = ships.take(); playerShip.visible = false; playerShip.renderOrder = 3;
-  const engines = [glows.take(), glows.take()]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
+  const driveTexture=softTexture((ctx,size)=>{
+    for(let y=0;y<size;y++){
+      const t=y/size,w=size*(.25+.16*Math.sin(5*t))*(1+.09*Math.cos(48*t));
+      const g=ctx.createLinearGradient(size/2-w,0,size/2+w,0);
+      for(const [p,c] of [[0,'#0077ff00'],[.3,'#589dffa1'],[.45,'white'],[.55,'white'],[.7,'#589dffa1'],[1,'#0077ff00']])g.addColorStop(p,c);
+      ctx.globalAlpha=Math.min(1,t*15)*(1-t)**1.45;ctx.fillStyle=g;ctx.fillRect(0,y,size,1);
+    }
+  });
+  const engines = [glowMesh(driveTexture),glowMesh(driveTexture)]; engines.forEach(m => { m.visible = false; m.renderOrder = 2; });
   const warnings=[0,1].map(()=>{
     const marker=new THREE.Mesh(new THREE.PlaneGeometry(70,1280),new THREE.MeshBasicMaterial({color:0xff6b22,transparent:true,opacity:.32,depthWrite:false}));
     world.add(marker);marker.visible=false;return marker;
@@ -862,6 +902,13 @@ function build(renderer, canvas, host) {
   })));
   padCone.rotation.x = -Math.PI / 2; padCone.position.z = .5;
   pad.add(padDisc, padRingA, padRingB, padRingC, padCone);
+  pad.rotation.x=-1.17;
+  const markers=new THREE.InstancedMesh(quad,additive(new THREE.MeshBasicMaterial({color:0x88e8ff,side:THREE.DoubleSide,opacity:.83})),72);
+  for(let j=0;j<72;j++){
+    const a=j*Math.PI/36;
+    markers.setMatrixAt(j,new THREE.Matrix4().makeRotationZ(a).scale(new THREE.Vector3(j%6?.045:.14,.016,1)).setPosition(Math.cos(a)*1.09,Math.sin(a)*1.09,.02));
+  }
+  pad.add(markers);
   let padYaw = 0, padYawTarget = 0;
   const wingMagnet = new THREE.Mesh(magnetRing.geometry, magnetRing.material); wingMagnet.visible = false; world.add(wingMagnet);
   const wingBeam = new THREE.Mesh(quad, beamMaterial()); wingBeam.visible = false; wingBeam.frustumCulled = false; wingBeam.renderOrder = 4; world.add(wingBeam);
@@ -1156,9 +1203,9 @@ function build(renderer, canvas, host) {
       shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
       const thrust = 1 - pilot.pitch * .35 + (state.departure||0)*2.5, flick = .85 + .15 * Math.sin(clock * 47);
       engines.forEach((glow, i) => {
-        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.08:.8) * thrust * flick;
+        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.6:1.15) * thrust * flick;
         glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : (finish||0x74c8ff));
-        glow.position.set(at.x, at.y - length * .22, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
+        glow.position.set(at.x, at.y - length * .38, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
         if (!state.teleport&&!reduced.matches&&(!saver||tick%2===0)) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
@@ -1457,20 +1504,23 @@ function build(renderer, canvas, host) {
       const a = toWorld(r.left + r.width / 2, r.top + r.height / 2);
       if (a) {
         const center = a.clone(), edge = toWorld(r.left + r.width, r.top + r.height / 2);
-        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .84, span * Math.min(.68,.92*r.height/r.width), true);
+        const span = edge ? Math.abs(edge.x - center.x) * 2 : r.width, fit = fitHull(record, span * .91, span * Math.min(.85,1.01*r.height/r.width), true);
         // Launch: the ship straightens, flares its engines and rockets off the top.
         const k = launchAt ? Math.min(1, (now - launchAt) / 750) : 0, boost = k * k, turn = Math.sin(clock * .7) * .25 * (1 - k);
         // Turntable: a slow spin (none with reduced motion) plus drag and the rotate arrows.
         if (!reduced.matches) padYawTarget += dt * .45 * (1 - k);
         padYaw += (padYawTarget - padYaw) * Math.min(1, dt * 6);
         const yaw = padYaw * (1 - k);
+        // A broad delta wing can overhang the chip at quarter turn.
+        // Keep its rotating silhouette inside the desktop slot.
+        const clearance = cssW>=900 ? Math.min(1, r.height*.85/Math.max(fit.bodyW,fit.bodyH)) : 1;
         playerShip.visible = record.ready && k < 1;
-        playerShip.position.set(center.x, center.y + span * .035 + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
-        playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16);
+        playerShip.position.set(center.x, center.y + span * (cssW>=900?0:.035) + Math.sin(clock * 1.7) * span * .02 * (1 - k) + boost * span * 9, boost * 260 + span * .08);
+        playerShip.scale.set(fit.width, fit.height, fit.bodyW * .16).multiplyScalar(clearance);
         playerShip.rotation.set((-.32 + .06 * Math.sin(clock * .9)) * (1 - k) - k * .5, turn, yaw);
         padTint.setHex(tints[document.body.dataset.rarity]??0x5fe3f2);
         padRingA.material.color.copy(padTint);padRingB.material.color.copy(padTint).multiplyScalar(1.6);padRingC.material.color.copy(padTint);
-        pad.visible = k < 1; pad.position.set(center.x, center.y - r.height * .10, -span * .1); pad.scale.setScalar(Math.min(span * .25,r.height*.35));
+        pad.visible = k < 1; pad.position.set(center.x, center.y - r.height * .31, -span * .14); pad.scale.setScalar(Math.min(span * .38,r.height*.59));
         padCone.scale.set(1, .55, 1); padCone.position.z = .275; padRingB.rotation.z = clock * .8; padRingC.rotation.z = -clock * .5;
         padDisc.material.uniforms.clock.value = padCone.material.uniforms.clock.value = clock;
         padRingA.material.opacity = .65 + .25 * Math.sin(clock * 2.4);

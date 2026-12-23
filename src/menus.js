@@ -1,3 +1,4 @@
+import {paintDock} from './dock.js';
 // Hangar and shared sheets: settings, flight manual, briefing and device records.
 import {controllerMenus} from './controller-menu.js';
 import {haptic} from './controls.js';
@@ -64,4 +65,5 @@ onSettings(next=>{
  stage3d.setQuality(graphics);
 });
 
+paintDock();
 controllerMenus();
