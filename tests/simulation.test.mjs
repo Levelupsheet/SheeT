@@ -203,9 +203,11 @@ test('moving gravity passes through the arena, exits and lasts longer on later s
  const {gravityCore}=await import('../src/abyss-simulation.js');
  const s=quiet(createSimulation(42,'blue',8));
  function atTime(t){s.tick=t*TICK_HZ;return gravityCore(s);}
- assert.ok(atTime(0).x<0);assert.ok(atTime(2).x>0);
- assert.notEqual(atTime(1).y,atTime(3).y);
- assert.equal(atTime(6),null);s.stage=14;assert.ok(atTime(6));assert.equal(atTime(8),null);
+ // The cycle opens with six quiet seconds, then the core enters from off screen.
+ assert.equal(atTime(0),null);assert.equal(atTime(5.9),null);
+ assert.ok(atTime(6).x<0);assert.ok(atTime(8).x>0);
+ assert.notEqual(atTime(7).y,atTime(9).y);
+ assert.equal(atTime(12),null);s.stage=14;assert.ok(atTime(12));assert.equal(atTime(14),null);
  const pilot=quiet(createSimulation(43,'red',3)),before=pilot.player.y;
  const target={x:pilot.player.x+42,y:pilot.player.y+42};
  for(let i=0;i<60;i++)tick(pilot,{...NEUTRAL_INPUT,target});
