@@ -1,3 +1,4 @@
+import {flightOptics,flightProbe} from './flight-optics.js';
 import {spriteBatch} from './sprite-batch.js';
 import {warpHaze,warpLanes} from './warp-lanes.js';
 import {flightRatio} from './flight-budget.js';
@@ -141,6 +142,14 @@ function build(renderer, canvas, host) {
   });
 
   const scene = new THREE.Scene();
+  const optics=flightOptics(renderer);
+  const probe=optics.capable?flightProbe():null;
+  const enabled={value:0};
+  function present(phase) {
+    enabled.value=probe&&(quality==='high'||quality==='ultra')?1:0;
+    scene.environment=enabled.value?probe:null;
+    optics.draw(scene,camera,quality,phase,reduced.matches);
+  }
   const approachGlobe=globe(THREE,scene);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 6000);
   const world = new THREE.Group();      // gameplay plane and everything on it
@@ -280,14 +289,26 @@ function build(renderer, canvas, host) {
     } catch { return null; }
   }
   const lightView = { value: new THREE.Vector3(0, 0, 1) };   // key light in view space, shared by every hull
+  const plating=softTexture((ctx,size)=>{
+    const image=ctx.createImageData(size,size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const i=4*(x+y*size);
+      const slope=k=>k%32===0?-39:k%32===2?39:0;
+      image.data[i]=128+slope(x);image.data[i+1]=128+slope(y);
+      image.data[i+2]=x%32<3||y%32<3?202:93+15*Math.cos(y*.74);
+      image.data[i+3]=255;
+    }
+    ctx.putImageData(image,0,0);
+  },256);
+  plating.colorSpace=THREE.NoColorSpace;
   function shipMaterial() {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide, alphaToCoverage: COARSE, extensions: { derivatives: true },
-      uniforms: { map: { value: blank }, light: lightView, rim: { value: new THREE.Color(0xff9a4a) }, flash: { value: 0 } },
+      uniforms: { environmentMap:{value:probe||blank}, platingMap:{value:plating}, coated:enabled, map: { value: blank }, light: lightView, rim: { value: new THREE.Color(0xff9a4a) }, flash: { value: 0 } },
       vertexShader: `attribute float side;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
         void main(){vUv=uv;vSide=side;vN=normalMatrix*normal;vT=normalMatrix*vec3(1.,0.,0.);vB=normalMatrix*vec3(0.,1.,0.);
           vec4 mv=modelViewMatrix*vec4(position,1.);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
-      fragmentShader: `uniform sampler2D map;uniform vec3 light,rim;uniform float flash;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
+      fragmentShader: `uniform sampler2D map,environmentMap,platingMap;uniform float coated;uniform vec3 light,rim;uniform float flash;varying vec2 vUv;varying vec3 vN,vT,vB,vV;varying float vSide;
         float tone(vec4 t){return dot(t.rgb,vec3(.3,.59,.11))*t.a;}
         void main(){
           vec4 t=texture2D(map,vUv);
@@ -302,6 +323,8 @@ function build(renderer, canvas, host) {
             vec2 e=vec2(1./140.,0.);
             float l=tone(t),lx=tone(texture2D(map,vUv+e.xy)),ly=tone(texture2D(map,vUv+e.yx));
             n=normalize(n+normalize(vT)*(l-lx)*1.8+normalize(vB)*(l-ly)*1.8);
+            vec3 coat=texture2D(platingMap,vUv).rgb;
+            n=normalize(n+coated*((coat.r-.5)*normalize(vT)+(coat.g-.5)*normalize(vB))*.61);
             float lit=max(dot(n,light),0.);
             float shine=pow(max(dot(reflect(-light,n),v),0.),26.);
             vec3 reflected=reflect(-v,n);
@@ -309,6 +332,15 @@ function build(renderer, canvas, host) {
             float rail=exp(-19.*abs(abs(reflected.x)-.68));
             vec3 env=vec3(.19,.55,1.)*strip+vec3(.82,.44,.22)*rail;
             c=t.rgb*(.51+1.04*lit)+shine*.46+rim*fres*.32+env*(.08+.46*fres);
+            if(coated>.5){
+              vec3 ray=reflected*mat3(viewMatrix);
+              vec2 coords=vec2(atan(ray.z,ray.x)*.15915494+.5,asin(clamp(ray.y,-1.,1.))*.31830989+.5);
+              vec3 ibl=texture2D(environmentMap,coords).rgb;
+              float roughness=clamp(coat.b,.22,.94);
+              vec3 f0=mix(vec3(.04),t.rgb,.56);
+              vec3 spec=mix(f0,vec3(1.),pow(1.-clamp(dot(n,v),0.,1.),5.));
+              c+=ibl*spec*(1.-roughness*.73);
+            }
           }else{
             // Keel: the same plating in shadow, edged by the stage light.
             float lit=max(dot(n,light),0.);
@@ -379,8 +411,10 @@ function build(renderer, canvas, host) {
     }
   },256);
   regolith.wrapS=regolith.wrapT=THREE.RepeatWrapping;
+  const mineral=regolith.clone();
+  mineral.colorSpace=THREE.NoColorSpace;mineral.needsUpdate=true;
   const rocks = pool(() => {
-    const mesh = new THREE.Mesh(rockShapes[0], new THREE.MeshStandardMaterial({ map:regolith, vertexColors: true, flatShading: true, roughness: .8, metalness: .09 }));
+    const mesh = new THREE.Mesh(rockShapes[0], new THREE.MeshStandardMaterial({ map:regolith,bumpMap:mineral,bumpScale:.025,roughnessMap:mineral, vertexColors: true, flatShading: true, roughness: .8, metalness: .09 }));
     world.add(mesh); return mesh;
   });
   // Molten rogue meteors glow from within.
@@ -1439,7 +1473,7 @@ function build(renderer, canvas, host) {
     poseCamera(dt,state.focus,state);
     approachGlobe(state.approach,gx,gy,reduced.matches);
     placeBackdrop(state.core);
-    renderer.render(scene, camera);
+    present(stage);
   }
   function idle() {
     basicShots.visible=false;
@@ -1534,7 +1568,7 @@ function build(renderer, canvas, host) {
         });
       }
     } else poseCamera(dt);
-    renderer.render(scene, camera);
+    present('bay');
     loop = requestAnimationFrame(idleLoop);
   }
   document.addEventListener('visibilitychange', () => { last = paceAt = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
