@@ -17,7 +17,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   const planet=path==='/orbit/planet.html'||path==='/orbit/quantum.html';
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+(planet?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+(planet?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'");
   if (path.startsWith('/api/sheet/')) return identity(req,res);
   if (path.startsWith('/api/')) { res.writeHead(410).end(); return; }
   if (!['HEAD','GET'].includes(req.method)) { res.writeHead(405, {Allow:'GET, HEAD'}).end(); return; }
