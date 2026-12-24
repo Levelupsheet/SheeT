@@ -67,7 +67,7 @@ with sync_playwright() as pw:
  expect(p.locator('#spin-button')).to_have_text('Finish boosted roll')
  expect(p.locator('#spin-button')).to_be_enabled()
  tap('#slot');tap('#fleet-roll')
- p.locator('.hull-reel img').wait_for()
+ p.locator('.hull-reel img').first.wait_for(state='attached')
  expect(p.locator('.hull-reel strong')).to_have_text('Hull 03')
  capture('rolling')
  p.locator('.hull-reel').wait_for(state='detached')
