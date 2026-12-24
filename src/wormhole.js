@@ -181,7 +181,10 @@ export async function raceTrip(session,hull){
  // The tunnel carries the stage and the name of the wormhole that opened on it.
  let screen=tunnel(wormholeName(s.stage),'','Stage '+s.stage),seq=0,queue=Promise.resolve(),timer,closed=false;
  const started=performance.now();
- let grid;
+ // The race page names the version of its race rules; it is passed on only to a server that
+ // named its own at the start, so this page still works against a server from before the tag.
+ let grid,rules,stale=false;
+ const tag=()=>grid?.rules&&rules?{rules}:{};
  if(verified){
   remember(info);
   try{
@@ -198,7 +201,7 @@ export async function raceTrip(session,hull){
   async function leave(rank,data){
    if(closed)return;
    closed=true;clearTimeout(timer);removeEventListener('message',message);
-   const lost=()=>tunnel('Returning to orbit','No finish · the wave resumes where you left it');
+   const lost=()=>stale?tunnel('The game was updated','Reload the page to race this wormhole · the wave resumes where you left it'):tunnel('Returning to orbit','No finish · the wave resumes where you left it');
    const home=r=>tunnel('Finished '+placed(r)+' of 6',SKIP[r]+'% of the Stage '+s.stage+' wave skipped');
    // A finish is called over the last frame of the race, then the tunnel carries it home.
    let card=rank?finishCard(rank,data,s.stage):null;
@@ -211,7 +214,7 @@ export async function raceTrip(session,hull){
     frame.remove();
     if(card){card.close();card=null;screen=rank?home(rank):lost();await wait(calm()?300:500);}
     if(verified){
-     let result=await request(rank?'raceFinish':'raceExit');
+     let result=await request(rank?'raceFinish':'raceExit',tag());
      // The place awarded is the server's. Say so if it differs from the one called at the line.
      if(rank&&result.rank&&result.rank!==rank&&!result.waiting){rank=result.rank;screen.say('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped');await wait(900);}
      if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}
@@ -227,6 +230,7 @@ export async function raceTrip(session,hull){
   function message(e){
    if(closed||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.type!=='quantum-flight')return;
    const {event,drive,rank}=e.data;
+   if(typeof e.data.rules==='string'&&/^[a-z0-9-]{1,40}$/.test(e.data.rules))rules=e.data.rules;
    if(event==='ready'){
     clearTimeout(timer);
     timer=setTimeout(()=>leave(0),600000);
@@ -234,11 +238,11 @@ export async function raceTrip(session,hull){
    }else if(event==='drive'&&verified){
     const n=++seq;
     queue=queue.then(async()=>{
-     const snapshot=await request('raceInput',{seq:n,drive})
+     const snapshot=await request('raceInput',{seq:n,drive,...tag()})
      if(snapshot.space&&!closed){leave(0);return}
      if(snapshot.cars&&!closed)frame.contentWindow?.postMessage({type:'wing-grid',snapshot},location.origin)
     });
-    queue.catch(()=>leave(0));
+    queue.catch(e=>{stale=e?.reason==='race-rules';leave(0);});
    }else if(event==='finish')leave(Number.isInteger(rank)&&rank>=1&&rank<=6?rank:0,e.data);
    else if(event==='exit')leave(0);
   }

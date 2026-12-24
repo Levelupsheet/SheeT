@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -42,4 +43,13 @@ test('every stage setting has a wormhole name, and the game never titles its rac
  const host=readFileSync(new URL('../src/wormhole.js',import.meta.url),'utf8');
  assert.doesNotMatch(host,/QUANTUM SHEET|Quantum SheeT|Entering the circuit/);
  assert.match(host,/tunnel\(wormholeName\(s\.stage\),'','Stage '\+s\.stage\)/);
+});
+
+test('the host passes the race page\'s rules version on, only to a server that named its own',()=>{
+ const host=readFileSync(new URL('../src/wormhole.js',import.meta.url),'utf8');
+ assert.match(host,/const tag=\(\)=>grid\?\.rules&&rules\?\{rules\}:\{\}/);
+ assert.match(host,/request\('raceInput',\{seq:n,drive,\.\.\.tag\(\)\}\)/);
+ assert.match(host,/request\(rank\?'raceFinish':'raceExit',tag\(\)\)/);
+ assert.match(host,/reason==='race-rules'/);
+ assert.match(host,/The game was updated/);
 });

@@ -9,7 +9,7 @@ export async function send(input){
  // Older Safari has no AbortSignal.timeout; build the same deadline by hand.
  const limit=input.action==='claim'?6500:['input','wing'].includes(input.action)?850:5000,abort=new AbortController(),timer=setTimeout(()=>abort.abort(),limit);
  let res;try{res=await fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:abort.signal});
- if(!res.ok){const error=new Error('Flight server unavailable ('+res.status+')');error.status=res.status;throw error;}
+ if(!res.ok){const error=new Error('Flight server unavailable ('+res.status+')');error.status=res.status;try{error.reason=(await res.json()).reason;}catch{}throw error;}
  return await res.json();}finally{clearTimeout(timer);}
 }
 function requestId(){
