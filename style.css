@@ -1336,3 +1336,25 @@ html body #startScreen #startButton[data-checkpoint]:not([data-checkpoint=""])::
 html body dialog#launchChoice #saveState{color:#a4ffe6}
 html body dialog#launchChoice [value="fresh"]{border-color:#e1b06f8a;color:#ffe0ae}
 html body dialog#launchChoice [value="cancel"]{background:none;border-color:transparent}
+/* Hangar loadout row: labelled Ship and Pilot choices, and the pilot picker. */
+html body #startScreen .loadout-row{display:flex;gap:8px;justify-content:center;width:min(100%,440px);margin:.5rem auto}
+html body #startScreen .loadout-row button{flex:1 1 0;min-width:0;min-height:46px!important;margin:0!important;padding:6px 12px!important;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:9px;align-items:center;text-align:left;
+ border-radius:10px!important;border:1px solid #6fd8ff55!important;background:linear-gradient(#0d2538e6,#071523e6)!important;color:#e8f7ff!important;box-shadow:none!important;cursor:pointer;text-transform:none!important;letter-spacing:0!important}
+html body #startScreen .loadout-row button[hidden]{display:none!important}
+html body #startScreen .loadout-row button:is(:hover,:focus-visible){border-color:#9fe9ff!important}
+html body #startScreen .loadout-row small{grid-column:2;font:700 10px/1.1 system-ui;letter-spacing:.16em;text-transform:uppercase;color:#8fc6de}
+html body #startScreen .loadout-row b{grid-column:2;font:800 14px/1.2 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loadout-row i,.pilot-option i{grid-row:1/3;width:28px;height:28px;border-radius:50%;border:2px solid var(--b,#986d48);
+ background:linear-gradient(135deg,var(--a,#d6d9d3) 56%,var(--c,#51ffff) 0);box-shadow:0 0 10px color-mix(in srgb,var(--c,#51ffff) 45%,transparent)}
+html body #startScreen .loadout-row #choose-ship::before{content:"";grid-row:1/3;width:28px;height:28px;border-radius:7px;border:2px solid #ffc27a99;
+ background:conic-gradient(from 210deg at 50% 78%,#ffb867 0 60deg,transparent 0) center/70% 70% no-repeat,#12202f}
+dialog.pilot-picker{width:min(94vw,460px)}
+.pilot-picker .pilot-list{display:grid;gap:8px;margin:.6rem 0}
+.pilot-picker .pilot-option{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:center;text-align:left;width:100%;min-height:64px;padding:9px 12px;
+ border-radius:10px;border:1px solid #6fd8ff40;background:linear-gradient(#0d2538,#071523);color:#e8f7ff;cursor:pointer}
+.pilot-picker .pilot-option i{grid-row:1/4;width:40px;height:40px}
+.pilot-picker .pilot-option b{font:800 16px/1.15 system-ui}
+.pilot-picker .pilot-option small{font:700 11px/1.2 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#9fe0f7}
+.pilot-picker .pilot-option span{font:500 13px/1.3 system-ui;color:#c4d8e6}
+.pilot-picker .pilot-option:is(:hover,:focus-visible){border-color:#9fe9ff}
+.pilot-picker .pilot-option[aria-pressed="true"]{border-color:var(--c,#51ffff);box-shadow:inset 0 0 0 1px var(--c,#51ffff),0 0 16px #51ffff2b}

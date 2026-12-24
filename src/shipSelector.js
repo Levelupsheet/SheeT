@@ -163,6 +163,24 @@ function paintHull(){
  document.querySelector('.intro-stage').textContent=h.disabled?'Loaner · Stage 1':'Stage '+h.stage+' · Launch';
 }
 const fleet=document.getElementById('fleet'),dock=document.getElementById('repairDock');
+// What a roll can produce, by the server's own rule: the rarity is drawn first,
+// then one hull of that rarity the pilot does not own yet. Shown by the roll reel.
+const FREE_ROLL={red:10,green:6,blue:3,orange:1,purple:1},BOOSTED_ROLL={red:4,green:4,blue:6,orange:4,purple:3};
+function rollPool(weights,taken=[]){
+ const pool=[];
+ for(const r of rarities){
+  const open=[1,2,3].map(shipNum=>findShip({shipNum,color:r.color})).filter(s=>s&&!taken.some(t=>t.shipNum===s.shipNum&&t.color===s.color));
+  for(const ship of open)pool.push({ship,weight:weights[r.color]/open.length});
+ }
+ return pool;
+}
+// Plain words for why a paid roll is refused, with the server's short code for support.
+const ROLL_WHY={'switch-off':'Boosted rolls are switched off on the server','sp-ledger-off':'SP earning is switched off on the server',
+ 'ledger-function-missing':'The SP ledger is missing its boosted-roll update','ledger-permission-denied':'The SP ledger has not granted boosted rolls to the game',
+ 'ledger-unreachable':'The SP ledger did not answer','conflicting-order':'The SP ledger holds a different order under this roll',
+ 'not-a-google-account':'This account type cannot spend SP','bad-receipt':'The SP ledger returned an unreadable receipt','ledger-rejected':'The SP ledger rejected the order'};
+let rollReason='';
+const rollWhy=()=>rollReason?(ROLL_WHY[rollReason]||'The SP ledger reported an error')+' ('+rollReason+').':'';
 function odds(){
  const eligible=rarities.filter(r=>ownedShips.filter(s=>s.color===r.color).length<3);
  const boost={red:4,green:4,blue:6,orange:4,purple:3};
@@ -181,7 +199,7 @@ function manageShip(){
   // A disabled button's title is inaccessible on touch screens.
   const balance=pointsBalance===null?'Balance unavailable':pointsBalance.toLocaleString()+' SP available';
   const reason=respinRequest?'A boosted roll is waiting to finish. It will not be charged twice.':
-   !rerollsEnabled?'Respins unavailable.':ownedCount>3?'Legacy hangar exceeds the limit.':
+   !rerollsEnabled?'Respins unavailable. '+rollWhy():ownedCount>3?'Legacy hangar exceeds the limit.':
    pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP to respin.':'';
   note.textContent=[balance,reason,odds()].filter(Boolean).join(' · ');
   roll.setAttribute('aria-describedby','roll-odds');
@@ -258,7 +276,7 @@ function lockConfirmed(){
  startButton.disabled=wreck||!rewardFlights||saving;
  spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<50||ownedCount>3))||saving;
  spinButton.textContent=signedIn?(respinRequest?'Finish boosted roll':'Respin · 50 SP'):'Ship confirmed';
- spinButton.title=respinRequest?'Your boosted roll is saved. Finish it without a second charge.':!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
+ spinButton.title=respinRequest?'Your boosted roll is saved. Finish it without a second charge.':!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?('Respins unavailable. '+rollWhy()).trim():pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
  const info=document.getElementById('roll-availability');
  if(info){
   info.hidden=!signedIn||!spinButton.disabled||saving;
@@ -266,6 +284,13 @@ function lockConfirmed(){
    'Earn '+(50-pointsBalance)+' more SP to respin.':spinButton.title;
  }
  spinButton.hidden=!signedIn;
+ // The labelled way into the ship manager, with the count of hulls to choose from.
+ const pick=document.getElementById('choose-ship');
+ if(pick){
+  pick.hidden=!signedIn;
+  const name=pick.querySelector?.('b');
+  if(name)name.textContent=ownedCount>1?'Choose ship · '+ownedCount+' owned':'Manage ship';
+ }
  claimButton.style.display='none';startButton.style.display=wreck?'none':'inline-block';
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
@@ -352,6 +377,7 @@ function guestHangar(data={}){
  queueAccess(false,false);
  const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
  guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;hideFaction();
+ {const pick=document.getElementById('choose-ship');if(pick)pick.hidden=true;}
  claimedShip=selectedShip=guestShip=null;
  setStartingImage();result.textContent='';
  login.hidden=false;logout.hidden=true;
@@ -391,7 +417,7 @@ async function rollGuest(){
    localPilot=guestData={rolls:guestData.rolls+1,ship:{shipNum,color}};
    try{localStorage.setItem(guestSlot,JSON.stringify(localPilot));}catch{}
   }
-  await revealHull(findShip(guestData.ship),'Guest roll').catch(()=>{});
+  await revealHull(findShip(guestData.ship),'Guest roll',rollPool(FREE_ROLL)).catch(()=>{});
   if(guest&&!signedIn)showGuest(findShip(guestData.ship));
  }catch(e){
   await loadProfile();
@@ -427,7 +453,7 @@ async function spinSlotMachine() {
 
   let rolled;
   try{rolled=findShip((await shipAction('roll')).pendingShip);if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
-  await revealHull(rolled,'First ship').catch(()=>{});
+  await revealHull(rolled,'First ship',rollPool(FREE_ROLL)).catch(()=>{});
   determineResult(rolled);
   spinButton.disabled=true;spinButton.style.opacity=1;
 }
@@ -446,6 +472,8 @@ async function respinShip(){
  respinRequest??=crypto.randomUUID();
  saving=true;spinButton.disabled=true;startButton.disabled=true;
  spinButton.textContent='Unlocking…';
+ // The hulls this roll can land on: everything not owned, less the one being given up.
+ const reelPool=rollPool(BOOSTED_ROLL,ownedShips);
  try{
   const data=await shipAction('respin',null,respinRequest);
   const saved=findShip(data.ship);if(!saved)throw Error('Ship unavailable');
@@ -462,18 +490,20 @@ async function respinShip(){
   pointsBalance=null;
   document.getElementById('sheet-points-value').textContent='Checking SP…';
   setBalance(data.pointsBalance);
-  await revealHull(saved,'Boosted roll').catch(()=>{});
+  rollReason='';
+  await revealHull(saved,'Boosted roll',reelPool).catch(()=>{});
   if(pointsBalance===null)await loadProfile();
   if(claimedShip===saved&&rewardFlights)accountStatus.textContent=saved.rarity+' hull #'+saved.shipNum+' equipped';
  }catch(e){
   setBalance(e.data?.pointsBalance);
+  rollReason=e.status===503&&typeof e.data?.reason==='string'?e.data.reason:'';
   if(e.status&&e.status<500&&e.status!==429){
    respinRequest=removeShip=null;
    if(e.status===409||e.status===401)await loadProfile();
   }
   // 503: the SP ledger did not confirm. The roll is kept on the server and is never charged twice.
   accountStatus.textContent=e.status===503||!e.status?
-   'Boosted roll saved. The SP service has not confirmed it yet. Try again shortly'+(wrecked()?', or roll the free replacement now.':'.'):
+   'Boosted roll saved, not charged twice. '+(rollWhy()||'The SP service has not confirmed it yet.')+' Try again shortly'+(wrecked()?', or roll the free replacement now.':'.'):
    e.message||'Boosted roll pending. Try again shortly.';
  }finally{saving=false;if(claimedShip)lockConfirmed();}
 }
@@ -556,6 +586,7 @@ async function loadProfile(){
     for(const ship of data.ownedShips||[])if(ship.progress)progress.set(key(ship),ship.progress);
     rewardFlights=signedIn&&data.rewardsEnabled===true&&data.rulesVersion===RULES_VERSION;
     rerollsEnabled=signedIn&&data.rerollsEnabled===true&&data.rerollPrice===50;
+    rollReason=typeof data.pendingRespin?.reason==='string'?data.pendingRespin.reason:typeof data.rerollsOff==='string'?data.rerollsOff:'';
     if(data.pendingRespin?.requestId){
       respinRequest=data.pendingRespin.requestId;
       removeShip=data.pendingRespin.removeShip||null;
@@ -655,9 +686,10 @@ export function displayUserClaims(claims) {
         if(fleet.open)fleet.close();
         saving=true;startButton.disabled=true;
         let message='';
+        const reelPool=rollPool(FREE_ROLL,ownedShips);
         try{
           const receipt=await shipAction('salvageHull',{shipNum:ship.shipNum,color:ship.color});
-          await revealHull(findShip(receipt.ship),'Free replacement').catch(()=>{});
+          await revealHull(findShip(receipt.ship),'Free replacement',reelPool).catch(()=>{});
           if(receipt.pendingRoll==='replaces')message='Free hull ready. Your boosted roll takes this berth when it finishes.';
         }catch(e){message=e.message||'Reload to check your replacement.';}
         finally{

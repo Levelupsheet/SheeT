@@ -9,6 +9,8 @@ if (stage3d.active) {
     resume();
     const reel = document.querySelector('.hull-reel');
     if (reel) {
+      // While the reel is still turning there is no hull to show yet.
+      if (!reel.dataset.source) { stage3d.showcase(null); return; }
       const rect = reel.querySelector('.reveal-slot').getBoundingClientRect();
       stage3d.showcase(reel.dataset.source, rect, reel);
       return;
@@ -16,10 +18,14 @@ if (stage3d.active) {
     const slot = document.getElementById('slot'), image = slot?.querySelector('img');
     const rect = image && slot.getClientRects().length ? slot.getBoundingClientRect() : null;
     const shown = Boolean(rect && rect.bottom > 0 && rect.top < window.innerHeight && !document.querySelector('dialog[open]'));
-    document.body.classList.toggle('hangar-3d', shown);
+    // The flat image stays visible until the 3D hull has actually loaded, so a slow or
+    // failed model never leaves an empty pad.
+    const meshed = shown && stage3d.shown(image.currentSrc || image.src);
+    document.body.classList.toggle('hangar-3d', meshed);
+    if (shown && !meshed) setTimeout(resume, 250);
     // A confirmed ship makes Start the one primary action; Respin steps back.
     document.body.classList.toggle('ship-confirmed', document.getElementById('startButton').style.display !== 'none');
-    stage3d.showcase(shown ? image.currentSrc || image.src : null, rect);
+    stage3d.showcase(shown && !stage3d.failed(image.currentSrc || image.src) ? image.currentSrc || image.src : null, rect);
   };
   let queued=false;
   function resume(){if(!queued){queued=true;requestAnimationFrame(follow);}}

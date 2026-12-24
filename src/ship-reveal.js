@@ -1,13 +1,106 @@
 import {shipLoadout} from './abyss-loadout.js';
 import {clearBackdrop} from './hull.js';
-import {playHullScan,playHullArrival} from './audio.js';
+import {playHullScan,playHullArrival,playClick} from './audio.js';
 
 const accents={red:'#a9eaff',green:'#73ffbf',blue:'#62c6ff',orange:'#ffb76a',purple:'#d792ff'};
 const rank=['red','green','blue','orange','purple'];
 
-// All four paths pass their actual receipt. No second random draw, no decoy
-// ships to download and no profile writes from the presentation.
-export async function revealHull(ship,kind){
+const tierNames={red:'Common',green:'Uncommon',blue:'Rare',orange:'Epic',purple:'SHEET'};
+const cleaned=new Map();
+// The one JPEG hull has a white backdrop: cut it out once so its reel card matches the others.
+function cardImage(ship){
+ if(!ship.image.endsWith('.jpg'))return Promise.resolve(ship.image);
+ if(!cleaned.has(ship.image))cleaned.set(ship.image,new Promise(resolve=>{
+  const image=new Image();
+  image.onload=()=>{
+   try{
+    const c=document.createElement('canvas');c.width=image.naturalWidth;c.height=image.naturalHeight;
+    const ctx=c.getContext('2d');ctx.drawImage(image,0,0);clearBackdrop(ctx,c.width,c.height);resolve(c.toDataURL());
+   }catch{resolve(ship.image);}
+  };
+  image.onerror=()=>resolve(ship.image);image.src=ship.image;
+ }));
+ return cleaned.get(ship.image);
+}
+// Chance of each rarity for this roll, from the same weights the server draws with.
+export function tierChances(pool){
+ const total=pool.reduce((n,p)=>n+p.weight,0)||1,by={};
+ for(const p of pool)by[p.ship.color]=(by[p.ship.color]||0)+p.weight/total;
+ return by;
+}
+const percent=v=>(v*100).toFixed(v<.1?1:0)+'%';
+// The reel shows what this roll could have been. Every card is drawn from the real odds,
+// the winning card is the receipt the server already saved, and nothing here can change it.
+async function spinReel(reel,ship,pool,stop){
+ const bay=reel.firstElementChild,chances=tierChances(pool);
+ const odds=document.createElement('ul');odds.className='reveal-odds';odds.setAttribute('aria-label','Possible hulls and their chance');
+ for(const color of rank){
+  if(!chances[color])continue;
+  const row=document.createElement('li');row.dataset.tier=color;row.style.setProperty('--c',accents[color]);
+  row.innerHTML='<i></i><span></span><b></b>';
+  row.querySelector('span').textContent=tierNames[color];row.querySelector('b').textContent=percent(chances[color]);
+  odds.append(row);
+ }
+ const frame=document.createElement('div');frame.className='reveal-reel';frame.setAttribute('aria-hidden','true');
+ const strip=document.createElement('div');strip.className='reel-strip';
+ const total=pool.reduce((n,p)=>n+p.weight,0);
+ const draw=()=>{let at=Math.random()*total;for(const p of pool){at-=p.weight;if(at<=0)return p.ship;}return pool[pool.length-1].ship;};
+ const COUNT=44,WIN=38,cards=[];
+ let last=null;
+ for(let i=0;i<COUNT;i++){
+  let pick=i===WIN?ship:draw();
+  // Never the same hull twice in a row: a repeated card reads as a stuck reel.
+  for(let tries=0;i!==WIN&&pool.length>1&&tries<6&&(pick===last||(i===WIN-1&&pick===ship));tries++)pick=draw();
+  last=pick;cards.push(pick);
+ }
+ const sources=new Map();
+ await Promise.race([
+  Promise.all([...new Set(cards)].map(async s=>{
+   const src=await cardImage(s);sources.set(s,src);
+   const im=new Image();im.src=src;await im.decode().catch(()=>{});
+  })),
+  new Promise(r=>setTimeout(r,1600))
+ ]);
+ for(const s of cards){
+  const card=document.createElement('div');card.className='reel-card';card.dataset.tier=s.color;card.style.setProperty('--c',accents[s.color]);
+  const im=document.createElement('img');im.alt='';im.decoding='sync';im.onerror=()=>{im.style.visibility='hidden';};im.src=sources.get(s)||s.image;
+  const tag=document.createElement('span');tag.textContent=tierNames[s.color];
+  card.append(im,tag);strip.append(card);
+ }
+ const mark=document.createElement('b');mark.className='reel-mark';
+ frame.append(strip,mark);bay.append(frame,odds);
+ reel.classList.add('spinning');
+ const first=strip.children[0],second=strip.children[1];
+ const step=second.offsetLeft-first.offsetLeft,width=first.offsetWidth;
+ if(!step||!width)return;
+ const jitter=(Math.random()-.5)*width*.56;
+ const travel=strip.children[WIN].offsetLeft+width/2-frame.clientWidth/2+jitter;
+ const motion=strip.animate([{transform:'translateX(0)'},{transform:'translateX('+-travel+'px)'}],
+  {duration:3900,easing:'cubic-bezier(.1,.58,.1,1)',fill:'forwards'});
+ let passed=-1,frameId=0,lit=null;
+ const follow=()=>{
+  const x=-new DOMMatrixReadOnly(getComputedStyle(strip).transform).m41;
+  const index=Math.max(0,Math.min(COUNT-1,Math.floor((x+frame.clientWidth/2)/step)));
+  if(index!==passed){
+   passed=index;playClick();
+   const tier=cards[index].color;
+   if(tier!==lit){lit=tier;for(const row of odds.children)row.classList.toggle('lit',row.dataset.tier===tier);}
+  }
+  frameId=requestAnimationFrame(follow);
+ };
+ frameId=requestAnimationFrame(follow);
+ stop.skip=()=>motion.finish();
+ try{await motion.finished;}catch{}
+ cancelAnimationFrame(frameId);stop.skip=null;
+ strip.children[WIN].classList.add('won');
+ for(const row of odds.children){row.classList.toggle('lit',false);row.classList.toggle('won',row.dataset.tier===ship.color);}
+ await new Promise(r=>{stop.skip=r;setTimeout(r,820);});
+ stop.skip=null;
+}
+
+// All four paths pass their actual receipt. The presentation never draws the prize
+// and never writes to the profile. `pool` lists what this roll could have produced.
+export async function revealHull(ship,kind,pool=null){
  if(!ship)return;
  const {armor,ammo}=shipLoadout(ship.color);
  const tier=rank.indexOf(ship.color)+1;
@@ -34,7 +127,8 @@ export async function revealHull(ship,kind){
  const image=reel.querySelector('img'),button=reel.querySelector('button');
  reel.querySelector('.reveal-heading b').textContent=kind;
  reel.querySelector('strong').textContent='Hull 0'+ship.shipNum;
- reel.querySelector('.reveal-tier').textContent=ship.rarity;
+ const chance=pool?.length?tierChances(pool)[ship.color]:0;
+ reel.querySelector('.reveal-tier').textContent=ship.rarity+(chance?' · '+percent(chance)+' chance':'');
  reel.querySelector('.reveal-rank').innerHTML='<i></i>'.repeat(tier);
  image.alt=ship.rarity+' hull '+ship.shipNum;
  // A single JPEG in the collection has white padding. Match the 3D mesh
@@ -49,12 +143,22 @@ export async function revealHull(ship,kind){
  image.src=ship.image;
  const before=hangar.inert;
  let arrival,deadline;
+ const spin=!calm&&pool?.length>1,stop={skip:null};
  try{
   hangar.inert=true;
-  reel.dataset.source=ship.image;
   document.body.append(reel);
   document.body.classList.add('revealing-hull');
   button.focus({preventScroll:true});
+  if(spin){
+   // The 3D hull stays off the pad until the reel has landed.
+   button.onclick=()=>stop.skip?.();
+   reel.onkeydown=e=>{if(e.key==='Escape'||e.key==='Enter'||e.key===' ')stop.skip?.();if(e.key==='Tab'){e.preventDefault();button.focus();}};
+   playHullScan();
+   await Promise.race([spinReel(reel,ship,pool,stop).catch(()=>{}),new Promise(r=>setTimeout(r,9000))]);
+   reel.classList.remove('spinning');reel.classList.add('landed');
+  }
+  reel.dataset.source=ship.image;
+  document.body.classList.add('hull-landed');
   await new Promise(resolve=>{
    const settle=()=>{
     reel.classList.add('unsealed');
@@ -69,13 +173,14 @@ export async function revealHull(ship,kind){
    };
    // The receipt is already saved. Slow image loads and background tabs
    // must never block launch, recovery, or the next available guest roll.
-   deadline=setTimeout(close,calm?1500:3900);
+   deadline=setTimeout(close,calm?1500:spin?5200:3900);
    if(calm)settle();
+   else if(spin)arrival=setTimeout(settle,520);
    else{playHullScan();arrival=setTimeout(settle,1280);}
   });
  }finally{
   clearTimeout(arrival);clearTimeout(deadline);
-  document.body.classList.remove('revealing-hull');
+  document.body.classList.remove('revealing-hull','hull-landed');
   reel.remove();hangar.inert=before;
   if(previous?.isConnected)previous.focus({preventScroll:true});
  }

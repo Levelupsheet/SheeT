@@ -19,7 +19,7 @@ import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 import { sculptHull,clearBackdrop } from './hull.js';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, shown: () => false, failed: () => false, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, HULL_SIZE = 96, PILOT_SCALE = 1.4;
 const STAGES = [
@@ -82,7 +82,7 @@ function build(renderer, canvas, host) {
       const rect=renderer.domElement.getBoundingClientRect();
       const point=new THREE.Vector3(gx(x),gy(y),0).project(camera);
       return [rect.left+(1+point.x)*rect.width/2,rect.top+(1-point.y)*rect.height/2];
-    }, showcase, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
+    }, showcase, shown(source) { return sprite(source, 512).ready; }, failed(source) { return !!sprite(source, 512).failed; }, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     prepareReturn(width,height) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.
@@ -212,6 +212,13 @@ function build(renderer, canvas, host) {
         const hull = hullGeometry(surface);
         if (hull) { record.hull = hull.geometry; record.bounds = hull.bounds; record.engine = hull.engine; }
       } catch { /* keep the blank placeholder */ }
+    };
+    // A failed download used to leave this record blank until the page was reloaded,
+    // which hid the ship on its pad. Try again a few times, then report it as failed.
+    let tries = 0;
+    image.onerror = () => {
+      if (++tries > 3) { record.failed = true; return; }
+      setTimeout(() => { image.src = path + (path.startsWith('data:') ? '' : (path.includes('?') ? '&' : '?') + 'retry=' + tries); }, 600 * tries);
     };
     image.src = path;
     return record;

@@ -44,6 +44,10 @@
   <p id="roll-availability" role="status" hidden></p>
   <p id="guest-note" hidden>Guest flights are solo. Three rolls per guest pilot.</p>
   <div id="result"></div>
+  <div id="loadout-row" class="loadout-row">
+    <button type="button" id="choose-ship" hidden aria-haspopup="dialog"><small>Ship</small><b>Choose ship</b></button>
+    <button type="button" id="choose-pilot" aria-haspopup="dialog"><i aria-hidden="true"></i><small>Pilot</small><b>Vanguard</b></button>
+  </div>
 
   <section id="progression" hidden aria-label="Hull progress">
     <span id="hull-progress"></span><progress id="hull-xp" aria-label="Ship level progress"></progress><strong id="bank"></strong>
@@ -241,6 +245,7 @@
   <script type="module" src="/src/engine.js"></script>
   <script type="module" src="/src/flight-exit.js"></script>
   <script type="module" src="/src/hangar3d.js"></script>
+  <script type="module" src="/src/loadout-row.js"></script>
   <script type="module" src="/src/menus.js"></script>
   <script type="module" src="/src/intro.js"></script>
   <script type="module" src="/src/deck.js"></script>
