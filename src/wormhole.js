@@ -250,7 +250,7 @@ export async function raceTrip(session,hull){
   addEventListener('message',message);
   timer=setTimeout(()=>leave(0),45000);
   frame.onerror=()=>leave(0);
-  frame.src='/orbit/quantum.html?'+new URLSearchParams({...(grid?.ships?{seat:grid.seat,ships:JSON.stringify(grid.ships)}:{}),flight:1,graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
+  frame.src='/orbit/quantum.html?'+new URLSearchParams({...(grid?.ships?{seat:grid.seat,ships:JSON.stringify(grid.ships)}:{}),flight:1,...(Number.isInteger(grid?.layout)?{layout:grid.layout}:{}),graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
   document.body.append(frame);
  });
 }
