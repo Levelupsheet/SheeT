@@ -290,7 +290,7 @@ export async function startFlight(fresh=false,joined=null){
  }
  const route=routes({
   // The planet builds out of sight while it approaches; that stretch is judged on its own.
-  warm:stage=>{if(flight.session.loaner)return;timing.mark('play:flight:end');timing.mark('play:approach:start');prewarmPlanet(flight.session,hull,stage,storedPilot().loadout);},
+  warm:stage=>{if(flight.session.loaner)return;timing.mark('play:flight:end');timing.mark('play:approach:start');prewarmPlanet(flight.session,hull,stage,storedPilot().id);},
   land,returnedStage:!joined?.resumedOffer&&joined?.encounter?.phase==='choice'?joined.encounter.cleared:0,
   holding:()=>controls.extracting()||$('extractButton').classList.contains('is-holding'),
   advance:canceled=>{flight.session.proceed?.();if(canceled)hud.toast('Landing canceled','#8be5ff','Continuing in orbit');}
@@ -364,7 +364,7 @@ export async function startFlight(fresh=false,joined=null){
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
   const authoritative=flight.session.state;
-  if(authoritative.trip==='ground'){void land(authoritative.stage,storedPilot().loadout);return}
+  if(authoritative.trip==='ground'){void land(authoritative.stage,storedPilot().id);return}
   if(authoritative.trip==='race'){void enterCircuit();return}
   feedback(flight.prev,authoritative);flight.prev=authoritative;
   // Set the approach state before the first instrument paint. The server's

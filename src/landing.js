@@ -6,7 +6,7 @@ import {send,shipSprite} from './authority-client.js';
 import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
 import {approach,LANDING_SECONDS,LANDING_MS} from './approach.js';
 import {settings} from './settings.js';
-import {storedPilot} from './pilots.js';
+import {storedPilot,pilotFor} from './pilots.js';
 import {pageMeter,adopt} from './frame-meter.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
@@ -47,12 +47,13 @@ export async function recoverVisit(fresh=false){
   throw error;
  }
 }
-export async function takeOff(session,ship,stage,loadout,rise,prepare){
+// `pilot` is the chosen pilot's id: the server builds that kit (directive V2.0 package C).
+export async function takeOff(session,ship,stage,pilot,rise,prepare){
  const info={action:session.state.coop?'sortie':'planet',runId:session.state.runId,stage};
  if(info.runId){
   remember(info);
   try{
-   const confirmed=await send({...info,op:'land',loadout});
+   const confirmed=await send({...info,op:'land',pilot});
    if(confirmed.space){remember(null);return confirmed.space;}
    ship=missionHull(confirmed.ship,session.state);
   }
@@ -63,11 +64,12 @@ export async function takeOff(session,ship,stage,loadout,rise,prepare){
   }
  }
  playExtractCharge();
- return expedition(info,ship,loadout,rise(),prepare);
+ return expedition(info,ship,pilot,rise(),prepare);
 }
-function planetAddress(info,ship,loadout){
+function planetAddress(info,ship,pilot){
+ const loadout=pilotFor(pilot).loadout;
  const url=new URL('/orbit/planet.html',location.origin);
- for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
+ for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,pilot,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
  if(info.action==='sortie')url.searchParams.set('wing','1')
  if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
  if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
@@ -369,7 +371,7 @@ export function routes({land,advance,returnedStage,holding,warm}){
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
    if(holding()){clock.update(now,s,true,true);hide();return;}
-   if(!offer.seconds){report('land',stage);clearPlanet();hide();warmed=0;void land(offer.stage,storedPilot().loadout);return;}
+   if(!offer.seconds){report('land',stage);clearPlanet();hide();warmed=0;void land(offer.stage,storedPilot().id);return;}
    if(prompt.hidden){
     describe(stage);report('approach',stage);approachPlanet();
     if(warmed!==stage){warmed=stage;warm?.(stage);}orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
