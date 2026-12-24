@@ -90,3 +90,17 @@ The owner sent six more recordings and asked for what the overnight batch left o
 - `tools/mock-api.mjs` gained `holds`, `holdMs`, `outage` and `/mock/tick`.
 - Verified: 109 node tests (4 new), `tsc`, guest build, `tests/phone-hangar.py`, and real touch events in Chromium at 390 wide against the mock: pause, hidden page, outage, no pauses left, pause past the limit, extraction report, hangar panels. The finish card ran through the real host code with a stand-in race page.
 - Still unverified: Safari on the owner's iPhone. Lock the phone mid-flight for ten seconds and come back: the flight should be waiting.
+
+## AAA directive V2.0 (2026-12-24)
+
+No code changed here. The owner played two full loops on the phone after the push above, listed 32 requests, and asked for a maximum-effort pass to AAA quality plus a better, more 3D desktop edition under the same rules. The brief for that work is in the Ondapulse- repository: `SHEETY_ABYSS_WEB_AAA_DIRECTIVE_V2.0.md` (root), with the matching entry in `docs/web-polish/HANDOFF.md` and issue W-42.
+
+What it means for this repository, in the order the directive takes it:
+
+- **First removals (M0):** the guest "Stage n · m banked · Sign in here within 30 days" line (`src/shipSelector.js`), Landing suit and, on touch devices, Ultra (`SheeTyGame.html`, `src/settings.js`, `src/loadout-row.js`), the percentages on the roll (`src/ship-reveal.js`), "PWR" and the bolt-LV chip (`src/hud.js`), "QUANTUM SHEET" in the tunnel (`src/wormhole.js`); "Return to Universe" on the report (`src/practice-run.js`).
+- **Flight rules:** a version bump with a shorter clock, a stored shield that fires itself at half hull with a cooldown, a longer boss entrance, bosses with armour, parts and phases, and a wormhole that opens in clear view. `src/abyss-simulation.js` stays byte-identical to the server's copy.
+- **Presentation:** a 3D station hub with faction, then pilot, then ship; real hull models in place of the inflated sprite (`src/hull.js`); a rebuilt flight HUD; a dive into the planet with no loading card; a named wormhole tunnel that is the race's loader; an exit shot back into the top-down field; a debrief screen; a desktop camera with depth.
+- **To confirm before building on it:** whether a guest's ship and shards survive between visits (finding H1 in the directive).
+
+The owner's recordings and frames from them are not in Git.
+
