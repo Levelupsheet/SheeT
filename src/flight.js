@@ -18,7 +18,7 @@ import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practi
 import {openSheet,paintRecords} from './menus.js';
 import {pageMeter} from './frame-meter.js';
 import {finale} from './finale.js';
-import {routes,takeOff,holdOffer,recoverVisit,takeVisitReceipt} from './landing.js';
+import {routes,takeOff,holdOffer,recoverVisit,takeVisitReceipt,prewarmPlanet} from './landing.js';
 import {localSession} from './local-session.js';
 import {cloudGuest,refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
@@ -289,6 +289,8 @@ export async function startFlight(fresh=false,joined=null){
    });
  }
  const route=routes({
+  // The planet builds out of sight while it approaches; that stretch is judged on its own.
+  warm:stage=>{if(flight.session.loaner)return;timing.mark('play:flight:end');timing.mark('play:approach:start');prewarmPlanet(flight.session,hull,stage,storedPilot().loadout);},
   land,returnedStage:!joined?.resumedOffer&&joined?.encounter?.phase==='choice'?joined.encounter.cleared:0,
   holding:()=>controls.extracting()||$('extractButton').classList.contains('is-holding'),
   advance:canceled=>{flight.session.proceed?.();if(canceled)hud.toast('Landing canceled','#8be5ff','Continuing in orbit');}
@@ -297,7 +299,7 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done||flight.planet||flight.paused||match.searching?.())return;
   const s=flight.session.state;
   if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop&&s.trip!=='ground'||s.extract)return;
-  timing.reset();timing.mark('play:flight:end');timing.mark('cut:flight-planet:start');flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  timing.reset();timing.mark('play:approach:end');timing.mark('cut:flight-planet:start');flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{

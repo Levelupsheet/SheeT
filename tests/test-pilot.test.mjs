@@ -28,3 +28,12 @@ test('without its query the pilot changes nothing; with it, it flies and fires i
  assert.equal(sim.player.hp,sim.player.maxHP);
  delete globalThis.location;
 });
+test('the planet is warmed while it approaches, entered on landing and dropped when the landing is declined',()=>{
+ const landing=readFileSync(new URL('../src/landing.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ assert.match(landing,/url\.searchParams\.set\('warm','1'\)/);
+ assert.match(landing,/const warm=warmPlanet\?\.key===url\.href\?warmPlanet:null;/);
+ assert.match(landing,/if\(warm\)frame\.contentWindow\.postMessage\(\{type:'k9-enter'\},location\.origin\);/);
+ assert.match(landing,/clock\.cancel\(\);skipStage=stage;hide\(\);cool\(\);/);
+ assert.match(landing,/if\(warmed!==stage\)\{warmed=stage;warm\?\.\(stage\);\}/);
+ assert.match(landing,/dispose\(\)\{checking\?\.abort\(\);clearPlanet\(\);cool\(\);/);
+});

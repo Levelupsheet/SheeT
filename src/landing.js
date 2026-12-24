@@ -65,16 +65,56 @@ export async function takeOff(session,ship,stage,loadout,rise,prepare){
  playExtractCharge();
  return expedition(info,ship,loadout,rise(),prepare);
 }
+function planetAddress(info,ship,loadout){
+ const url=new URL('/orbit/planet.html',location.origin);
+ for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
+ if(info.action==='sortie')url.searchParams.set('wing','1')
+ if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
+ if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
+ if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
+ url.searchParams.set('graphics',settings.quality);
+ return url;
+}
+function planetFrame(){
+ const frame=document.createElement('iframe');
+ frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
+ frame.style.visibility='hidden';
+ return frame;
+}
+// The stage loader's first user (directive 5.2): while the planet is still approaching, its page is
+// opened out of sight and builds, uploads and compiles its scene. Accepting the landing then finds
+// it ready; declining removes it. One warm planet at a time.
+let warmPlanet=null;
+export function coolPlanet(){
+ if(!warmPlanet)return;
+ const {frame}=warmPlanet;warmPlanet=null;
+ adopt(frame.contentWindow);frame.remove();
+}
+export function prewarmPlanet(session,ship,stage,loadout){
+ if(!enabled||!ship)return;
+ const s=session.state,info={action:s.coop?'sortie':'planet',runId:s.runId,stage};
+ const key=planetAddress(info,ship,loadout).href;
+ if(warmPlanet?.key===key)return;
+ coolPlanet();
+ const frame=planetFrame(),url=new URL(key);
+ url.searchParams.set('warm','1');
+ // Keep any debug flag, so the frame-time gate can read the planet's record.
+ if(new URLSearchParams(location.search).get('debug')==='1')url.searchParams.set('debug','1');
+ // Inert: a page loading out of sight must not take the keyboard from the flight.
+ frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;frame.inert=true;frame.style.pointerEvents='none';
+ frame.onerror=()=>{if(warmPlanet?.frame===frame)coolPlanet();};
+ warmPlanet={frame,key};
+ pageMeter().mark('load:planet-host:start');
+ frame.src=url.href;document.body.append(frame);
+}
 function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
  return new Promise((resolve,reject)=>{
-  const frame=document.createElement('iframe'),url=new URL('/orbit/planet.html',location.origin);
-  for(const [k,v] of Object.entries({stage:info.stage,hull:ship.shipNum,paint:ship.color,loadout,run:info.runId}))if(v)url.searchParams.set(k,v);
-  if(info.action==='sortie')url.searchParams.set('wing','1')
-  if(import.meta.env?.VITE_ABYSS_PWA==='1')url.searchParams.set('rotate','1');
-  if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
-  if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
-  url.searchParams.set('graphics',settings.quality);
-  frame.title='Planetary expedition';frame.allow='gamepad; fullscreen';frame.className='planet-surface';
+  const url=planetAddress(info,ship,loadout);
+  // A planet warmed for exactly this landing is entered; anything else is dropped.
+  const warm=warmPlanet?.key===url.href?warmPlanet:null;
+  if(warm)warmPlanet=null;else coolPlanet();
+  const frame=warm?.frame||planetFrame();
+  if(warm){frame.removeAttribute('aria-hidden');frame.removeAttribute('tabindex');frame.inert=false;frame.style.pointerEvents='';frame.onerror=null;}
   let settled=false,prepared=false;
   async function ready(ticket){
    if(typeof ticket!=='string'||ticket.length>80)return;
@@ -122,7 +162,6 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
      close(e.data.space);break;
    }
   }
-  frame.style.visibility='hidden';
   let risen=false,loaded=false,shown=false;
   const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();
    // The picture now belongs to the planet; the cut is over once it has drawn for half a second.
@@ -133,8 +172,9 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   // last frame holds instead. A planet page that never reports (an older build, or a failure
   // that needs its own retry screen) is shown after four seconds regardless.
   rising.then(()=>{risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);},rollback);
-  window.addEventListener('message',receive);frame.onerror=rollback;frame.src=url.href;
-  document.body.append(frame);
+  window.addEventListener('message',receive);frame.onerror=rollback;
+  if(warm)frame.contentWindow.postMessage({type:'k9-enter'},location.origin);
+  else{frame.src=url.href;document.body.append(frame);}
  });
 }
 async function preload(signal){
@@ -153,7 +193,7 @@ async function preload(signal){
  }));
  return {scene,map};
 }
-export function routes({land,advance,returnedStage,holding}){
+export function routes({land,advance,returnedStage,holding,warm}){
  const clock=approach(returnedStage);
  const prompt=document.createElement('section');
  prompt.className='planet-route';prompt.hidden=true;
@@ -202,6 +242,9 @@ export function routes({land,advance,returnedStage,holding}){
  function clearPlanet(){
   motion?.cancel();motion=null;globe.remove();passing=false;
  }
+ // Landing declined or no longer on offer: the warm planet is not needed.
+ const cool=()=>{warmed=0;coolPlanet();};
+ let warmed=0;
  function approachPlanet(){
   if(motion){if(motion.playState==='paused')motion.play();return;}
   document.body.append(globe);
@@ -213,7 +256,7 @@ export function routes({land,advance,returnedStage,holding}){
  }
  function cancel(){
   if(prompt.hidden)return;
-  clock.cancel();skipStage=stage;hide();
+  clock.cancel();skipStage=stage;hide();cool();
   report('cancel',stage);if(orbitOnly){advance(false);return;}
   passing=true;passStart=Math.min(1,Number(motion.currentTime)/LANDING_MS);
   const transform=getComputedStyle(globe).transform;
@@ -275,6 +318,7 @@ export function routes({land,advance,returnedStage,holding}){
    // can still skip the remaining quiet interval or use the dock to extract.
    if(!offer){
     if(motion)clearPlanet();
+    if(warmed)cool();
     if(!reserved&&s.encounter?.phase==='choice'&&!s.coop&&!s.wing&&s.encounter.cleared!==skipStage&&
        !s.extract&&!holding()&&!paused&&!document.hidden&&s.status==='active'){
      if(!orbitOnly||prompt.hidden){
@@ -287,9 +331,10 @@ export function routes({land,advance,returnedStage,holding}){
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
    if(holding()){clock.update(now,s,true,true);hide();return;}
-   if(!offer.seconds){report('land',stage);clearPlanet();hide();void land(offer.stage,storedPilot().loadout);return;}
+   if(!offer.seconds){report('land',stage);clearPlanet();hide();warmed=0;void land(offer.stage,storedPilot().loadout);return;}
    if(prompt.hidden){
-    describe(stage);report('approach',stage);approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
+    describe(stage);report('approach',stage);approachPlanet();
+    if(warmed!==stage){warmed=stage;warm?.(stage);}orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
     prompt.hidden=false;document.body.classList.add('approaching');
    }
    if(prev!==offer.seconds){
@@ -302,6 +347,6 @@ export function routes({land,advance,returnedStage,holding}){
    if(pressed&&!held)cancel();
    held=pressed;
   },
-  dispose(){checking?.abort();clearPlanet();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
+  dispose(){checking?.abort();clearPlanet();cool();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
  };
 }
