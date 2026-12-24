@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSimulation,stepSimulation,publicState,parseInput,rewardPoints,NEUTRAL_INPUT,TICK_HZ,WIDTH,HEIGHT,EXTRACT_TICKS,EXTRACT_UNLOCK,BOSS_BONUS,DURATIONS,STAGES,BOSSES,SECTOR_SIZE,stageAt} from '../src/abyss-simulation.js';
+import {createSimulation,stepSimulation,publicState,parseInput,rewardPoints,CLOCK,NEUTRAL_INPUT,TICK_HZ,WIDTH,HEIGHT,EXTRACT_TICKS,EXTRACT_UNLOCK,BOSS_BONUS,DURATIONS,STAGES,BOSSES,SECTOR_SIZE,stageAt} from '../src/abyss-simulation.js';
 const tick=(s,input=NEUTRAL_INPUT)=>stepSimulation(s,input);
 const at=(s,kind)=>({kind,x:s.player.x,y:s.player.y,width:44,height:44,vy:0,id:9999});
 const quiet=s=>{s.nextSpawn=1e9;s.nextDrop=1e9;s.nextTime=1e9;return s;};
@@ -69,7 +69,7 @@ test('shield absorbs two hits, armor patches repair and time adds seconds',()=>{
  assert.equal(s.player.hp,hp);assert.equal(s.shieldHits,0);
  hit();assert.equal(s.player.hp,hp-1);hit();assert.equal(s.player.hp,hp-1);
  s.powerups=[at(s,'repair')];tick(s);assert.equal(s.player.hp,s.player.maxHP);
- const remain=s.remaining;s.powerups=[at(s,'time')];tick(s);assert.equal(s.remaining,remain-1+25*TICK_HZ);
+ const remain=s.remaining;s.powerups=[at(s,'time')];tick(s);assert.equal(s.remaining,remain-1+CLOCK.core);assert.equal(CLOCK.core,12*TICK_HZ);
  const m=quiet(createSimulation(14));m.powerups=[at(m,'magnet')];tick(m);assert.equal(m.buffs.magnet,m.tick+DURATIONS.magnet);
  m.shards=[{x:20,y:20,width:24,height:24,vx:0,vy:0,value:1,id:1}];for(let i=0;i<140;i++)tick(m);assert.equal(m.loot,1);
 });
@@ -78,7 +78,7 @@ test('fourteen stages: quotas clear ordinary stages, five bosses gate the campai
  const killBoss=()=>{for(let i=0;i<200&&!s.boss?.entered;i++)tick(s);s.boss.hp=1;s.bullets=[{x:s.boss.x+20,y:s.boss.y+40,width:10,height:22,vx:0,vy:0,damage:1,pierce:0,id:9}];tick(s);};
  for(let stage=1;stage<4;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
  tick(s);assert.equal(s.boss.kind,'warden');assert.equal(publicState(s).boss.phase,1);
- const time=s.remaining;killBoss();assert.equal(s.stage,5);assert.equal(s.boss,null);assert.equal(s.status,'active');assert.ok(s.remaining>time+20*TICK_HZ);assert.ok(s.shards.length>8);assert.equal(s.powerups.length,2);
+ const time=s.remaining;killBoss();assert.equal(s.stage,5);assert.equal(s.boss,null);assert.equal(s.status,'active');assert.ok(s.remaining>time+10*TICK_HZ);assert.ok(s.shards.length>8);assert.equal(s.powerups.length,2);
  for(let stage=5;stage<7;stage++){s.score=s.stageStart+STAGES[stage].quota;tick(s);assert.equal(s.stage,stage+1);}
  tick(s);assert.equal(s.boss.kind,'carrier');for(let i=0;i<260;i++)tick(s);assert.ok(s.enemies.some(e=>e.role==='drone'));
  killBoss();assert.equal(s.stage,8);
