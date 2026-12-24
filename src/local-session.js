@@ -1,10 +1,14 @@
 // Local guest flight: the shared simulation stepped in the browser at a fixed 60 Hz.
 // Nothing here is sent anywhere; scores stay on this device.
 import {enableEncounters,createSimulation,stepSimulation,publicState,TICK_HZ} from './abyss-simulation.js';
+import {seededStart,autopilot} from './test-pilot.js';
 const STEP=1000/TICK_HZ;
+const TEST=import.meta.env?.MODE==='test';
 const lists=['enemies','bullets','missiles','enemyBullets','shards','powerups'];
 export function localSession(ship,input,seed=(globalThis.crypto.getRandomValues(new Uint32Array(1))[0]>>>0)||1){
- const sim=createSimulation(seed,ship.color);
+ const start=TEST?seededStart():null;
+ const sim=start?createSimulation(start.seed,ship.color,start.stage,start.level,start.warps):createSimulation(seed,ship.color);
+ if(TEST){globalThis.__sim=sim;input=autopilot(sim,input);}
  if(import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1')enableEncounters(sim);
  let advance=false,warp=false,acc=0,last=0,prev=publicState(sim),next=prev;
  // Render one step behind and blend, so motion stays smooth at any refresh rate.

@@ -83,6 +83,8 @@ function build(renderer, canvas, host) {
       const point=new THREE.Vector3(gx(x),gy(y),0).project(camera);
       return [rect.left+(1+point.x)*rect.width/2,rect.top+(1-point.y)*rect.height/2];
     }, showcase, shown(source) { return sprite(source, 512).ready; }, failed(source) { return !!sprite(source, 512).failed; }, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
+    // What the frame-time gate watches: a rise in any of these during play or a cut is a stall cause.
+    counters() { const i = renderer.info; return { programs: i.programs?.length || 0, textures: i.memory.textures, geometries: i.memory.geometries }; },
     prepareReturn(width,height) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.

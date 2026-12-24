@@ -7,6 +7,7 @@ import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
 import {approach,LANDING_SECONDS,LANDING_MS} from './approach.js';
 import {settings} from './settings.js';
 import {storedPilot} from './pilots.js';
+import {pageMeter,adopt} from './frame-meter.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
@@ -90,6 +91,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   function close(space,error){
    if(settled)return;
    settled=true;clearTimeout(timer);window.removeEventListener('message',receive);
+   adopt(frame.contentWindow);
    if(prepared&&!error&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     frame.style.pointerEvents='none'
     const fade=frame.animate([{opacity:1},{opacity:0}],{duration:320,fill:'forwards'})
@@ -122,7 +124,9 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   }
   frame.style.visibility='hidden';
   let risen=false,loaded=false,shown=false;
-  const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();};
+  const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();
+   // The picture now belongs to the planet; the cut is over once it has drawn for half a second.
+   setTimeout(()=>pageMeter().mark('cut:flight-planet:end'),500);};
   const timer=setTimeout(rollback,20000);
   // Fetch the entry page and dependency graph during the existing extraction rise.
   // The planet stays hidden until it has loaded, so its loading card is never seen: the flight's

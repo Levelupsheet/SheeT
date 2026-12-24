@@ -6,6 +6,7 @@ import {fitFlightViewport} from './render-motion.js';
 import {wormholeGate,touchingGate,endRace,wormholeOpen,TICK_HZ} from './abyss-simulation.js';
 import {send} from './authority-client.js';
 import {SKIP,placed,finishFacts} from './race-result.js';
+import {adopt} from './frame-meter.js';
 
 const checkpoint='abyss-quantum-return';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -200,7 +201,7 @@ export async function raceTrip(session,hull){
  return new Promise((resolve,reject)=>{
   async function leave(rank,data){
    if(closed)return;
-   closed=true;clearTimeout(timer);removeEventListener('message',message);
+   closed=true;clearTimeout(timer);removeEventListener('message',message);adopt(frame.contentWindow);
    const lost=()=>stale?tunnel('The game was updated','Reload the page to race this wormhole · the wave resumes where you left it'):tunnel('Returning to orbit','No finish · the wave resumes where you left it');
    const home=r=>tunnel('Finished '+placed(r)+' of 6',SKIP[r]+'% of the Stage '+s.stage+' wave skipped');
    // A finish is called over the last frame of the race, then the tunnel carries it home.

@@ -16,7 +16,7 @@ import {createVerifiedSession,send} from './authority-client.js';
 import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practice-run.js';
 
 import {openSheet,paintRecords} from './menus.js';
-import {frameMeter} from './frame-meter.js';
+import {pageMeter} from './frame-meter.js';
 import {finale} from './finale.js';
 import {routes,takeOff,holdOffer,recoverVisit,takeVisitReceipt} from './landing.js';
 import {localSession} from './local-session.js';
@@ -35,7 +35,11 @@ export async function startFlight(fresh=false,joined=null){
  const canvas=$('gameCanvas'),hud=createHud();
  const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0,visits:[],races:[]};
  current=flight;
- const timing=frameMeter();
+ // Frame times and transition marks for the gate (directive 5.1). Published on a debug or test page only.
+ const timing=pageMeter(import.meta.env?.MODE==='test'||undefined);
+ // A cut back into flight is over once the flight has drawn for half a second.
+ let resumed=0,cutBack='';
+ const cutOver=cut=>{cutBack=cut;resumed=performance.now()+500;};
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
   blocked:()=>!flight.session||flight.done||flight.paused||flight.planet||flight.holdingOffer,
   onDisconnect:()=>{if(guest)togglePause(true);},
@@ -278,6 +282,7 @@ export async function startFlight(fresh=false,joined=null){
      const jump=teleport?Math.max(0,(k-.32)/.68):0;
      present({...state,extract:teleport?{progress:1-k}:null,beam:null,departure:k,teleport:jump,
       player:{...p,hurt:false,y:p.y-(p.y+p.height*3)*(teleport?jump**3:k*k)}},now);
+     timing.sample(now,stage3d.counters?.());
      if(k<1)requestAnimationFrame(rise);else resolve();
     };
     requestAnimationFrame(rise);
@@ -292,7 +297,7 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done||flight.planet||flight.paused||match.searching?.())return;
   const s=flight.session.state;
   if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop&&s.trip!=='ground'||s.extract)return;
-  timing.reset();flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  timing.reset();timing.mark('play:flight:end');timing.mark('cut:flight-planet:start');flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{
@@ -318,7 +323,7 @@ export async function startFlight(fresh=false,joined=null){
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();
    const next=guest?s.encounter.nextStage||s.stage:flight.session.state.stage;
-   updateBackground(themeFor(next),next);hud.toast('Orbit restored','#72fff3','Stage '+next);flight.raf=requestAnimationFrame(loop);
+   updateBackground(themeFor(next),next);hud.toast('Orbit restored','#72fff3','Stage '+next);cutOver('cut:planet-flight');flight.raf=requestAnimationFrame(loop);
   }catch{void finish({...s,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
  }
@@ -326,7 +331,7 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done||flight.paused||flight.planet||controls.extracting()||match.searching?.())return;
   const session=flight.session;
   flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
-  match.stop(session.state);session.suspend?.();timing.reset();
+  match.stop(session.state);session.suspend?.();timing.reset();timing.mark('play:flight:end');timing.mark('cover:flight-race:start');
   document.body.classList.add('planet-active');audio.playExtractCharge();
   try{
    const {space,finished,rank,teamRank}=await raceTrip(session,hull);
@@ -339,7 +344,7 @@ export async function startFlight(fresh=false,joined=null){
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
    flight.prev=null;controls.release();hud.show();audio.playExtractDone();
    hud.toast(finished?'Circuit complete':'Orbit restored','#96ffff',finished?'P'+rank+' · '+(105-(teamRank||rank)*15)+'% to boss':'Flight resumed');
-   flight.raf=requestAnimationFrame(loop);
+   timing.mark('cover:race-flight:end');timing.mark('cut:race-flight:start');cutOver('cut:race-flight');flight.raf=requestAnimationFrame(loop);
   }catch{void finish({...session.state,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
  };
@@ -351,7 +356,8 @@ export async function startFlight(fresh=false,joined=null){
   const v=flight.session.frame(now,flight.paused);
   if(guest&&flight.paused)return;
   if(flight.hadGL!==stage3d.active)timing.reset();
-  if(!flight.paused&&!document.hidden)timing.sample(now);
+  if(!flight.paused&&!document.hidden)timing.sample(now,stage3d.counters?.());
+  if(resumed&&now>=resumed){resumed=0;timing.mark(cutBack+':end',now);timing.mark('play:flight:start',now);}
   if(flight.hadGL&&!stage3d.active)hud.toast('Lightweight graphics','#7fffe0','Flight continues');
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
@@ -367,6 +373,7 @@ export async function startFlight(fresh=false,joined=null){
  }
  async function finish(state,{silent=false}={}){
   if(flight.done)return;flight.done=true;current=null;gate.dispose();route.dispose();finishCamera.dispose();
+  timing.mark('play:flight:end');
   const transfer=match.stop(state);
   cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();
   // A paused run's feed is already stopped; tell the server it is over instead of leaving it to time out.
@@ -425,7 +432,7 @@ export async function startFlight(fresh=false,joined=null){
   }
   wireReport(report,flight.session,state);
  }
- flight.raf=requestAnimationFrame(loop);
+ timing.mark('play:flight:start');flight.raf=requestAnimationFrame(loop);
 }
 
 function wireReport(report,session,state){
