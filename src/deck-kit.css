@@ -1,0 +1,104 @@
+/* Shared deck kit: one cut-corner panel and one set of button roles for the hangar,
+   the faction panel and the flight report, plus the app-wide touch rules. */
+
+/* The game is an app surface. Nothing in it is selectable text except what a pilot may copy. */
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body :is(input,textarea,[contenteditable],[data-native-touch]){-webkit-user-select:text;user-select:text}
+body :is(button,a,summary,select,label,[role=button]){touch-action:manipulation}
+body.playing :is(#gameCanvas,#gameCanvas3d,#dock,#dock *){touch-action:none}
+img,svg,canvas,video{-webkit-user-drag:none}
+
+/* Cut-corner panel, same geometry as the hangar deck. Colours come from --edge-a/-b and --panel-fill. */
+.deck-panel{position:relative;isolation:isolate;background:none;border:0;border-radius:0;box-shadow:none}
+.deck-panel::before,.deck-panel::after{content:"";position:absolute;z-index:-1;pointer-events:none;
+ clip-path:polygon(var(--deck-cut,11px) 0,calc(100% - var(--deck-cut,11px)) 0,100% var(--deck-cut,11px),100% calc(100% - var(--deck-cut,11px)),calc(100% - var(--deck-cut,11px)) 100%,var(--deck-cut,11px) 100%,0 calc(100% - var(--deck-cut,11px)),0 var(--deck-cut,11px))}
+.deck-panel::before{inset:0;background:linear-gradient(135deg,var(--edge-a,var(--deck-cyan)),#5fe3f240 30%,#5fe3f230 70%,var(--edge-b,var(--deck-orange)))}
+.deck-panel::after{inset:1.5px;background:var(--panel-fill,linear-gradient(180deg,#0c1a2cf2,#060c18f2))}
+
+/* Hull condition and repair, in the hangar itself */
+html body #startScreen #progression #hull-condition{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;color:#cfe3f5;font:700 12px/1 system-ui}
+html body #startScreen #progression:has(#quick-repair:not([hidden])) #hull-condition{grid-column:1}
+html body #startScreen #progression #hull-hp{width:100%;height:6px;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;overflow:hidden;background:#0b1626;box-shadow:inset 0 0 0 1px #5fe3f222}
+#hull-hp::-webkit-progress-bar{background:#0b1626}
+#hull-hp::-webkit-progress-value{background:linear-gradient(90deg,#43ff9a,#9dffc8);transition:width .4s}
+#hull-hp::-moz-progress-bar{background:#43ff9a}
+#hull-hp[data-state=low]::-webkit-progress-value{background:linear-gradient(90deg,#ff9a3a,#ffcf6a)}
+#hull-hp[data-state=low]::-moz-progress-bar{background:#ffb04a}
+#hull-hp:is([data-state=down],[data-state=lost])::-webkit-progress-bar{background:#3a1210}
+html body #startScreen #progression #quick-repair{grid-column:2;grid-row:3;min-height:36px!important;margin:0!important;padding:6px 8px!important;border:1px solid #ffb04a!important;border-radius:8px!important;
+ background:linear-gradient(180deg,#3a2208,#241406)!important;color:#ffd79a!important;font:800 12px/1.15 system-ui!important;letter-spacing:.02em;box-shadow:0 0 12px #ff9a3a33!important}
+html body #startScreen #progression #quick-repair:disabled{opacity:.6;box-shadow:none!important}
+html body #startScreen #progression #station{grid-row:4}
+html body #startScreen #progression #warp-shop{grid-row:5}
+
+/* Faction strip */
+#faction-strip,.faction-card,#faction-top li{--side:#ffc27a;--side-ink:#1d0d05}
+#faction-strip{width:min(100%,400px);box-sizing:border-box;display:grid;gap:6px}
+#faction-strip[hidden]{display:none}
+:is(#faction-strip,.faction-card,#faction-top li)[data-faction=concord]{--side:#5fe3f2;--side-ink:#04222b}
+:is(#faction-strip,.faction-card,#faction-top li)[data-faction=dominion]{--side:#b48cff;--side-ink:#160a33}
+html body #startScreen #faction-open{position:relative;isolation:isolate;width:100%;min-height:46px;margin:0!important;padding:7px 12px 9px!important;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;text-align:left;
+ border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:#e9f6ff!important;cursor:pointer}
+#faction-open::before,#faction-open::after{content:"";position:absolute;z-index:-1;pointer-events:none;
+ clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px)}
+#faction-open::before{inset:0;background:linear-gradient(135deg,var(--side),color-mix(in srgb,var(--side) 30%,transparent) 40%,color-mix(in srgb,var(--side) 30%,transparent) 70%,var(--side))}
+#faction-open::after{inset:1.5px;background:linear-gradient(90deg,color-mix(in srgb,var(--side) 16%,#07101c),#07101cf5 60%)}
+.faction-crest{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--side);background:color-mix(in srgb,var(--side) 14%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--side) 55%,transparent),0 0 14px color-mix(in srgb,var(--side) 35%,transparent)}
+.faction-copy{display:grid;gap:3px;min-width:0}
+.faction-copy b{font:800 14px/1.1 system-ui;color:#fff}
+.faction-copy small{font:600 11px/1.2 system-ui;color:#b9cde0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.faction-more{font:400 22px/1 system-ui;color:var(--side)}
+html body #startScreen #faction-bar{position:absolute;left:12px;right:12px;bottom:3px;width:auto;height:3px;appearance:none;-webkit-appearance:none;border:0;border-radius:2px;overflow:hidden;background:#0b1626}
+#faction-bar::-webkit-progress-bar{background:#0b1626}
+#faction-bar::-webkit-progress-value{background:var(--side)}
+#faction-bar::-moz-progress-bar{background:var(--side)}
+html body #startScreen #faction-deposit{width:100%;min-height:42px!important;margin:0!important;padding:8px 12px!important;border:1px solid #ffe3a8!important;border-radius:10px!important;
+ background:linear-gradient(180deg,#ffd27a,#f0941f)!important;color:#241103!important;font:800 13px/1.15 system-ui!important;box-shadow:0 0 18px #ffb84a55!important;animation:lootPulse 2.4s ease-in-out infinite}
+html body #startScreen #faction-deposit:disabled{opacity:.6;animation:none}
+@keyframes lootPulse{50%{box-shadow:0 0 26px #ffc86aaa}}
+#faction-status{margin:0;min-height:0;text-align:center;font:700 12px/1.3 system-ui;color:#b9cde0}
+#faction-status:empty{display:none}
+#faction-status[data-tone=win]{color:#ffe08a}
+
+/* Faction sheet */
+#faction-war{position:relative;display:flex;justify-content:space-between;align-items:center;height:26px;margin:0 0 12px;padding:0 10px;border-radius:13px;overflow:hidden;background:linear-gradient(90deg,#3a2470,#5a3bb0);font:800 11px/1 system-ui;letter-spacing:.04em;color:#fff;box-shadow:inset 0 0 0 1px #ffffff22}
+#faction-war[hidden]{display:none}
+#faction-war i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#0f6f86,#22c1d8);box-shadow:2px 0 0 #fff8,6px 0 16px #7ff6ff;transition:width .6s}
+#faction-war span{position:relative;text-shadow:0 1px 3px #000a}
+#faction-cards{display:grid;gap:10px}
+.faction-card{padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--side) 45%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--side) 13%,#0a1020),#0a1020 70%)}
+.faction-card[data-mine]{box-shadow:0 0 0 1px var(--side),0 0 22px color-mix(in srgb,var(--side) 30%,transparent)}
+.faction-card header{display:flex;align-items:center;gap:10px}
+.faction-card .faction-crest{width:40px;height:40px}
+.abyss-sheet .faction-card h3{margin:0;font:800 17px/1.1 system-ui;letter-spacing:0;text-transform:none;color:#fff}
+.faction-tag{margin-left:auto;padding:4px 8px;border-radius:999px;background:var(--side);color:var(--side-ink);font:800 10px/1 system-ui;letter-spacing:.08em;text-transform:uppercase}
+.faction-creed{margin:8px 0;color:#c9d6e6;font-size:13px;line-height:1.4}
+.faction-stat{margin:0 0 5px;font:800 13px/1.2 system-ui;color:var(--side)}
+.faction-gave{margin:8px 0 0;font:700 12px/1.2 system-ui;color:#e9f6ff}
+.faction-card progress{display:block;width:100%;height:6px;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;overflow:hidden;background:#0b1626}
+.faction-card progress::-webkit-progress-bar{background:#0b1626}
+.faction-card progress::-webkit-progress-value{background:var(--side)}
+.faction-card progress::-moz-progress-bar{background:var(--side)}
+.faction-card small{display:block;margin-top:5px;color:#9fb1c5;font-size:11px}
+html body .abyss-sheet .faction-card button.primary{border-color:var(--side)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--side) 78%,#fff),var(--side))!important;color:var(--side-ink)!important;box-shadow:0 0 18px color-mix(in srgb,var(--side) 35%,transparent)!important}
+#faction-top{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px}
+#faction-top[hidden]{display:none}
+#faction-top li{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:#ffffff0a;border-left:3px solid var(--side);font:600 13px/1.2 system-ui;color:#e9f6ff}
+#faction-top b{color:var(--side)}
+#faction-top bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#faction-top span{color:#c9d6e6;font-variant-numeric:tabular-nums}
+
+/* Flight report: loot lines and a quiet reference instead of a raw id */
+.run-extra{display:grid;gap:6px;margin:0 0 12px}
+.run-extra p{margin:0;padding:9px 12px;border-radius:11px;border:1px solid #ffd27a55;background:linear-gradient(90deg,#3a2a0a99,#1a1308aa);color:#ffe7b0;font:700 13px/1.3 system-ui;text-align:left}
+.run-extra p[data-tone=faction]{border-color:#b9a8ff66;background:linear-gradient(90deg,#221a4a99,#0f1230aa);color:#e3dcff}
+.run-extra p[data-tone=hull]{border-color:#ff9a3a66;color:#ffd79a}
+.run-extra p small{display:block;margin-top:2px;font:600 11px/1.3 system-ui;color:#c9c0a8}
+#flightReport .run-ledger code{font:600 10px/1.3 ui-monospace,monospace;letter-spacing:.04em;color:#8f9aa8;opacity:.85}
+#flightReport .run-ledger code::before{content:"Flight ref ";font-family:system-ui;letter-spacing:.08em;text-transform:uppercase}
+#flightReport .run-ledger code[data-native-touch]{-webkit-user-select:text;user-select:text}
+
+/* Flight HUD: the wormhole invitation sits below the co-op chip instead of under it */
+@media(min-height:491px){body:has(#wing-panel:not([hidden])) .race-gate:not(.danger):not([hidden]){top:clamp(168px,28dvh,260px)}}
+@media(prefers-reduced-motion:reduce){html body #startScreen #faction-deposit{animation:none}#faction-war i,#hull-hp::-webkit-progress-value{transition:none}}

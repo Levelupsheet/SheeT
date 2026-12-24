@@ -1274,6 +1274,8 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 .race-tunnel div{position:absolute;inset:64% 0 auto;text-align:center;text-shadow:0 2px 12px #000,0 2px 8px #000}
 .race-tunnel small{font:800 12px system-ui;letter-spacing:.32em;color:#9bffff}
 .race-tunnel strong{display:block;font:700 clamp(20px,4vw,38px) system-ui}
+.race-tunnel em{display:block;margin-top:.45rem;font:600 clamp(13px,2.4vw,17px) system-ui;font-style:normal;color:#ffd9a8;letter-spacing:.02em}
+.race-tunnel em[hidden]{display:none}
 #repairDock #buy-charger:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:5px;padding:12px 14px;margin:4px 0;border:1px solid #66ffd6a8;background:linear-gradient(110deg,#0b3a3b,#09182a);color:#bcfff3;font:700 13px system-ui;border-radius:10px;min-height:44px;width:100%}
 #buy-charger:disabled{opacity:.58}
 #cache-controls #charger{border-color:#7fffd0!important;color:#a1ffdf!important}

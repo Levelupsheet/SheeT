@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/src/instruments.css" />
   <link rel="stylesheet" href="/src/ship-reveal.css" />
+  <link rel="stylesheet" href="/src/deck-kit.css" />
 </head>
 <body>
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
@@ -47,7 +48,19 @@
   <section id="progression" hidden aria-label="Hull progress">
     <span id="hull-progress"></span><progress id="hull-xp" aria-label="Ship level progress"></progress><strong id="bank"></strong>
     <button id="wing-mode" disabled type="button" aria-pressed="false">Join co-op queue</button>
+    <div id="hull-condition"><span id="hull-hp-text"></span><progress id="hull-hp" aria-label="Hull integrity"></progress></div>
+    <button id="quick-repair" type="button" hidden>Repair hull</button>
     <button id="station" type="button">Inventory station</button>
+  </section>
+  <section id="faction-strip" hidden aria-label="Faction" data-faction="none">
+    <button type="button" id="faction-open" aria-haspopup="dialog">
+      <i class="faction-crest" id="faction-crest" aria-hidden="true"></i>
+      <span class="faction-copy"><b id="faction-name">Choose your faction</b><small id="faction-line"></small></span>
+      <progress id="faction-bar" max="1" value="0" hidden aria-label="Faction level progress"></progress>
+      <span class="faction-more" aria-hidden="true">›</span>
+    </button>
+    <button type="button" id="faction-deposit" hidden>Deposit boss loot</button>
+    <p id="faction-status" role="status"></p>
   </section>
   <button id="salvage-hull" type="button" hidden>Change ship or roll free</button>
   <button id="startButton" style="display:none;">Start Game</button>
@@ -128,12 +141,25 @@
     <p id="sale-status" role="status"></p>
     <form method="dialog"><button>Back to hangar</button></form>
   </dialog>
+  <dialog id="factionSheet" class="abyss-sheet" aria-labelledby="faction-title">
+    <p class="sheet-kicker" id="faction-kicker">Two sides · one Abyss</p>
+    <h2 id="faction-title">Choose your faction</h2>
+    <p class="sheet-note" id="faction-note"></p>
+    <div id="faction-war" aria-hidden="true"></div>
+    <div id="faction-cards"></div>
+    <button type="button" id="faction-sheet-deposit" class="primary" hidden>Deposit boss loot</button>
+    <h3 id="faction-top-title" hidden>Top contributors</h3>
+    <ol id="faction-top" hidden></ol>
+    <h3>Boss loot</h3>
+    <p class="sheet-note">Every guardian and boss drops a crystal. Carry it home (extract your flight, or board your ship on a planet) and it waits in your vault. Deposit it here to turn it into faction XP. Crystals are separate from shards, and a deposit costs nothing.</p>
+    <button type="button" data-close>Back to hangar</button>
+  </dialog>
   <dialog id="launchChoice" class="abyss-sheet" aria-labelledby="saveState" aria-describedby="launchDetail">
     <h2 id="saveState">Expedition</h2>
     <p id="launchDetail"></p>
     <form method="dialog">
       <button id="resumeStage" class="primary" value="resume" autofocus>Continue expedition</button>
-      <button value="fresh">New game — Level 1</button>
+      <button value="fresh">Start over — Stage 1</button>
       <button value="cancel">Cancel</button>
     </form>
   </dialog>
@@ -192,6 +218,8 @@
     <p>Collect one charge and tap Fire when ready. Amber triggers Hyperdrive, cyan shields and repairs, and pink delivers an EMP to slow nearby rivals.</p>
     <h2>Planet salvage</h2>
     <p>Your suit recharges when you clear the last wave before the boss. Tap Dodge without steering to evade a marked boss attack, or steer to choose your direction. Look beyond the main route for a sealed cache. Collect the boss shard and board your ship to secure your parts. In the hangar, open Inventory station to upgrade your suit, strike rifle, pulse or ship blaster with parts and shards.</p>
+    <h2>Factions</h2>
+    <p>Signed-in pilots pledge once to The Concord or The Dominion from the hangar. The choice is permanent. Boss crystals you carry out wait in your vault: the shard a planet boss drops once you board, and the shards space bosses drop if you extract with them. Deposit them from the hangar to raise your faction. Deeper stages are worth more. Depositing never spends your Sheet Shards, and loaners do not stow loot.</p>
     <h2>Gravity warning</h2>
     <p>When a black hole crosses the flight path, keep steering away from the center. The closer you get, the faster time runs out. Touching the event horizon destroys even a shielded ship. Escape the gravity pulses through the unmarked gaps.</p>
     <h2>Power-ups</h2>
@@ -215,5 +243,6 @@
   <script type="module" src="/src/hangar3d.js"></script>
   <script type="module" src="/src/menus.js"></script>
   <script type="module" src="/src/intro.js"></script>
+  <script type="module" src="/src/deck.js"></script>
   </body>
 </html>

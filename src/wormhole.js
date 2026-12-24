@@ -92,12 +92,17 @@ export function wormholeOffer(enter){
  };
 }
 
-function tunnel(title){
+// What a finishing place is worth: that share of the wave's quota is skipped.
+const SKIP=[0,90,75,60,45,30,15];
+const placed=rank=>['','1st','2nd','3rd','4th','5th','6th'][rank]||'';
+
+function tunnel(title,note=''){
  const screen=document.createElement('section');
  screen.className='race-tunnel';
- screen.innerHTML='<canvas></canvas><div><small>QUANTUM SHEET</small><strong></strong></div>';
+ screen.innerHTML='<canvas></canvas><div><small>QUANTUM SHEET</small><strong></strong><em></em></div>';
  const text=screen.querySelector('strong'),c=screen.querySelector('canvas'),g=c.getContext('2d');
  text.textContent=title;
+ const line=screen.querySelector('em');line.textContent=note;line.hidden=!note;
  document.body.append(screen);
  let raf;
  function paint(t){
@@ -158,10 +163,10 @@ export async function raceTrip(session,hull){
    if(closed)return;
    closed=true;clearTimeout(timer);removeEventListener('message',message);
    screen.close();frame.remove();
-   screen=tunnel(rank?'Position '+rank+' / 6 · Stage '+s.stage:'Returning to orbit');
+   screen=rank?tunnel('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped'):tunnel('Returning to orbit','No finish · the wave resumes where you left it');
    try{
     try{await queue;}catch{rank=0;}
-    await wait(calm()?200:1150);
+    await wait(calm()?700:1700);
     if(verified){
      let result=await request(rank?'raceFinish':'raceExit');
      if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}

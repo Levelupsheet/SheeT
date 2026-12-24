@@ -9,6 +9,9 @@ import {settings} from './settings.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
+// The server's receipt for the last planet visit ({shards,items,loot}), for the flight report.
+let visitReceipt=null;
+export function takeVisitReceipt(){const receipt=visitReceipt;visitReceipt=null;return receipt;}
 // Display only. The server validates the session, run and stage on resume.
 export function pendingOfferStage(){
  if(!enabled)return 0;
@@ -111,6 +114,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
     case 'k9-ascent':playExtractCharge();break;
     case 'k9-space':
      if(info.runId&&e.data.space?.runId!==info.runId)return;
+     if(e.data.receipt&&typeof e.data.receipt==='object')visitReceipt=e.data.receipt;
      close(e.data.space);break;
    }
   }

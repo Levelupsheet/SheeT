@@ -17,7 +17,7 @@ import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practi
 import {openSheet,paintRecords} from './menus.js';
 import {frameMeter} from './frame-meter.js';
 import {finale} from './finale.js';
-import {routes,takeOff,holdOffer,recoverVisit} from './landing.js';
+import {routes,takeOff,holdOffer,recoverVisit,takeVisitReceipt} from './landing.js';
 import {localSession} from './local-session.js';
 import {cloudGuest,refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
@@ -32,7 +32,7 @@ export async function startFlight(fresh=false,joined=null){
  if(current)return;
  const onlineGuest=cloudGuest(),guest=joined||onlineGuest?null:getGuestShip();
  const canvas=$('gameCanvas'),hud=createHud();
- const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0};
+ const flight={paused:false,done:false,raf:0,prev:null,view:null,session:null,started:performance.now(),lastSecond:0,bossWarned:0,visits:[],races:[]};
  current=flight;
  const timing=frameMeter();
  const controls=createControls({canvas,fireButton:$('fireButton'),extractButton:$('extractButton'),
@@ -201,6 +201,7 @@ export async function startFlight(fresh=false,joined=null){
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{
+   takeVisitReceipt();
    const restored=await takeOff(flight.session,hull,stage,kit,()=>rise(s),()=>{
     resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
     const destination=s.encounter.nextStage||s.stage;
@@ -209,6 +210,8 @@ export async function startFlight(fresh=false,joined=null){
     // while the clock is stopped, without running either simulation.
     present({...s,stage:destination,clear:null,departure:0},performance.now());
    });
+   const visit=takeVisitReceipt();
+   if(visit)flight.visits.push(visit);
    if(guest){flight.session.frame(performance.now(),true);flight.session.proceed();}
    else{
     if(!restored)throw Error('Missing flight checkpoint');
@@ -232,6 +235,7 @@ export async function startFlight(fresh=false,joined=null){
   document.body.classList.add('planet-active');audio.playExtractCharge();
   try{
    const {space,finished,rank,teamRank}=await raceTrip(session,hull);
+   if(finished&&rank)flight.races.push(teamRank||rank);
    if(guest)session.resync();
    else{
     flight.session=await createVerifiedSession(send=>controls.input(send),{joined:space,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
@@ -289,7 +293,13 @@ export async function startFlight(fresh=false,joined=null){
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);
   const modules=!guest&&outcome==='extracted'&&!flight.session.loaner?MODULES.slice(state.gear,state.gear+state.bossesDown):[];
   // A singularity takes the hull itself (state.collapse); the server marks it destroyed.
-  const stats={destroyed:(!!state.collapse||!!state.encounter&&!state.encounter.repairable)&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest||onlineGuest),onlineGuest,modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,bossesDown:state.encounter?state.clearSeq:state.bossesDown,seconds:Math.round((state.tick||0)/TICK_HZ)};
+  const stats={destroyed:(!!state.collapse||!!state.encounter&&!state.encounter.repairable)&&!flight.session.loaner&&outcome==='death',guest:Boolean(guest||onlineGuest),onlineGuest,modules,bonus:guest?0:state.bonus,score:state.score,loot:state.loot,lootLost:outcome==='death'||outcome==='abandoned'||outcome==='interrupted'?state.loot:state.lootLost||0,kills:state.kills,shots:state.shots,hits:state.hits,
+   // With guardians, every fallen guardian and boss is one clear; the view carries the count on its last clear.
+   bossesDown:state.encounter?Math.max(state.clear?.seq||0,state.bossesDown||0):state.bossesDown,
+   // The whole sortie on the pilot's clock: flight, planets and races. Combat ticks alone left out most of it.
+   seconds:Math.max(Math.round((state.tick||0)/TICK_HZ),Math.round((performance.now()-flight.started)/1000)),
+   visits:flight.visits,races:flight.races,bossLoot:state.bossLoot||null,
+   hull:state.player&&!guest&&!flight.session.loaner?{hp:state.player.hp,max:state.player.maxHP}:null};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
@@ -329,7 +339,6 @@ function wireReport(report,session,state){
   again.hidden=true;hangar.textContent=session.loaner?'Hangar':'Hangar · Repair';
   hangar.focus();
  }
- if(session.mode==='verified'&&state.status==='extracted'&&!session.loaner)again.textContent='Restart game';
  const leave=async start=>{
   again.disabled=hangar.disabled=true;
   if(session.mode==='verified'||state.encounter&&state.status==='death')await refreshAccount();

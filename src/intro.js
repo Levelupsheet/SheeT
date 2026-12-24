@@ -48,18 +48,18 @@ if (button && overlay) {
     const choice=document.getElementById('launchChoice');
     choice.returnValue='cancel';
     document.getElementById('resumeStage').textContent=offer?
-      'Return to landing decision — Level '+offer:'Continue expedition — Level '+checkpoint;
+      'Return to landing decision — Stage '+offer:'Continue expedition — Stage '+checkpoint;
     document.getElementById('saveState').textContent=checkpoint?
-      'Saved at Level '+checkpoint+' · '+stageAt(checkpoint).name:'Landing decision pending';
+      'Saved at Stage '+checkpoint+' · '+stageAt(checkpoint).name:'Landing decision pending';
     document.getElementById('launchDetail').textContent=offer?
-      'Reconnect to check your pending landing. New game abandons this flight and replaces any saved checkpoint.':
-      'New game replaces this ship’s checkpoint after confirmation. Your gear, ship condition and banked shards carry over.';
+      'Reconnect to check your pending landing. Starting over abandons this flight and replaces any saved checkpoint.':
+      'Starting over replaces this ship’s checkpoint after confirmation. Your gear, ship condition and banked shards carry over.';
     choice.addEventListener('close',async()=>{
       if(!['resume','fresh'].includes(choice.returnValue)){playing=false;return;}
       const effect=(offer?'This abandons the pending landing. ':'')+
-        (checkpoint?'This replaces your Level '+checkpoint+' checkpoint. ':'')+
+        (checkpoint?'This replaces your Stage '+checkpoint+' checkpoint. ':'')+
         'You keep your ships, damage, gear, pilot progress and banked shards.';
-      if(choice.returnValue==='fresh'&&!await askPilot('Start a new game at Level 1?',effect,'Start new game')){
+      if(choice.returnValue==='fresh'&&!await askPilot('Start over at Stage 1?',effect,'Start at Stage 1')){
         playing=false;
         return;
       }

@@ -35,7 +35,7 @@ test('paid respin equips the saved hull and recovers a lost reply below 50 SP wi
  await new Promise(resolve=>setImmediate(resolve));
  const spin=element('spin-button');
  await spin.events.get('click')();
- assert.equal(spin.textContent,'Recover respin');
+ assert.equal(spin.textContent,'Finish boosted roll');
  assert.equal(spin.disabled,false);
  assert.equal(balance,39);
  await spin.events.get('click')();

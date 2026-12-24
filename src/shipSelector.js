@@ -3,6 +3,7 @@ import {prepareSoundEffects} from './audio.js';
 import {askPilot} from './pilot-dialog.js';
 import {encounterAt,RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
+import {paintFaction,hideFaction} from './faction.js';
 export let selectedShip = null;
 export let claimedShip = null;
 
@@ -118,8 +119,18 @@ function paintHull(){
  document.getElementById('hull-progress').textContent='Level '+h.level;
  document.getElementById('bank').textContent='◆ '+bank;
  const station=document.getElementById('station');
- station.textContent='Inventory station · '+(damage?'Repair '+h.cost+' ◆':'Supplies & SP');
- if(station.dataset)station.dataset.state=damage?'repair':'ready';
+ station.textContent='Inventory station · Supplies & SP';
+ // The repair has its own button beside the hull bar, so the station is never the amber alert.
+ if(station.dataset)station.dataset.state='ready';
+ // Hull condition and its repair sit in the hangar itself, not behind the station.
+ const hullBar=document.getElementById('hull-hp'),hullText=document.getElementById('hull-hp-text'),quick=document.getElementById('quick-repair');
+ if(hullBar){hullBar.max=maxArmor;hullBar.value=armor;if(hullBar.dataset)hullBar.dataset.state=h.destroyed?'lost':!armor?'down':armor/maxArmor<=.5?'low':'ok';}
+ if(hullText)hullText.textContent=h.destroyed?'Hull lost':'Hull '+armor+'/'+maxArmor;
+ if(quick){
+  quick.hidden=!damage||!!h.destroyed;
+  quick.disabled=quick.hidden||bank<h.cost||saving;
+  quick.textContent=bank<h.cost?'Repair · '+h.cost+' ◆ · need '+(h.cost-bank)+' more':'Repair hull · '+h.cost+' ◆';
+ }
  const state=h.destroyed?'Destroyed':h.chrono?'Time dilation active':h.disabled?'Disabled':damage?'Damaged':'Ready';
  const chip=document.getElementById('holo-chip');if(chip)chip.textContent=claimedShip.rarity+' · Hull #'+claimedShip.shipNum+' · '+state;
  document.getElementById('condition').textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Lv '+h.level+' · '+bank.toLocaleString()+' ◆';
@@ -127,7 +138,7 @@ function paintHull(){
  repairButton.hidden=!damage;
  repairButton.disabled=!damage||bank<h.cost||saving;
  repairButton.textContent='Repair hull #'+claimedShip.shipNum+' · '+h.cost+' ◆';
- startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Continue expedition — Level '+h.stage:'New game — Level 1';
+ startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Continue expedition — Stage '+h.stage:'Launch — Stage 1';
  startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
  document.body.dataset.tier=claimedShip.color;
  const n=h.disabled?1:h.saved?h.stage:1,sector=stageAt(n);
@@ -142,8 +153,9 @@ function paintHull(){
   result.textContent='Hull destroyed · Choose a ship or roll again';
   station.textContent='Inventory station · Supplies & SP';
   startButton.dataset.checkpoint='';
-  document.getElementById('repair-info').textContent='This wreck cannot be repaired. Choose another ship or roll a free replacement'+(h.saved&&h.stage>1?': continue at Level '+h.stage+' or start a new game at Level 1.':'.');
+  document.getElementById('repair-info').textContent='This wreck cannot be repaired. Choose another ship or roll a free replacement'+(h.saved&&h.stage>1?': continue at Stage '+h.stage+' or start over at Stage 1.':'.');
   repairButton.hidden=repairButton.disabled=true;
+  if(quick)quick.hidden=quick.disabled=true;
   if(intel)intel.textContent='Banked shards and your other ships are safe.';
  }
  paintSale();
@@ -168,7 +180,7 @@ function manageShip(){
  if(note){
   // A disabled button's title is inaccessible on touch screens.
   const balance=pointsBalance===null?'Balance unavailable':pointsBalance.toLocaleString()+' SP available';
-  const reason=respinRequest?'Recover the pending roll before spending again.':
+  const reason=respinRequest?'A boosted roll is waiting to finish. It will not be charged twice.':
    !rerollsEnabled?'Respins unavailable.':ownedCount>3?'Legacy hangar exceeds the limit.':
    pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP to respin.':'';
   note.textContent=[balance,reason,odds()].filter(Boolean).join(' · ');
@@ -220,19 +232,24 @@ if(sell)sell.onclick=async()=>{
 };
 document.getElementById('station').onclick=()=>{paintSale();dock.showModal();};
 document.getElementById('dock-change').onclick=()=>{dock.close();manageShip();};
-repairButton.onclick=async()=>{
+async function repairHull(){
  if(saving||!claimedShip)return;
- saving=true;startButton.disabled=repairButton.disabled=true;
+ const quick=document.getElementById('quick-repair');
+ saving=true;startButton.disabled=repairButton.disabled=true;if(quick)quick.disabled=true;
  try{
   await shipAction('repair',{shipNum:claimedShip.shipNum,color:claimedShip.color});
   await loadProfile();
- }catch(e){document.getElementById('repair-info').textContent=e.message;}
+  accountStatus.textContent='Hull #'+claimedShip.shipNum+' repaired';
+ }catch(e){document.getElementById('repair-info').textContent=e.message;accountStatus.textContent=e.message||'Repair unavailable';}
  finally{saving=false;startButton.disabled=false;lockConfirmed();}
-};
+}
+repairButton.onclick=repairHull;
+document.getElementById('quick-repair')?.addEventListener('click',repairHull);
 let rewardFlights=false;
 export function rewardFlightsEnabled(){return rewardFlights;}
 let displayName="Player";
 let saving=false,pointsBalance=null,rerollsEnabled=false,ownedCount=0,respinRequest=null,ownedShips=[],removeShip=null;
+const wrecked=()=>!!claimedShip&&!!progress.get(key(claimedShip))?.destroyed;
 function lockConfirmed(){
  paintHull();
  const wreck=!!claimedShip&&!!progress.get(key(claimedShip))?.destroyed;
@@ -240,8 +257,8 @@ function lockConfirmed(){
  if(rescue)rescue.hidden=!wreck;
  startButton.disabled=wreck||!rewardFlights||saving;
  spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<50||ownedCount>3))||saving;
- spinButton.textContent=signedIn?(respinRequest?'Recover respin':'Respin · 50 SP'):'Ship confirmed';
- spinButton.title=respinRequest?'Recover your existing roll':!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
+ spinButton.textContent=signedIn?(respinRequest?'Finish boosted roll':'Respin · 50 SP'):'Ship confirmed';
+ spinButton.title=respinRequest?'Your boosted roll is saved. Finish it without a second charge.':!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?'Respins unavailable':pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
  const info=document.getElementById('roll-availability');
  if(info){
   info.hidden=!signedIn||!spinButton.disabled||saving;
@@ -256,7 +273,7 @@ async function shipAction(action,ship,requestId){
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),9500);
  try{
-  const payload=action==='upgrade'?{action,...ship}:requestId?
+  const payload=['upgrade','joinFaction'].includes(action)?{action,...ship}:requestId?
    {action,requestId,...(removeShip?{removeShip}:{})}:ship?{action,ship}:{action};
   const response=await fetch('/api/sheet/profile',{
    method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
@@ -334,7 +351,7 @@ function guestHangar(data={}){
  guestData=data.guestPilot?data:localPilot;
  queueAccess(false,false);
  const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
- guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;
+ guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;hideFaction();
  claimedShip=selectedShip=guestShip=null;
  setStartingImage();result.textContent='';
  login.hidden=false;logout.hidden=true;
@@ -454,7 +471,10 @@ async function respinShip(){
    respinRequest=removeShip=null;
    if(e.status===409||e.status===401)await loadProfile();
   }
-  accountStatus.textContent=e.message||'Respin pending. Retry to recover.';
+  // 503: the SP ledger did not confirm. The roll is kept on the server and is never charged twice.
+  accountStatus.textContent=e.status===503||!e.status?
+   'Boosted roll saved. The SP service has not confirmed it yet. Try again shortly'+(wrecked()?', or roll the free replacement now.':'.'):
+   e.message||'Boosted roll pending. Try again shortly.';
  }finally{saving=false;if(claimedShip)lockConfirmed();}
 }
 function chooseRemoval(){
@@ -554,6 +574,13 @@ async function loadProfile(){
       return;
     }
     queueAccess(rewardFlights,true);
+    paintFaction(data,{busy:()=>saving,changed:()=>{if(!saving)void loadProfile();},
+     say:text=>{accountStatus.textContent=text;},
+     post:async(action,extra)=>{
+      saving=true;
+      try{const answer=await shipAction(action,extra);if(Number.isSafeInteger(answer.shards))bank=answer.shards;return answer;}
+      finally{saving=false;}
+     }});
     accountStatus.textContent=rewardFlights?displayName+(data.imported?' · Guest progress saved':''):'Live flights offline · reload to reconnect';
     document.getElementById('play-mode').hidden=true;
     document.getElementById('sheet-points').hidden=false;
@@ -624,13 +651,14 @@ export function displayUserClaims(claims) {
     button.addEventListener('click',async()=>{
       if(saving)return;
       if(h?.destroyed){
-        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new hull. '+(h.saved&&h.stage>1?'Continue at Level '+h.stage+' or start a new game at Level 1. ':'')+'Hull level and gear start fresh. '+odds(),'Replace for free')||saving)return;
+        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new hull. '+(h.saved&&h.stage>1?'Continue at Stage '+h.stage+' or start over at Stage 1. ':'')+'Hull level and gear start fresh. '+odds(),'Replace for free')||saving)return;
         if(fleet.open)fleet.close();
         saving=true;startButton.disabled=true;
         let message='';
         try{
           const receipt=await shipAction('salvageHull',{shipNum:ship.shipNum,color:ship.color});
           await revealHull(findShip(receipt.ship),'Free replacement').catch(()=>{});
+          if(receipt.pendingRoll==='replaces')message='Free hull ready. Your boosted roll takes this berth when it finishes.';
         }catch(e){message=e.message||'Reload to check your replacement.';}
         finally{
           await loadProfile();saving=false;
