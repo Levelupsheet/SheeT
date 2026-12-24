@@ -1,3 +1,4 @@
+import {jetImage,diskImage,horizonImage,sunImage,flightPass,transit} from './singularity.js';
 // Small, shared, lazily baked sprites. No per-shot gradients or shadow passes.
 // Coordinates and damage stay in the flight simulation.
 function bake(w,h,paint){
@@ -47,43 +48,30 @@ function randomSource(){
  let seed=70231;
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 }
-// Rear rim is lensed over the shadow. The approaching side of the foreground
-// stream is brighter. Bake the filaments once and animate only the hot knots.
-const lens=bake(960,640,c=>{
- const random=randomSource();
- c.translate(480,320);
- halo(c,0,0,472,318,[[0,'#ffb347'],[.37,'#ff7931a3'],[.69,'#ff401932'],[1,'#ff572200']]);
- halo(c,0,0,288,288,[[0,'#000006'],[.496,'#010006'],[.504,'#fffbda'],[.526,'#ffb05a'],[.57,'#f4572380'],[1,'#d6260000']]);
- for(let side=0;side<2;side++){
-  if(side){
-   halo(c,-148,28,295,94,[[0,'#fff6be'],[.4,'#ff9c439c'],[1,'#fa351000']]);
-   halo(c,126,34,280,76,[[0,'#ff8a237d'],[1,'#ff351100']]);
-  }
-  c.globalCompositeOperation='lighter';
-  for(let i=0;i<3650;i++){
-   const t=random()**1.8,a=random()*Math.PI,r=162+263*t;
-   const x=side?r:151+208*t,y=side?r*.207:152+81*t;
-   const width=1+random()*3;
-   c.lineWidth=width;
-   c.globalAlpha=(1-t)**1.6*(.14+.86*a/Math.PI)*(.045+random()*.22)*(side?1:.52);
-   c.strokeStyle=t<.11?'#ffd390':t<.42?'#ff832a':'#e6471d';
-   const at=a+(side?0:Math.PI);
-   c.beginPath();c.ellipse(0,side?1:0,x,y,0,at,at+.025+random()*.38);c.stroke();
-  }
-  c.globalCompositeOperation='source-over';c.globalAlpha=1;
-  if(!side){c.beginPath();c.arc(0,0,143,0,2*Math.PI);c.fillStyle='#020007';c.fill();}
+// Canvas fallback. Use the same source position and inclination, with
+// the two analytic images of a point mass stretched along their tangents.
+export function drawLens(c,core,now,width){
+ const calm=still?.matches,t=calm?0:now*.001;
+ const v=transit(flightPass(core,width,t),core.side,calm);
+ const {x,y,radius}=core,d=Math.hypot(v.light,v.rise);
+ c.save();c.translate(x,y);c.scale(radius,radius);
+ for(const sign of [-1,1]){
+  const r=(d+sign*Math.sqrt(d*d+15.2))/2;
+  const w=1/(1+3.8/(r*r)),h=Math.min(3,Math.abs(r)/d);
+  c.save();c.rotate(Math.atan2(-v.rise,v.light));c.translate(r,0);
+  c.globalAlpha=v.intensity*(sign<0?.74:.8);
+  c.scale(w,h);c.drawImage(sunImage(),-9,-9,18,18);c.restore();
  }
-});
-export function drawLens(c,{x,y,radius},now){
- c.save();c.translate(x,y);c.rotate(-.21);c.scale(radius/250,radius/250);
- c.drawImage(lens(),-480,-320);
- c.globalCompositeOperation='lighter';
- for(let i=0;i<9;i++){
-  const angle=(now*.00064*(1-i*.039)+i*2.41)%Math.PI;
-  const r=170+i*18;
-  c.lineWidth=2+i%3;c.strokeStyle='rgba(255,187,100,'+(.65*Math.sin(angle))+')';
-  c.beginPath();c.ellipse(0,0,r,r*.207,0,angle,angle+.28);c.stroke();
- }
+ c.rotate(-v.angle);
+ c.save();c.globalAlpha=.46-.4*v.inclination;
+ c.drawImage(jetImage(),-3.5,-3.5,7,7);c.restore();
+ c.save();c.scale(1,v.inclination);c.rotate(-t*.68);
+ c.drawImage(diskImage(),-4.65,-4.65,9.3,9.3);c.restore();
+ c.drawImage(horizonImage(),-2,-2,4,4);
+ c.globalCompositeOperation='lighter';c.globalAlpha=.31;
+ c.beginPath();c.rect(-5,0,10,4);c.clip();
+ c.scale(1,v.inclination);c.rotate(-t*1.42-1.7);
+ c.drawImage(diskImage(),-4.65,-4.65,9.3,9.3);
  c.restore();
 }
 const field=bake(960,960,c=>{

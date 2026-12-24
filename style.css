@@ -1012,7 +1012,7 @@ html body #startScreen .abyss-copyright{margin:0;padding:2px;font-size:10px}
 html body #startScreen #spin-button{min-height:36px;padding-block:6px}
 #cache-controls:empty{display:none}
 html body #startScreen #slot img{max-height:94%;object-fit:contain}
-body:has(#previousClaimsBox[open],#legend[open]) #gameCanvas3d{visibility:hidden}
+body:not(.playing):has(#previousClaimsBox[open],#legend[open]) #gameCanvas3d{visibility:hidden}
 
 html body #startScreen #slot{cursor:pointer}
 #slot:focus-visible{outline:2px solid #87f8ff}

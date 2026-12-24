@@ -1,6 +1,7 @@
 // Pilot input for both flight modes. Produces the same command the simulation
 // accepts: steering, fire and extract. Nothing here touches game state.
 import {WIDTH,HEIGHT} from './abyss-simulation.js';
+import {followViewport} from './flight-viewport.js';
 import {stage3d} from './render3d.js';
 import {flightTarget} from './render-motion.js';
 import {settings} from './settings.js';
@@ -11,7 +12,7 @@ const HOLD_MS=650;
 const TOUCH_LIFT=120;
 
 export function createControls({canvas,fireButton,extractButton,onExtractHold,onPause,onDisconnect,blocked=()=>false}){
- const keys=new Set(),off=[];
+ const keys=new Set(),off=[followViewport(stage3d.refitViewport)];
  let mouse=null,target=null,pointer=null,fire=false,assistTimer=0,extract=false,owner=null,holdStart=0,holdTimer=0,holdFrame=0;
  const triggers=new Set();
  const controller=()=>{
@@ -53,7 +54,11 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  listen(canvas,'contextmenu',e=>e.preventDefault());
  for(const el of [fireButton,extractButton])listen(el,'contextmenu',e=>e.preventDefault());
  // iOS Safari: stop pinch and double-tap zoom while flying. Taps on HUD buttons and menus still click.
- for(const type of ['gesturestart','gesturechange','dblclick'])listen(document,type,e=>{if(e.cancelable&&!inactive()&&(e.target===canvas||e.target.closest?.('#dock')))e.preventDefault();},{passive:false,capture:true});
+ for(const type of ['gesturestart','gesturechange','dblclick'])listen(document,type,e=>{
+  if(!e.cancelable||inactive()||e.target.closest?.('dialog[open]')?.open)return;
+  // iOS can target the common ancestor of two fingers (body or document).
+  if(type!=='dblclick'||e.target===canvas||e.target.closest?.('#dock,#hud'))e.preventDefault();
+ },{passive:false,capture:true});
  listen(fireButton,'pointerdown',e=>{if(inactive())return;swallow(e);triggers.add(e.pointerId);fireButton.classList.add('is-firing');try{fireButton.setPointerCapture(e.pointerId);}catch{}haptic(6);},true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(fireButton,type,e=>{triggers.delete(e.pointerId);if(!triggers.size)fireButton.classList.remove('is-firing');},true);
  listen(fireButton,'click',e=>{if(!inactive()&&e.detail===0){clearTimeout(assistTimer);assistTimer=setTimeout(()=>{assistTimer=0;},120);}});

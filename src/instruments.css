@@ -261,3 +261,30 @@ html body :is(#startScreen,dialog[open]) .pad-focus:focus{
 #home-screen small{display:block;line-height:1.45;color:#bbd3e8}
 #home-screen button{min-height:44px;margin-top:8px;padding:9px 14px}
 #home-screen[hidden],#home-screen button[hidden]{display:none!important}
+
+/* Only live touch flight owns these dimensions. Keep dialogs, the hangar
+   and the embedded planet and race documents independently scrollable. */
+@media (any-pointer:coarse) {
+ body.playing:not(.flight-paused):not(:has(dialog[open])) {touch-action:none}
+ body.playing.fit-cockpit :is(#gameCanvas,#gameCanvas3d) {
+  position:fixed;left:var(--flight-x)!important;top:var(--flight-y)!important;
+  width:var(--flight-width)!important;height:calc(var(--flight-height) - var(--dock-h) * var(--flight-fit))!important
+ }
+ body.playing.fit-cockpit.spectating :is(#gameCanvas,#gameCanvas3d){height:var(--flight-height)!important}
+ body.playing.fit-cockpit #hud {
+  --notch:max(6px,env(safe-area-inset-left),env(safe-area-inset-right));
+  left:calc(var(--flight-x) + var(--flight-width) / 2);
+  top:calc(var(--flight-y) + max(6px,env(safe-area-inset-top)));
+  width:min(620px,calc(max(320px,var(--flight-width)) - 2 * var(--notch)));
+  transform-origin:top center;transform:translateX(-50%) scale(var(--flight-fit));
+  grid-template-columns:minmax(0,1fr);touch-action:none
+ }
+ body.playing.fit-cockpit #dock {
+  right:auto;bottom:auto;left:var(--flight-x);top:calc(var(--flight-y) + var(--flight-height));
+  width:max(320px,var(--flight-width));transform-origin:bottom left;
+  transform:translateY(-100%) scale(var(--flight-fit))
+ }
+ body.playing #cache-controls {right:max(10px,env(safe-area-inset-right));max-width:calc(100% - 20px)}
+ body.playing #cache-controls button {white-space:nowrap;padding-inline:8px}
+ body.playing #hud-pause {touch-action:none}
+}

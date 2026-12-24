@@ -52,11 +52,8 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  if(state.stage!==1){ctx.fillStyle='rgba(4,6,14,.26)';ctx.fillRect(-view.x/view.scale,-view.y/view.scale,w/view.scale,h/view.scale);}
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
  const hole=state.boss?.kind==='graviton'?state.boss:null;
- const core=hole?{x:hole.x+hole.width/2,y:hole.y+hole.height/2,radius:158*(1-(hole.dying||0)**2*.98)}:state.core;
- if(core){
-  drawLens(ctx,core,now);
-  if(!hole){ctx.lineWidth=3;ctx.strokeStyle='#ffb780bf';ctx.beginPath();ctx.arc(core.x,core.y,core.radius,0,Math.PI*2);ctx.stroke();}
- }
+ const core=hole?{x:hole.x+hole.width/2,y:hole.y+hole.height/2,radius:126*(1-(hole.dying||0)**2*.98)}:state.core;
+ if(core&&!core.warning)drawLens(ctx,core,now,WIDTH);
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
  for(const c of state.shards||[]){
   const r=c.sheet?56:33;

@@ -1,3 +1,4 @@
+import {blackHole,flightPass} from './singularity.js';
 import {autoPressure} from './auto-pressure.js';
 import {flightOptics,flightProbe} from './flight-optics.js';
 import {spriteBatch} from './sprite-batch.js';
@@ -76,6 +77,7 @@ function build(renderer, canvas, host) {
   let reducedLayers=false,headroom=0, overload=0, lightweight=false, saver = false, quality = 'auto', scale = 1;
   const pressure=autoPressure(COARSE);
   const api = { active: true, frame, idle, toGame,
+    refitViewport(){ dirty=true; },
     projectGate(x,y){
       const rect=renderer.domElement.getBoundingClientRect();
       const point=new THREE.Vector3(gx(x),gy(y),0).project(camera);
@@ -613,12 +615,12 @@ function build(renderer, canvas, host) {
   // ---------- stage backdrop, set deep below the flight plane ----------
   // The stage footage becomes a surface in the scene rather than a flat screen
   // behind it: it recedes with the camera tilt and shifts against the flight
-  // plane as the camera sways. On gravity stages the orb is kept under the core.
+  // plane as the camera sways. Bend only the sky near the moving horizon.
   const BACK_Z = -900;
   const backVideo = document.getElementById('levelVideo');
   const backMaterial = new THREE.ShaderMaterial({
     depthWrite: false,
-    uniforms: { horizon:{value:new THREE.Vector4()}, map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 }, relief: { value: 0 }, grade: { value: new THREE.Vector3(1, 1, 1) }, contrast: { value: 1.6 } },
+    uniforms: { lensField:{value:new THREE.Vector4()}, horizon:{value:new THREE.Vector4()}, map: { value: blank }, dim: { value: .3 }, ready: { value: 0 }, clock: { value: 0 }, mode: { value: 0 }, aspect: { value: 1.7 }, relief: { value: 0 }, grade: { value: new THREE.Vector3(1, 1, 1) }, contrast: { value: 1.6 } },
     // Bright gas lifts out of the surface toward the camera, so the footage has
     // real relief that shifts in parallax as the camera sways.
     vertexShader: `uniform sampler2D map;uniform float relief,ready;varying vec2 vUv;varying float vLift;
@@ -629,7 +631,7 @@ function build(renderer, canvas, host) {
         vLift=l;
         vec3 p=position;p.z+=l*l*relief*ready;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform sampler2D map;uniform vec4 horizon;uniform float dim,ready,clock,mode,aspect,contrast;uniform vec3 grade;varying vec2 vUv;varying float vLift;
+    fragmentShader: `uniform sampler2D map;uniform vec4 horizon,lensField;uniform float dim,ready,clock,mode,aspect,contrast;uniform vec3 grade;varying vec2 vUv;varying float vLift;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){return n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08;}
@@ -653,7 +655,16 @@ function build(renderer, canvas, host) {
           float streak=smoothstep(.0,.05,run)*smoothstep(.55,.05,run)*step(.5,seed)*thin;
           vec3 tint=mix(vec3(.35,.49,1.),vec3(1.,.79,.55),h(vec2(lane,3.)));
           c=tint*streak*smoothstep(.03,.3,r)*(.35+r*1.2)+vec3(.22,.08,.4)*exp(-r*6.)*.34+vec3(.005,.009,.027);
-        }else c=pow(texture2D(map,vUv).rgb,vec3(contrast))*grade*ready*(1.05+vLift*.35);
+        }else {
+          vec2 st=vUv;
+          if(lensField.z>0.){
+            vec2 d=(vUv-lensField.xy)/lensField.zw;
+            float d2=dot(d,d);
+            float blend=1.-smoothstep(9.,32.,d2);
+            st-=d*lensField.zw*(3.8*blend/max(1.,d2));
+          }
+          c=pow(texture2D(map,st).rgb,vec3(contrast))*grade*ready*(1.05+vLift*.35);
+        }
         // A grazing orbital limb at scene depth. Reconstruct the sunlit
         // hemisphere only inside the disc, leaving the flight lane clear.
         if(horizon.w>.5&&mode<1.5){
@@ -769,9 +780,8 @@ function build(renderer, canvas, host) {
       backMaterial.uniforms.map.value = still.texture; backAspect = still.aspect; backMaterial.uniforms.ready.value = still.ready ? 1 : 0;
     }
     // Where the anchor of the footage should appear on screen.
-    let anchorU = .5, anchorV = .5;
+    const anchorU = .5, anchorV = .5;
     ndc.set(0, 0);
-    if (core) { anchorU = .485; anchorV = .5; const p = projection.set(gx(core.x), gy(core.y), 0).project(camera); ndc.set(p.x, p.y); }
     ray.setFromCamera(ndc, camera);
     const anchor = ray.ray.intersectPlane(backPlaneMath, anchorPoint);
     if (!anchor) return;
@@ -785,8 +795,18 @@ function build(renderer, canvas, host) {
     width = Math.max(width, backAspect * Math.max((anchor.y - minY) / anchorV, (maxY - anchor.y) / (1 - anchorV))) * 1.06;
     const height = width / backAspect;
     const span=Math.max(1,maxY-minY);
-    const detail=core||saver||reducedLayers||scale<.8?0:quality==='ultra'||quality==='high'?2:1;
+    const detail=saver||reducedLayers||scale<.8?0:quality==='ultra'||quality==='high'?2:1;
     backMaterial.uniforms.horizon.value.set(height/span,level%2?1:-1,(maxX-minX)/span-Math.min(.66,Math.max(0,cssW/Math.max(1,cssH)-1)*.74),detail);
+    const field=backMaterial.uniforms.lensField.value;
+    field.set(0,0,0,0);
+    if(core&&!core.warning&&!reduced.matches){
+      const p=projection.set(gx(core.x),gy(core.y),0).project(camera);
+      ray.setFromCamera(ndc.set(p.x,p.y),camera);
+      if(ray.ray.intersectPlane(backPlaneMath,cornerHit)){
+        const r=core.radius*(1-BACK_Z/camera.position.z);
+        field.set(.5+(cornerHit.x-anchor.x)/width,.5+(cornerHit.y-anchor.y)/height,r*spread/width,r/height);
+      }
+    }
     backMaterial.uniforms.aspect.value = backAspect;
     backPlane.scale.set(width, height, 1);
     backPlane.position.set(anchor.x + (.5 - anchorU) * width, anchor.y + (.5 - anchorV) * height, BACK_Z);
@@ -813,47 +833,8 @@ function build(renderer, canvas, host) {
     })));
     mesh.userData.side = side; mesh.frustumCulled = false; world.add(mesh); return mesh;
   });
-  const coreRing = new THREE.Group(); coreRing.visible = false; world.add(coreRing);
-  const boundary=new THREE.Mesh(new THREE.RingGeometry(.985,1.012,80),additive(new THREE.MeshBasicMaterial({color:0xff9873,side:THREE.DoubleSide,opacity:.72})));
-  boundary.position.z=.12;coreRing.add(boundary);
-  const horizon = new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{t:{value:0}},
-    vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec2 uv0;uniform float t;
-    void main(){
-      vec2 p=(uv0-.5)*3.6;
-      float r=length(p),a=atan(p.y,p.x+.00001);
-      // Two lensed images of the far side of the accretion disk.
-      float rim=exp(-abs(r-.626)*92.);
-      float bend=sqrt(max(0.,.77-p.x*p.x));
-      float arc=abs(p.y-.83*bend-.07*p.x);
-      float lower=abs(p.y+.76*bend-.07*p.x);
-      float textureBand=.65+.35*sin(38.*r-6.*a+2.*t+sin(13.*a-t));
-      float lens=(exp(-arc*17.)+.6*exp(-lower*21.))*textureBand*(1.-smoothstep(.64,.88,abs(p.x)));
-      float edge=exp(-abs(r-.65)*7.);
-      float intensity=(rim+lens*1.45+.38*edge)*smoothstep(.58,.63,r);
-      vec3 c=mix(vec3(1.,.22,.04),vec3(1.,.93,.71),smoothstep(.18,1.2,intensity));
-      gl_FragColor=vec4(c*intensity,clamp(intensity*2.,0.,1.));
-    }`
-  }));
-  horizon.position.z=-.02;horizon.renderOrder=-3;coreRing.add(horizon);
-  const singularity=new THREE.Mesh(new THREE.SphereGeometry(.60,48,32),new THREE.MeshBasicMaterial({color:0x010107}));
-  coreRing.add(singularity);
-  // A tilted annulus passes behind the sphere on one side and in front on the other.
-  const disk=new THREE.Mesh(new THREE.RingGeometry(.72,1.75,96,8),new THREE.ShaderMaterial({
-    side:THREE.DoubleSide,transparent:true,depthWrite:false,uniforms:horizon.material.uniforms,
-    vertexShader:'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec2 q;uniform float t;
-    void main(){
-      float r=length(q),a=atan(q.y,q.x),f=a-t*1.8/pow(r,1.5);
-      float lanes=sin(78.*r+3.*f+sin(8.*f+13.*r))+sin(119.*r-6.*f);
-      float braid=sin(218.*r+3.*f+1.9*sin(7.*f-27.*r))+sin(384.*r-13.*f);
-      float heat=(.72+.13*lanes+.13*braid+.11*sin(17.*f+49.*r))*(1.-smoothstep(.79,1.74,r));
-      vec3 color=mix(vec3(1.,.2,.035),vec3(1.,.91,.62),heat)*(1.24-.37*q.x);
-      gl_FragColor=vec4(color,clamp(heat*1.5,0.,1.));
-    }`
-  }));
-  disk.renderOrder=-2;coreRing.add(disk);
+  const lens=blackHole(THREE),coreRing=lens.root;
+  coreRing.visible=false;world.add(coreRing);
   const burnWall = new THREE.Mesh(quad, additive(new THREE.ShaderMaterial({
     uniforms: { clock: { value: 0 } },
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -1487,20 +1468,16 @@ function build(renderer, canvas, host) {
 
     // Hazards
     const singular=b?.kind==='graviton';
-    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:159*(1-(b.dying||0)**2*.98)}:state.core;
-    if (core) {
-      const time=reduced.matches?0:clock*(singular?1+b.phase*.24:1);
-      coreRing.rotation.z=singular?-.21+.079*Math.sin(time*.6):0;
-      disk.rotation.set(1.22+.07*Math.sin(time*.42),.19+.08*Math.cos(time*.35),0);
-      horizon.material.uniforms.t.value=time;
-      boundary.visible=!singular;
-      coreRing.visible=true;
-      // Offset along the camera ray so depth never displaces the center of gravity.
-      const offset=core.radius*.38/Math.max(1,camera.position.z);
-      coreRing.position.set(gx(core.x),gy(core.y),0);
-      coreRing.position.lerp(camera.position,-offset);
-      coreRing.scale.set(core.radius*spread,core.radius,core.radius*.2);
-    } else coreRing.visible = false;
+    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:126*(1-(b.dying||0)**2*.98)}:state.core;
+    coreRing.visible=!!core&&!core.warning;
+    streaks.visible=!coreRing.visible;
+    if(coreRing.visible){
+      lens.update(flightPass(core,PW,clock),core.side,clock,reduced.matches);
+      // Stay on the simulation plane. The actual photon rim is the capture
+      // boundary even with the wide layout or during camera banking.
+      coreRing.position.set(gx(core.x),gy(core.y),-.1);
+      coreRing.scale.set(core.radius*spread,core.radius,1);
+    }
     if (Number.isFinite(state.burnX)) {
       burnWall.visible = true; burnWall.material.uniforms.clock.value = clock;
       burnWall.position.set(gx((state.burnX + PW) / 2), 0, -1); burnWall.scale.set(PW - state.burnX, PH, 1);
@@ -1508,7 +1485,7 @@ function build(renderer, canvas, host) {
 
     poseCamera(dt,state.focus,state);
     approachGlobe(state.approach,gx,gy,reduced.matches);
-    placeBackdrop(state.core);
+    placeBackdrop(core);
     present(stage);
   }
   function idle() {
