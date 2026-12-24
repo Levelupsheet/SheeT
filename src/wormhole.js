@@ -219,7 +219,7 @@ export async function raceTrip(session,hull){
      // The place awarded is the server's. Say so if it differs from the one called at the line.
      if(rank&&result.rank&&result.rank!==rank&&!result.waiting){rank=result.rank;screen.say('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped');await wait(900);}
      if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}
-     while(result.waiting){await wait(750);result=await request('raceFinish')}
+     while(result.waiting){await wait(750);result=await request('raceFinish',tag())}
      remember(null);resolve(result);
     }else{
      endRace(session.sim,!!rank,rank);
