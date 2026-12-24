@@ -1237,6 +1237,18 @@ html body #startScreen:has(#guest-note:not([hidden])) #holo-bay #spin-button:not
 html body #startScreen:has(#guest-note:not([hidden])) #startButton::before{content:'SOLO FLIGHT'!important}
 
 .planet-surface{position:fixed;inset:0;width:100%;height:100%;z-index:2147483646;background:#030916;border:0}
+/* The landing join: atmosphere glow over both runtimes. Compositor only: opacity and transform. */
+.planet-dive{--glow:#9fe9ff;--deep:#0b3a66;position:fixed;inset:0;z-index:2147483647;pointer-events:none;opacity:0;overflow:hidden;contain:strict;
+ background:radial-gradient(120% 78% at 50% 108%,#fff 0,var(--glow) 16%,color-mix(in srgb,var(--glow) 55%,var(--deep)) 38%,var(--deep) 66%,#030916 100%)}
+.planet-dive.region-1{--glow:#d6f4ff;--deep:#1d4f7a}
+.planet-dive.region-2{--glow:#ffc48a;--deep:#6b2412}
+.planet-dive i{position:absolute;left:-25%;top:-60%;width:150%;height:220%;will-change:transform;opacity:.5;
+ background:repeating-linear-gradient(90deg,transparent 0 5.5%,rgba(255,255,255,.16) 5.5% 5.8%,transparent 5.8% 9%,rgba(255,255,255,.09) 9% 9.2%);
+ mask-image:linear-gradient(#0000 0,#000 30%,#000 70%,#0000 100%);-webkit-mask-image:linear-gradient(#0000 0,#000 30%,#000 70%,#0000 100%);
+ animation:planet-dive-streak .7s linear infinite}
+.planet-dive i+i{left:-18%;opacity:.3;animation-duration:1.1s;transform:scaleX(1.3)}
+@keyframes planet-dive-streak{from{transform:translate3d(0,-22%,0)}to{transform:translate3d(0,22%,0)}}
+@media(prefers-reduced-motion:reduce){.planet-dive i{animation:none;opacity:.2}}
 html body dialog.abyss-sheet,html body dialog.ship-replace-dialog{
  box-sizing:border-box;width:min(412px,calc(100vw - 32px));max-height:calc(100dvh - max(env(safe-area-inset-top),16px) - max(env(safe-area-inset-bottom),16px));padding:clamp(16px,4vw,24px);
  background:linear-gradient(148deg,#132633 0%,#0a131d 40%,#060c14 100%);

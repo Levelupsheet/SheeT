@@ -73,6 +73,8 @@ function planetAddress(info,ship,loadout){
  if(import.meta.env?.VITE_ABYSS_CHASE==='0')url.searchParams.set('ground','classic');
  if(new URLSearchParams(location.search).get('backend')==='webgl')url.searchParams.set('backend','webgl');
  url.searchParams.set('graphics',settings.quality);
+ // This host covers the join with a glow and says when the planet is on screen (k9-shown).
+ url.searchParams.set('join','1');
  return url;
 }
 function planetFrame(){
@@ -107,6 +109,27 @@ export function prewarmPlanet(session,ship,stage,loadout){
  pageMeter().mark('load:planet-host:start');
  frame.src=url.href;document.body.append(frame);
 }
+// The join between flight and planet (directive E-1 step 3 and 4, section 5.2): the atmosphere's
+// glow spreads over the frame as the ship leaves, holds for as long as the planet needs, and
+// lifts off the planet's first frames. It is drawn and moved by the compositor only (opacity and
+// transform), so it keeps moving while the main thread is busy underneath it.
+function atmosphere(stage){
+ const glow=document.createElement('div');
+ glow.className='planet-dive region-'+((Math.max(1,stage)-1)%3);
+ glow.setAttribute('aria-hidden','true');
+ glow.innerHTML='<i></i><i></i>';
+ document.body.append(glow);
+ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const rise=glow.animate([{opacity:0},{opacity:1}],{duration:calm?200:520,delay:calm?0:480,fill:'forwards',easing:'ease-in'});
+ return {
+  covered:rise.finished.catch(()=>{}),
+  lift(){
+   const fade=glow.animate([{opacity:1},{opacity:0}],{duration:calm?200:620,fill:'forwards',easing:'ease-out'});
+   fade.finished.then(()=>glow.remove(),()=>glow.remove());
+  },
+  remove(){glow.remove();}
+ };
+}
 function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
  return new Promise((resolve,reject)=>{
   const url=planetAddress(info,ship,loadout);
@@ -116,6 +139,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
   const frame=warm?.frame||planetFrame();
   if(warm){frame.removeAttribute('aria-hidden');frame.removeAttribute('tabindex');frame.inert=false;frame.style.pointerEvents='';frame.onerror=null;}
   let settled=false,prepared=false;
+  const glow=atmosphere(info.stage);
   async function ready(ticket){
    if(typeof ticket!=='string'||ticket.length>80)return;
    let ok=true;
@@ -124,13 +148,15 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
     if(settled)return;
     // Recovery may open from a different hangar selection.
     if(!prepare)await loadShipImage(new Image(),shipSprite(ship));
-    if(!settled){prepare?.();prepared=true;}
+    // Already drawn under the landing glow; only a recovered visit prepares here.
+    if(!settled&&!prepared){prepare?.();prepared=true;}
    }catch{ok=false;}
    if(!settled)frame.contentWindow.postMessage({type:'k9-prepared',ticket,ok},location.origin);
   }
   function close(space,error){
    if(settled)return;
    settled=true;clearTimeout(timer);window.removeEventListener('message',receive);
+   if(!shown)glow.remove();
    adopt(frame.contentWindow);
    if(prepared&&!error&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     frame.style.pointerEvents='none'
@@ -163,15 +189,25 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    }
   }
   let risen=false,loaded=false,shown=false;
-  const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();
-   // The picture now belongs to the planet; the cut is over once it has drawn for half a second.
-   setTimeout(()=>pageMeter().mark('cut:flight-planet:end'),500);};
+  const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();glow.lift();
+   frame.contentWindow?.postMessage({type:'k9-shown'},location.origin);
+   pageMeter().mark('cover:flight-planet:end');pageMeter().mark('cut:planet-reveal:start');
+   // The picture now belongs to the planet; the cut is over once the glow has lifted off it.
+   setTimeout(()=>pageMeter().mark('cut:planet-reveal:end'),700);};
   const timer=setTimeout(rollback,20000);
   // Fetch the entry page and dependency graph during the existing extraction rise.
   // The planet stays hidden until it has loaded, so its loading card is never seen: the flight's
   // last frame holds instead. A planet page that never reports (an older build, or a failure
   // that needs its own retry screen) is shown after four seconds regardless.
-  rising.then(()=>{risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);},rollback);
+  Promise.all([rising,glow.covered]).then(()=>{
+   if(settled)return;
+   pageMeter().mark('cut:flight-planet:end');pageMeter().mark('cover:flight-planet:start');
+   // Under the glow nothing of the flight can be seen: draw the stage the pilot will return to
+   // now, so that work (a new backdrop, new programs) is not waiting at the cut back.
+   if(prepare&&!prepared){pageMeter().mark('load:flight-return:start');try{prepare();prepared=true;}catch{}pageMeter().mark('load:flight-return:end');}
+   risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);
+  },rollback);
+
   window.addEventListener('message',receive);frame.onerror=rollback;
   if(warm)frame.contentWindow.postMessage({type:'k9-enter'},location.origin);
   else{frame.src=url.href;document.body.append(frame);}

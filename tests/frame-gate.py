@@ -103,7 +103,7 @@ for s in verdict['spans']:
     broke = s['stalled'] or args.timed and s['over']
     flag = 'FAIL' if broke and s['name'] not in allow else 'debt' if broke else ''
     note(s['name'].ljust(26), str(s['ms']).rjust(7), str(s['frames']).rjust(7), str(s['worst']).rjust(6), str(s['p99']).rjust(5), ' ' + ','.join(s['causes'][:6]), flag)
-missing = [n for n in ('cut:flight-planet', 'cut:film-ground', 'cut:planet-flight', 'cut:flight-race', 'cut:race-flight') if n not in {s['name'] for s in verdict['spans']}]
+missing = [n for n in ('cut:flight-planet', 'cut:planet-reveal', 'cut:film-ground', 'cut:planet-flight', 'cut:flight-race', 'cut:race-flight') if n not in {s['name'] for s in verdict['spans']}]
 failed = sorted(set(verdict['bad']) - allow)
 note('page errors', errors[:5]); note('missing spans', missing); note('timed', args.timed, '· failed', failed, '· known debts hit', sorted(set(verdict['bad']) & allow))
 if args.report: Path(args.report).write_text(json.dumps({'verdict': verdict, 'missing': missing, 'errors': errors, 'log': log}, indent=1))
