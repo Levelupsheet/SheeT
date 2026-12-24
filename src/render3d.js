@@ -481,8 +481,11 @@ function build(renderer, canvas, host) {
   });
   const effects = [];   // {mesh, pool, life, span, update}
   function ring(x, y, from, to, color, span = .45) {
-    const mesh = rings.take(); mesh.position.set(x, y, 2); mesh.material.color.set(color);
-    effects.push({ mesh, pool: rings, life: 0, span, update(t) { mesh.scale.setScalar(from + (to - from) * (1 - (1 - t) ** 3)); mesh.material.opacity = (1 - t) ** 1.5; } });
+    // A ring a fifth as thick as its radius reads as a spark when small and as a flat band
+    // across the whole screen when large (a boss kill, a nova). Large ones use the thin edge.
+    const big = to >= 240, source = big ? waves : rings;
+    const mesh = source.take(); mesh.position.set(x, y, 2); mesh.material.color.set(color);
+    effects.push({ mesh, pool: source, life: 0, span, update(t) { mesh.scale.setScalar(from + (to - from) * (1 - (1 - t) ** 3)); mesh.material.opacity = (big ? .85 : 1) * (1 - t) ** 1.5; } });
   }
   function burst(x, y, size, color = 0xffffff, span = .42) {
     const mesh = blasts.take(); mesh.material.map = blast.texture; mesh.material.color.set(color);

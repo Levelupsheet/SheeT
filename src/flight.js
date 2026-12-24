@@ -11,7 +11,7 @@ import {createControls,haptic} from './controls.js';
 import {createHud} from './hud.js';
 import * as audio from './audio.js';
 import {updateBackground} from './levels.js';
-import {createVerifiedSession} from './authority-client.js';
+import {createVerifiedSession,send} from './authority-client.js';
 import {renderFlightReport,updateFlightReceipt,closeFlightReport} from './practice-run.js';
 
 import {openSheet,paintRecords} from './menus.js';
@@ -39,10 +39,16 @@ export async function startFlight(fresh=false,joined=null){
   blocked:()=>!flight.session||flight.done||flight.paused||flight.planet||flight.holdingOffer,
   onDisconnect:()=>{if(guest)togglePause(true);},
   onExtractHold:()=>{audio.playClick();},onPause:()=>{if(flight.session&&(!flight.paused||$('pauseMenu').open))togglePause();}});
+ // Every server session of this flight is attached here, so a lost connection always takes the same path.
+ function attach(state,extra={}){
+  return createVerifiedSession(send=>controls.input(send),{...extra,joined:state,onTerminal:s=>finish(s),onLost:s=>{if(!reconnect(s))void finish({...s,status:'interrupted'});}});
+ }
  try{
-  flight.session=guest?localSession(guest,()=>controls.input(true)):await createVerifiedSession(send=>controls.input(send),{fresh,joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+  flight.session=guest?localSession(guest,()=>controls.input(true)):await attach(joined,{fresh});
  }catch(error){controls.dispose();current=null;throw error;}
  if(flight.done)return;
+ // Pauses left on this flight, as the server counts them. Undefined: this server gives none.
+ flight.holds=Number.isSafeInteger(flight.session.state.holds)?flight.session.state.holds:undefined;
  const hull=missionHull(guest||flight.session.ship,flight.session.state);
  $('startScreen').style.display='none';
  document.body.classList.add('playing');
@@ -67,7 +73,7 @@ export async function startFlight(fresh=false,joined=null){
     const joined=await recoverVisit();
     if(flight.done)return;
     if(!joined?.resumedOffer)throw Error('Expired route');
-    flight.session=await createVerifiedSession(send=>controls.input(send),{joined,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    flight.session=await attach(joined);
     recoveredStage=joined.encounter.cleared;
     match=queue();
     flight.prev=null;flight.holdingOffer=false;flight.restoring=false;flight.raf=requestAnimationFrame(loop);
@@ -76,8 +82,89 @@ export async function startFlight(fresh=false,joined=null){
   }
   if(guest){togglePause(true);return;}
   if(flight.session.state.coop){controls.release();audio.stopHum();return;}
-  if(!suspendOffer())void finish({...flight.session.state,status:'interrupted'});
+  if(flight.held||suspendOffer()||hold('away'))return;
+  // No pause to spend: the server ends a flight it stops hearing from.
+  flight.lostWhy=flight.holds===0?'pauses':'hidden';
+  void finish({...flight.session.state,status:'interrupted'});
  };
+ // --- Pause and resume. A solo flight is frozen on the server while the page is hidden,
+ // while the pause menu is open, or while a stalled connection comes back. The server
+ // counts the pauses and the seconds (HOLD_* in Ondapulse- server/abyss-authority.js);
+ // the numbers here only tell the pilot what to expect.
+ const HOLD_MS=90000,RECONNECT_MS=20000;
+ const pausable=()=>!guest&&flight.session.mode==='verified'&&!flight.session.state.coop&&!flight.planet&&!flight.holdingOffer&&flight.holds>0;
+ function freeze(state){
+  cancelAnimationFrame(flight.raf);match.stop(state);route.pause(state);controls.release();audio.stopHum();timing.reset();
+  flight.paused=true;document.body.classList.add('flight-paused');
+  clearInterval(flight.holdClock);
+  flight.holdClock=setInterval(()=>{
+   if(!flight.held||flight.done){clearInterval(flight.holdClock);return;}
+   if(Date.now()>flight.held.until&&!flight.resuming){
+    flight.lostWhy=flight.held.why==='connection'?'connection':'away';
+    void finish({...flight.session.state,status:'interrupted'});
+   }else paintHeld();
+  },500);
+ }
+ function hold(why){
+  if(flight.held||flight.done||!pausable())return false;
+  const state=flight.session.state;
+  flight.held={why,until:Date.now()+HOLD_MS};flight.holds--;
+  flight.session.hold();freeze(state);paintHeld();
+  return true;
+ }
+ // The connection dropped. The server keeps a flight with a pause left for a short while.
+ function reconnect(state){
+  if(flight.done||flight.held||flight.planet||guest||state.coop||!(flight.holds>0))return false;
+  flight.held={why:'connection',until:Date.now()+RECONNECT_MS};
+  freeze(state);paintHeld();void resume();
+  return true;
+ }
+ function paintHeld(){
+  const h=flight.held;if(!h||flight.done)return;
+  const left=Math.max(0,Math.ceil((h.until-Date.now())/1000)),clock=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  const link=h.why==='connection';
+  $('pause-kicker').textContent=link?'Connection lost':'Flight paused';
+  $('pause-title').textContent=link?'Reconnecting…':flight.resuming?'Resuming…':'Paused';
+  $('pause-note').textContent=link?'Your flight is held for '+clock+' and carries on by itself when the connection is back.':
+   'Your flight is frozen. Resume within '+clock+'. '+(flight.holds===1?'1 pause':flight.holds+' pauses')+' left after this one.';
+  $('flight-rate').hidden=true;
+  const again=pauseMenu.querySelector('[data-pause="resume"]'),queue=$('pause-queue');
+  if(again){again.hidden=link;again.disabled=!!flight.resuming;}
+  if(queue)queue.hidden=true;
+  if(!pauseMenu.open&&!$('settingsSheet')?.open&&!$('codexSheet')?.open)openSheet('pauseMenu');
+ }
+ // Ask to resume until the server answers. The network of a phone that just woke can take a moment.
+ async function rejoin(runId,until){
+  for(let wait=350;;wait=Math.min(2500,wait*1.6)){
+   try{return await send({action:'resume',runId});}
+   catch(e){
+    if(flight.done||(e.status&&e.status<500&&e.status!==429)||Date.now()+wait>until)throw e;
+    await new Promise(r=>setTimeout(r,wait));
+   }
+  }
+ }
+ async function resume(){
+  const h=flight.held;
+  if(!h||flight.resuming||flight.done)return;
+  flight.resuming=true;paintHeld();
+  const ended=()=>{flight.lostWhy=h.why==='connection'?'connection':'away';void finish({...flight.session.state,status:'interrupted'});};
+  try{
+   const state=await rejoin(flight.session.state.runId,h.why==='connection'?h.until:Math.max(h.until,Date.now()+8000));
+   if(flight.done)return;
+   if(state.status!=='active'){ended();return;}
+   if(Number.isSafeInteger(state.holds))flight.holds=state.holds;
+   flight.session=await attach(state);
+   if(flight.done)return;
+   match=queue();
+   clearInterval(flight.holdClock);flight.held=null;flight.prev=null;flight.paused=false;
+   const again=pauseMenu.querySelector('[data-pause="resume"]');if(again){again.hidden=false;again.disabled=false;}
+   if(pauseMenu.open)pauseMenu.close();
+   document.body.classList.remove('flight-paused');
+   if(h.why==='connection')hud.toast('Reconnected','#7fffe0','Flight continues');
+   flight.raf=requestAnimationFrame(loop);
+  }catch{if(!flight.done)ended();}
+  finally{flight.resuming=false;}
+ }
  function suspendOffer(){
   if(flight.holdingOffer)return true;
   const s=flight.session.state;
@@ -89,16 +176,18 @@ export async function startFlight(fresh=false,joined=null){
  }
  document.addEventListener('visibilitychange',onHidden);
  // A reload can dispatch pagehide before visibilitychange. Preserve only the safe solo route.
- const onLeave=()=>{if(!flight.done&&!flight.planet&&!suspendOffer())finish({...flight.session.state,status:'abandoned'},{silent:true});};
+ // A paused flight survives the page being kept for a return (back-forward cache); a real unload ends it.
+ const onLeave=e=>{if(flight.held&&e?.persisted)return;if(!flight.done&&!flight.planet&&!suspendOffer())finish({...flight.session.state,status:'abandoned'},{silent:true});};
  window.addEventListener('pagehide',onLeave);
  const pauseMenu=$('pauseMenu');
  const onPauseAction=event=>{
   const action=event.target.closest('[data-pause]')?.dataset.pause;if(!action)return;
   audio.playClick();
   if(action==='resume')togglePause(false);
-  else if(action==='queue'){togglePause(false);match.toggle?.();}
+  else if(action==='queue'&&!flight.held){togglePause(false);match.toggle?.();}
   else if(action==='settings'){pauseMenu.close();openSheet('settingsSheet');$('settingsSheet').addEventListener('close',()=>{if(flight.paused&&!flight.done)openSheet('pauseMenu');},{once:true});}
   else if(action==='codex'){pauseMenu.close();openSheet('codexSheet');$('codexSheet').addEventListener('close',()=>{if(flight.paused&&!flight.done)openSheet('pauseMenu');},{once:true});}
+
   else if(action==='abandon'){pauseMenu.close();finish({...flight.session.state,status:'abandoned'});}
   else if(action==='universe'){pauseMenu.close();finish({...flight.session.state,status:'abandoned'},{silent:true});location.assign($('universe-return').href);}
  };
@@ -109,8 +198,12 @@ export async function startFlight(fresh=false,joined=null){
  function togglePause(force){
   if(flight.done||flight.planet)return;
   const want=force??!flight.paused;
-  $('pause-kicker').textContent=guest||onlineGuest?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
-  $('pause-note').textContent=guest?'Solo flight paused.':'Your live flight keeps running while this menu is open.';
+  // A solo flight with a pause left is really paused: the server freezes it until Resume.
+  if(flight.held){if(!want)void resume();return;}
+  if(want&&hold('menu'))return;
+  $('pause-kicker').textContent=guest||onlineGuest&&flight.holds===undefined?'Guest flight':'Flight menu';$('pause-title').textContent='Menu';
+  $('pause-note').textContent=guest?'Solo flight paused.':flight.holds===0&&!flight.session.state.coop?'No pauses left on this flight. It keeps running while this menu is open.':'Your live flight keeps running while this menu is open.';
+  {const again=pauseMenu.querySelector('[data-pause="resume"]');if(again){again.hidden=false;again.disabled=false;}}
   if(want){
    const report=$('flight-rate');
    const display=stage3d.active?$('gameCanvas3d'):canvas;
@@ -215,7 +308,7 @@ export async function startFlight(fresh=false,joined=null){
    if(guest){flight.session.frame(performance.now(),true);flight.session.proceed();}
    else{
     if(!restored)throw Error('Missing flight checkpoint');
-    flight.session=await createVerifiedSession(send=>controls.input(send),{joined:restored,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    flight.session=await attach(restored);
     recoveredStage=0;
     match=queue();
    }
@@ -238,7 +331,7 @@ export async function startFlight(fresh=false,joined=null){
    if(finished&&rank)flight.races.push(teamRank||rank);
    if(guest)session.resync();
    else{
-    flight.session=await createVerifiedSession(send=>controls.input(send),{joined:space,onTerminal:state=>finish(state),onLost:state=>finish({...state,status:'interrupted'})});
+    flight.session=await attach(space);
     match=queue();
    }
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
@@ -273,7 +366,10 @@ export async function startFlight(fresh=false,joined=null){
  async function finish(state,{silent=false}={}){
   if(flight.done)return;flight.done=true;current=null;gate.dispose();route.dispose();finishCamera.dispose();
   const transfer=match.stop(state);
-  cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();flight.session.stop();
+  cancelAnimationFrame(flight.raf);controls.dispose();audio.stopHum();
+  // A paused run's feed is already stopped; tell the server it is over instead of leaving it to time out.
+  clearInterval(flight.holdClock);
+  if(flight.held){flight.held=null;flight.session.leave?.();}else flight.session.stop();
   pauseButton.removeEventListener('click',onPause);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
   pauseMenu.removeEventListener('click',onPauseAction);pauseMenu.removeEventListener('cancel',onCancel);
   for(const id of ['settingsSheet','codexSheet'])if($(id)?.open)$(id).close();
@@ -299,7 +395,9 @@ export async function startFlight(fresh=false,joined=null){
    // The whole sortie on the pilot's clock: flight, planets and races. Combat ticks alone left out most of it.
    seconds:Math.max(Math.round((state.tick||0)/TICK_HZ),Math.round((performance.now()-flight.started)/1000)),
    visits:flight.visits,races:flight.races,bossLoot:state.bossLoot||null,
-   hull:state.player&&!guest&&!flight.session.loaner?{hp:state.player.hp,max:state.player.maxHP}:null};
+   // The server keeps hull wear, not the hit points of the moment, and only when it settles the flight.
+   hull:state.player&&!guest&&!flight.session.loaner?{wear:state.wear||0,max:state.player.maxHP}:null,
+   reason:flight.lostWhy||null};
   const records=null;
   paintRecords();
   const runId=flight.session.mode==='verified'?state.runId:null;
@@ -345,6 +443,18 @@ function wireReport(report,session,state){
   closeFlightReport();
   if(start)$('startButton').click();
  };
+ // Straight to what the flight earned: the faction sheet, or the repair button in the hangar.
+ for(const button of report.querySelectorAll('.run-next button')){
+  button.addEventListener('click',async e=>{
+   e.stopPropagation();audio.playClick();
+   for(const b of report.querySelectorAll('.run-next button'))b.disabled=true;
+   await leave(false);
+   const target=$(button.dataset.action==='deposit'?'faction-open':'quick-repair');
+   if(!target||target.hidden)return;
+   if(button.dataset.action==='deposit')target.click();
+   else{target.scrollIntoView?.({block:'center'});target.classList.add('nudge');setTimeout(()=>target.classList.remove('nudge'),2400);}
+  });
+ }
  // The hangar shows the server's balance: update it from the receipt, then re-read the account.
  const credited=reward=>{if(reward?.status==='saved')showBalance(reward.balance);};
  if(session.mode==='verified'){credited(state.reward);}

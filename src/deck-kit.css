@@ -90,8 +90,27 @@ html body .abyss-sheet .faction-card button.primary{border-color:var(--side)!imp
 #faction-top span{color:#c9d6e6;font-variant-numeric:tabular-nums}
 
 /* Flight report: loot lines and a quiet reference instead of a raw id */
-.run-extra{display:grid;gap:6px;margin:0 0 12px}
-.run-extra p{margin:0;padding:9px 12px;border-radius:11px;border:1px solid #ffd27a55;background:linear-gradient(90deg,#3a2a0a99,#1a1308aa);color:#ffe7b0;font:700 13px/1.3 system-ui;text-align:left}
+.run-extra{display:grid;gap:5px;margin:0 0 10px}
+.run-extra p{margin:0;padding:6px 10px;border-radius:10px;border:1px solid #ffd27a55;background:linear-gradient(90deg,#3a2a0a99,#1a1308aa);color:#ffe7b0;font:700 12.5px/1.25 system-ui;text-align:left}
+/* The report fits one phone screen: six small metrics in two rows, next steps as buttons. */
+#flightReport .run-results{padding:18px 16px 16px;max-height:calc(100dvh - 20px)}
+#startScreen #flightReport .run-results h1,#flightReport .run-results h1{margin:8px 0 10px;font-size:clamp(23px,5.6vw,32px)}
+#flightReport .run-loot{margin:0 0 10px}
+#flightReport .run-loot-value{font-size:38px}
+#flightReport .run-metrics{grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}
+#flightReport .run-metrics div{padding:7px 4px;gap:3px}
+#flightReport .run-metrics span{font-size:9px;letter-spacing:.08em}
+#flightReport .run-metrics b{font-size:16px}
+#flightReport .run-records{margin:0 0 8px}
+#flightReport .run-ledger{padding:8px 10px;gap:3px}
+.run-next{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:10px 0 0}
+.run-next button{min-height:46px;padding:0 10px;border-radius:13px;border:1px solid #ffffff2e;background:#ffffff10;color:var(--abyss-ink,#f4ecdf);font:800 13.5px/1.15 system-ui;cursor:pointer}
+.run-next button.gold{border-color:#ffe2a3;background:linear-gradient(180deg,#ffd77a,#e0a02a);color:#231503}
+.run-next button:disabled{opacity:.55;cursor:wait}
+.run-next+.run-actions{margin-top:8px}
+#quick-repair.nudge{animation:repairNudge .6s ease-in-out 4}
+@keyframes repairNudge{50%{transform:scale(1.04);box-shadow:0 0 0 3px #ffb45a88}}
+@media(prefers-reduced-motion:reduce){#quick-repair.nudge{animation:none;box-shadow:0 0 0 3px #ffb45a88}}
 .run-extra p[data-tone=faction]{border-color:#b9a8ff66;background:linear-gradient(90deg,#221a4a99,#0f1230aa);color:#e3dcff}
 .run-extra p[data-tone=hull]{border-color:#ff9a3a66;color:#ffd79a}
 .run-extra p small{display:block;margin-top:2px;font:600 11px/1.3 system-ui;color:#c9c0a8}
@@ -102,3 +121,48 @@ html body .abyss-sheet .faction-card button.primary{border-color:var(--side)!imp
 /* Flight HUD: the wormhole invitation sits below the co-op chip instead of under it */
 @media(min-height:491px){body:has(#wing-panel:not([hidden])) .race-gate:not(.danger):not([hidden]){top:clamp(168px,28dvh,260px)}}
 @media(prefers-reduced-motion:reduce){html body #startScreen #faction-deposit{animation:none}#faction-war i,#hull-hp::-webkit-progress-value{transition:none}}
+
+/* Hangar: what the deck says to a signed-in pilot floats over the page instead of moving it */
+#hangar-notice{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 50px));transform:translateX(-50%);z-index:60;width:max-content;max-width:min(92vw,420px);box-sizing:border-box;margin:0;padding:9px 14px;border-radius:12px;border:1px solid #ffd27a88;background:#141a2af2;box-shadow:0 10px 30px #000a;color:#ffe9b8;font:700 13px/1.35 system-ui;text-align:center;pointer-events:none;animation:noticeIn .25s ease-out}
+#hangar-notice[hidden]{display:none}
+body.playing #hangar-notice,body:has(dialog[open]) #hangar-notice{display:none}
+@keyframes noticeIn{from{opacity:0;transform:translate(-50%,-6px)}}
+/* The deposit button stays put after a deposit and says what it did */
+html body #startScreen #faction-deposit[data-done]{animation:none;opacity:1;border-color:#ffe3a855!important;background:#ffd77a1f!important;color:#ffe08a!important;box-shadow:none!important}
+/* Shards are named; a sound hull needs no second gauge */
+#bank::after{content:" shards";font:600 .72em/1 system-ui;letter-spacing:.02em;opacity:.75}
+#hull-condition[hidden]{display:none!important}
+/* My ships and Mission briefing open in place. Pinned to the bottom without a backdrop they
+   covered Launch and hid the ship, which read as a broken hangar. */
+html body #startScreen :is(#legend,#previousClaimsBox)[open]{position:relative!important;inset:auto!important;margin:0!important;max-height:none!important;overflow:visible!important;z-index:10!important;box-shadow:none!important}
+html body #startScreen :is(#previousClaimsBox,#legend)[open] summary{position:static!important}
+html body:not(.playing):has(#previousClaimsBox[open],#legend[open]) #gameCanvas3d{visibility:visible}
+/* Level and shards sit apart */
+html body #startScreen #progression #hull-progress{justify-self:start;text-align:left}
+/* Focus rings are for keyboards: after a touch or a click, a closing dialog hands focus back
+   to its opener and the ring would appear there (the oval round the ship). */
+html.pointer-input :focus-visible:not(input,textarea,select){outline:none!important}
+@media(prefers-reduced-motion:reduce){#hangar-notice{animation:none}}
+
+/* Flight screen. The wormhole label says what it is worth and how long it is open, and wraps
+   instead of running off a phone. Nothing else speaks over the landing prompt. */
+.race-gate:not(.danger):not([hidden]){white-space:normal;width:max-content;max-width:min(50vw,236px);line-height:1.25}
+.race-gate:not(.danger)[data-left]::before{content:"Wormhole · " attr(data-left)}
+body.approaching #hud-toasts,body.approaching #hud .hud-row3{opacity:0;transition:opacity .15s}
+[data-tone=loss] .run-loot-value[data-none]{text-decoration:none}
+
+/* Wormhole race. The finish is called over the last frame of the race; the tunnel keeps moving
+   on the compositor while the race loads, when the page itself is too busy to paint. */
+.race-finish{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;pointer-events:all;color:#fff;text-align:center;
+ background:radial-gradient(ellipse at 50% 46%,#030414b8 0 28%,#03041466 58%,#0304141f);animation:finishIn .32s cubic-bezier(.2,.9,.3,1.2) both}
+.race-finish div{display:grid;justify-items:center;gap:6px;padding:0 18px;text-shadow:0 2px 14px #000,0 1px 4px #000}
+.race-finish small{font:800 12px/1 system-ui;letter-spacing:.42em;color:#9bffff}
+.race-finish strong{font:400 clamp(64px,22vw,120px)/1 Georgia,serif;letter-spacing:-.03em;padding:0 .08em;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 10px #000c);background:linear-gradient(100deg,#fff1d6,#ffc27a 50%,#bdebf0);-webkit-background-clip:text;background-clip:text}
+.race-finish[data-place="1"] strong{background:linear-gradient(100deg,#fff6c9,#ffd24a 45%,#fff1d6);-webkit-background-clip:text;background-clip:text}
+.race-finish span{font:700 clamp(13px,3.6vw,17px)/1.3 system-ui;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.race-finish em{margin-top:6px;padding:7px 14px;border:1px solid #ffd9a866;border-radius:99px;background:#1a1208cc;font:700 clamp(12px,3.4vw,15px)/1.2 system-ui;font-style:normal;color:#ffd9a8}
+@keyframes finishIn{from{opacity:0;transform:scale(1.08)}}
+.race-tunnel{overflow:hidden}
+.race-tunnel canvas{transform-origin:50% 44%;will-change:transform;animation:tunnelDrift 2.6s ease-in-out infinite alternate}
+@keyframes tunnelDrift{from{transform:scale(1.22) rotate(-4deg)}to{transform:scale(1.5) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){.race-finish{animation:none}.race-tunnel canvas{animation:none}}

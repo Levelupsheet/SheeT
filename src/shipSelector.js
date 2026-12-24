@@ -12,7 +12,24 @@ const claimButton = document.getElementById('claim-button');
 const startButton = document.getElementById('startButton');
 const slot = document.getElementById('slot');
 const result = document.getElementById('result');
-const accountStatus=document.getElementById('ship-account-status');
+// The account row always says who is signed in. Anything else said to a signed-in pilot is a
+// notice that floats over the deck and fades, so the page never jumps under a thumb.
+const nameLine=document.getElementById('ship-account-status'),noticeLine=document.getElementById('hangar-notice');
+let noticeTimer=0;
+const accountStatus={
+ get textContent(){return nameLine.textContent;},
+ set textContent(value){
+  const text=String(value??'');
+  if(!noticeLine?.classList||!signedIn||!displayName||text===displayName||text.startsWith(displayName+' · ')){
+   nameLine.textContent=text;
+   if(noticeLine?.classList){noticeLine.textContent='';noticeLine.hidden=true;}
+   return;
+  }
+  nameLine.textContent=displayName;
+  noticeLine.textContent=text;noticeLine.hidden=false;
+  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{noticeLine.hidden=true;},Math.min(14000,4500+text.length*45));
+ }
+};
 const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let guest=false,guestShip=null;
@@ -117,7 +134,10 @@ function paintHull(){
  const bar=document.getElementById('hull-xp');
  bar.max=h.next-floor;bar.value=h.xp-floor;
  document.getElementById('hull-progress').textContent='Level '+h.level;
- document.getElementById('bank').textContent='◆ '+bank;
+ const shards=document.getElementById('bank');
+ shards.textContent='◆ '+bank.toLocaleString();
+ shards.setAttribute?.('aria-label',bank.toLocaleString()+' Sheet Shards');
+ if(shards.dataset)shards.title='Sheet Shards';
  const station=document.getElementById('station');
  station.textContent='Inventory station · Supplies & SP';
  // The repair has its own button beside the hull bar, so the station is never the amber alert.
@@ -126,6 +146,9 @@ function paintHull(){
  const hullBar=document.getElementById('hull-hp'),hullText=document.getElementById('hull-hp-text'),quick=document.getElementById('quick-repair');
  if(hullBar){hullBar.max=maxArmor;hullBar.value=armor;if(hullBar.dataset)hullBar.dataset.state=h.destroyed?'lost':!armor?'down':armor/maxArmor<=.5?'low':'ok';}
  if(hullText)hullText.textContent=h.destroyed?'Hull lost':'Hull '+armor+'/'+maxArmor;
+ // A sound hull is already in the stat line above; the bar appears when there is something to repair.
+ const condition=document.getElementById('hull-condition');
+ if(condition)condition.hidden=!damage&&!h.destroyed;
  if(quick){
   quick.hidden=!damage||!!h.destroyed;
   quick.disabled=quick.hidden||bank<h.cost||saving;
@@ -138,8 +161,10 @@ function paintHull(){
  repairButton.hidden=!damage;
  repairButton.disabled=!damage||bank<h.cost||saving;
  repairButton.textContent='Repair hull #'+claimedShip.shipNum+' · '+h.cost+' ◆';
- startButton.textContent=h.disabled?'Fly free loaner':h.saved?'Continue expedition — Stage '+h.stage:'Launch — Stage 1';
- startButton.dataset.checkpoint=h.saved&&!h.disabled?String(h.stage):'';
+ // A checkpoint at Stage 1 is the same flight as a new game, so it is offered as a plain launch.
+ const resume=h.saved&&!h.disabled&&h.stage>1;
+ startButton.textContent=h.disabled?'Fly free loaner':resume?'Continue expedition — Stage '+h.stage:'Launch — Stage 1';
+ startButton.dataset.checkpoint=resume?String(h.stage):'';
  document.body.dataset.tier=claimedShip.color;
  const n=h.disabled?1:h.saved?h.stage:1,sector=stageAt(n);
  let next=encounters?Math.ceil(n/4)*4:n;
@@ -181,6 +206,21 @@ const ROLL_WHY={'switch-off':'Boosted rolls are switched off on the server','sp-
  'not-a-google-account':'This account type cannot spend SP','bad-receipt':'The SP ledger returned an unreadable receipt','ledger-rejected':'The SP ledger rejected the order'};
 let rollReason='';
 const rollWhy=()=>rollReason?(ROLL_WHY[rollReason]||'The SP ledger reported an error')+' ('+rollReason+').':'';
+// A saved roll is never charged twice. Say whether the pilot can do anything about it.
+const rollWaiting=()=>rerollsEnabled?'A boosted roll is waiting to finish. It will not be charged twice.':
+ ('Your boosted roll is saved and will finish once the SP ledger is updated. It will not be charged twice. '+rollWhy()).trim();
+// The ledger may only have been slow. Try a saved roll again by itself a few times before asking the pilot to.
+const ROLL_RETRY=[5000,15000,45000];
+let rollRetries=0,rollTimer=0;
+function retryRollSoon(){
+ clearTimeout(rollTimer);
+ if(!respinRequest||!rerollsEnabled||rollRetries>=ROLL_RETRY.length||!['','ledger-unreachable','ledger-error'].includes(rollReason))return;
+ rollTimer=setTimeout(()=>{
+  // Only from a quiet hangar: never over a flight, a dialog or another save.
+  if(!respinRequest||saving||document.body.classList.contains('playing')||document.querySelector('dialog[open]')){rollRetries++;retryRollSoon();return;}
+  rollRetries++;void respinShip();
+ },ROLL_RETRY[rollRetries]);
+}
 function odds(){
  const eligible=rarities.filter(r=>ownedShips.filter(s=>s.color===r.color).length<3);
  const boost={red:4,green:4,blue:6,orange:4,purple:3};
@@ -198,12 +238,15 @@ function manageShip(){
  if(note){
   // A disabled button's title is inaccessible on touch screens.
   const balance=pointsBalance===null?'Balance unavailable':pointsBalance.toLocaleString()+' SP available';
-  const reason=respinRequest?'A boosted roll is waiting to finish. It will not be charged twice.':
-   !rerollsEnabled?'Respins unavailable. '+rollWhy():ownedCount>3?'Legacy hangar exceeds the limit.':
-   pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP to respin.':'';
+  const reason=respinRequest?rollWaiting():
+   !rerollsEnabled?'Boosted rolls unavailable. '+rollWhy():ownedCount>3?'Legacy hangar exceeds the limit.':
+   pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP for a boosted roll.':'';
   note.textContent=[balance,reason,odds()].filter(Boolean).join(' · ');
   roll.setAttribute('aria-describedby','roll-odds');
  }
+ // With one hull and a saved roll there is nothing to choose: say what is waiting.
+ const heading=document.getElementById('fleet-title');
+ if(heading)heading.textContent=respinRequest&&ownedCount<2?'Boosted roll pending':'Choose a ship';
  roll.disabled=spinButton.disabled;roll.textContent=spinButton.textContent;
  document.getElementById('fleet-list').append(document.getElementById('previousClaimsList'));
  fleet.showModal();
@@ -275,13 +318,13 @@ function lockConfirmed(){
  if(rescue)rescue.hidden=!wreck;
  startButton.disabled=wreck||!rewardFlights||saving;
  spinButton.disabled=!signedIn||!rerollsEnabled||(!respinRequest&&(pointsBalance===null||pointsBalance<50||ownedCount>3))||saving;
- spinButton.textContent=signedIn?(respinRequest?'Finish boosted roll':'Respin · 50 SP'):'Ship confirmed';
- spinButton.title=respinRequest?'Your boosted roll is saved. Finish it without a second charge.':!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?('Respins unavailable. '+rollWhy()).trim():pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP to respin':'Unlock another ship for 50 SP';
+ spinButton.textContent=signedIn?(respinRequest?(rerollsEnabled?'Finish boosted roll':'Boosted roll saved'):'Boosted roll · 50 SP'):'Ship confirmed';
+ spinButton.title=respinRequest?rollWaiting():!signedIn?'':ownedCount>3?'Legacy hangar exceeds limit':!rerollsEnabled?('Boosted rolls unavailable. '+rollWhy()).trim():pointsBalance===null?'Balance unavailable':pointsBalance<50?'Earn more SP for a boosted roll':'Unlock another ship for 50 SP';
  const info=document.getElementById('roll-availability');
  if(info){
   info.hidden=!signedIn||!spinButton.disabled||saving;
   info.textContent=info.hidden?'':pointsBalance!==null&&pointsBalance<50&&rerollsEnabled?
-   'Earn '+(50-pointsBalance)+' more SP to respin.':spinButton.title;
+   'Earn '+(50-pointsBalance)+' more SP for a boosted roll.':spinButton.title;
  }
  spinButton.hidden=!signedIn;
  // The labelled way into the ship manager, with the count of hulls to choose from.
@@ -502,9 +545,11 @@ async function respinShip(){
    if(e.status===409||e.status===401)await loadProfile();
   }
   // 503: the SP ledger did not confirm. The roll is kept on the server and is never charged twice.
+  const later=['','ledger-unreachable','ledger-error'].includes(rollReason)&&rollRetries<ROLL_RETRY.length;
   accountStatus.textContent=e.status===503||!e.status?
-   'Boosted roll saved, not charged twice. '+(rollWhy()||'The SP service has not confirmed it yet.')+' Try again shortly'+(wrecked()?', or roll the free replacement now.':'.'):
+   'Boosted roll saved. You will not be charged twice. '+(rollWhy()||'The SP service has not confirmed it yet.')+(later?' Finishing it for you.':'')+(wrecked()?' You can roll the free replacement now.':''):
    e.message||'Boosted roll pending. Try again shortly.';
+  if(e.status===503||!e.status)retryRollSoon();
  }finally{saving=false;if(claimedShip)lockConfirmed();}
 }
 function chooseRemoval(){
@@ -521,7 +566,7 @@ function chooseRemoval(){
   });
   const warning=document.createElement('p');
   warning.setAttribute('aria-live','polite');warning.hidden=true;
-  const confirm=document.createElement('button');confirm.textContent='Remove and respin · 50 SP';confirm.disabled=true;
+  const confirm=document.createElement('button');confirm.textContent='Remove and roll · 50 SP';confirm.disabled=true;
   const cancel=document.createElement('button');cancel.textContent='Cancel';
   let picked=null;select.onchange=()=>{
    confirm.disabled=warning.hidden=select.value==='';

@@ -31,6 +31,7 @@
     <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong><a style="font-size:.8em;color:inherit" href="https://www.sheethole.net/pay.html">SP bundles ↗</a></div>
     <button id="ship-logout" type="button" hidden>Sign out</button>
   </div>
+  <p id="hangar-notice" role="status" aria-live="polite" hidden></p>
   <div id="userInfo"></div>
 
   <section id="holo-bay" aria-label="Selected ship">
@@ -85,6 +86,7 @@
         <li><b>Extract</b> · With 20 shards, hold Extract or E during a wave or after a boss. Survive the 3-second teleport to bank your haul. <span id="death-rule">Death costs unbanked shards and disables the hull. Repair in the inventory station or fly a free loaner.</span></li>
         <li><b>Survive</b> · Avoid damage for 6 seconds to recharge HP. Hull wear persists. Activate a shield with Q or the Shield button to block two hits.</li>
         <li><b>Wormhole</b> · Fly through the falling vortex to race, or dodge it to keep fighting. Hold Gas and steer. Double tap Gas for boost. Finish higher to skip more of the wave.</li>
+        <li><b>Pause</b> · A solo flight freezes when you pause or switch apps, up to three times and 90 seconds each. The pause menu shows how many are left. After that, leaving the game ends the flight. Co-op flights keep running.</li>
         <li id="sector-rule">Bosses guard stages 4, 7, 10, 12 and 14 of each sector.</li>
       </ol>
       <div id="briefing-powerups" class="briefing-powerups"></div>
@@ -123,7 +125,7 @@
     <h2 id="fleet-title">Choose a ship</h2>
     <div id="fleet-list"></div>
     <p id="roll-odds"></p>
-    <button type="button" id="fleet-roll">Respin · 50 SP</button>
+    <button type="button" id="fleet-roll">Boosted roll · 50 SP</button>
     <form method="dialog"><button>Keep current ship</button></form>
   </dialog>
   <dialog id="repairDock" class="abyss-sheet" aria-labelledby="dock-title">

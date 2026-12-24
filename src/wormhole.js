@@ -4,6 +4,7 @@ import {stage3d} from './render3d.js';
 import {fitFlightViewport} from './render-motion.js';
 import {wormholeGate,touchingGate,endRace,wormholeOpen,TICK_HZ} from './abyss-simulation.js';
 import {send} from './authority-client.js';
+import {SKIP,placed,finishFacts} from './race-result.js';
 
 const checkpoint='abyss-quantum-return';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -41,6 +42,25 @@ function vortex(){
  }
  return c;
 }
+// Fetch the race's page, scripts and styles while the pilot is still flying toward the gate,
+// so entering the wormhole waits on the graphics card and not on the network. Nothing runs here.
+let warmed=false;
+async function warmRace(){
+ if(warmed)return;warmed=true;
+ try{
+  const page='/orbit/quantum.html',r=await fetch(page,{credentials:'same-origin'});
+  if(!r.ok)return;
+  const doc=new DOMParser().parseFromString(await r.text(),'text/html');
+  for(const n of doc.querySelectorAll('script[type=module][src],link[rel=modulepreload][href],link[rel=stylesheet][href]')){
+   const url=new URL(n.getAttribute('src')||n.getAttribute('href'),new URL(page,location.href));
+   if(url.origin!==location.origin)continue;
+   const link=document.createElement('link'),style=n.getAttribute('rel')==='stylesheet';
+   link.rel=style?'preload':'modulepreload';if(style)link.as='style';
+   if(n.hasAttribute('crossorigin'))link.crossOrigin='anonymous';
+   link.href=url.href;document.head.append(link);
+  }
+ }catch{}
+}
 export function wormholeOffer(enter){
  const gate=document.createElement('div'),disc=document.createElement('canvas');
  gate.className='race-gate';disc.className='rift';gate.hidden=disc.hidden=true;
@@ -51,7 +71,7 @@ export function wormholeOffer(enter){
   update(s,eligible){
    if(!primed&&s.encounter?.phase==='choice'){
     primed=true;primePortal();vortex();
-    const link=document.createElement('link');link.rel='prefetch';link.href='/orbit/quantum.html';document.head.append(link);
+    void warmRace();
    }
    disc.hidden=gate.hidden=!eligible||!wormholeOpen(s);
    if(!disc.hidden){
@@ -75,8 +95,11 @@ export function wormholeOffer(enter){
     const size=Math.abs(point(x+radius)[0]-left)*448/125;
     Object.assign(disc.style,{left:left+'px',top:top+'px',width:size+'px'});
     const hit=touchingGate(s);
-    const value=s.coop?(hit?'Waiting for wingmate':'Enter together to race'):'Fly through to race';
+    const value=s.coop?(hit?'Waiting for wingmate':'Enter together to race'):'Fly in to race · skip up to 90% of this wave';
     if(gate.textContent!==value)gate.textContent=value;
+    // How long the mouth stays open, drawn by the style sheet so a screen reader is not told every second.
+    const open=Math.max(0,Math.ceil(((s.encounter.wormholeUntil||0)-s.tick)/TICK_HZ))+'s';
+    if(gate.dataset.left!==open)gate.dataset.left=open;
     // Keep the invitation near the other instruments. The portal passes
     // through the playfield without ever intercepting pointer events.
     gate.style.setProperty('--side',x<360?'72%':'28%');
@@ -92,9 +115,18 @@ export function wormholeOffer(enter){
  };
 }
 
-// What a finishing place is worth: that share of the wave's quota is skipped.
-const SKIP=[0,90,75,60,45,30,15];
-const placed=rank=>['','1st','2nd','3rd','4th','5th','6th'][rank]||'';
+// The finish is called over the last frame of the race before the tunnel takes over.
+function finishCard(rank,data,stage){
+ const card=document.createElement('section'),facts=finishFacts(rank,data);
+ card.className='race-finish';card.setAttribute('role','status');
+ card.innerHTML='<div><small>FINISH</small><strong></strong><span></span><em></em></div>';
+ card.querySelector('strong').textContent=placed(rank);
+ card.querySelector('span').textContent=['of 6',facts.time,facts.gap].filter(Boolean).join(' · ');
+ card.querySelector('em').textContent=SKIP[rank]+'% of the Stage '+stage+' wave skipped';
+ card.dataset.place=rank;
+ document.body.append(card);
+ return {close(){card.remove();}};
+}
 
 function tunnel(title,note=''){
  const screen=document.createElement('section');
@@ -129,7 +161,8 @@ function tunnel(title,note=''){
   if(!calm())raf=requestAnimationFrame(paint);
  }
  paint(0);
- return {close(){cancelAnimationFrame(raf);screen.remove();}};
+ return {close(){cancelAnimationFrame(raf);screen.remove();},
+  say(title,note=''){text.textContent=title;line.textContent=note;line.hidden=!note;}};
 }
 
 export async function raceTrip(session,hull){
@@ -159,16 +192,25 @@ export async function raceTrip(session,hull){
   }
  }
  return new Promise((resolve,reject)=>{
-  async function leave(rank){
+  async function leave(rank,data){
    if(closed)return;
    closed=true;clearTimeout(timer);removeEventListener('message',message);
-   screen.close();frame.remove();
-   screen=rank?tunnel('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped'):tunnel('Returning to orbit','No finish · the wave resumes where you left it');
+   const lost=()=>tunnel('Returning to orbit','No finish · the wave resumes where you left it');
+   const home=r=>tunnel('Finished '+placed(r)+' of 6',SKIP[r]+'% of the Stage '+s.stage+' wave skipped');
+   // A finish is called over the last frame of the race, then the tunnel carries it home.
+   let card=rank?finishCard(rank,data,s.stage):null;
+   screen.close();
+   if(!card){frame.remove();screen=lost();}
    try{
+    const shown=wait(card?(calm()?1100:1700):(calm()?700:1700));
     try{await queue;}catch{rank=0;}
-    await wait(calm()?700:1700);
+    await shown;
+    frame.remove();
+    if(card){card.close();card=null;screen=rank?home(rank):lost();await wait(calm()?300:500);}
     if(verified){
      let result=await request(rank?'raceFinish':'raceExit');
+     // The place awarded is the server's. Say so if it differs from the one called at the line.
+     if(rank&&result.rank&&result.rank!==rank&&!result.waiting){rank=result.rank;screen.say('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped');await wait(900);}
      if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}
      while(result.waiting){await wait(750);result=await request('raceFinish')}
      remember(null);resolve(result);
@@ -177,7 +219,7 @@ export async function raceTrip(session,hull){
      resolve({finished:!!rank,rank});
     }
    }catch(e){reject(e);}
-   finally{screen.close();}
+   finally{card?.close();frame.remove();screen.close();}
   }
   function message(e){
    if(closed||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.type!=='quantum-flight')return;
@@ -194,7 +236,7 @@ export async function raceTrip(session,hull){
      if(snapshot.cars&&!closed)frame.contentWindow?.postMessage({type:'wing-grid',snapshot},location.origin)
     });
     queue.catch(()=>leave(0));
-   }else if(event==='finish')leave(rank);
+   }else if(event==='finish')leave(Number.isInteger(rank)&&rank>=1&&rank<=6?rank:0,e.data);
    else if(event==='exit')leave(0);
   }
   addEventListener('message',message);

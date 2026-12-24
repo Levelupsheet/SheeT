@@ -3,6 +3,7 @@
 // Not a security model: no sessions, no limits, one pilot.
 //   node tools/mock-api.mjs [port]
 // Knobs (GET, any time): /mock/config?stage=4&coop=1&peer=0&shards=45&warps=1&level=3
+//   &holds=3 (pauses per flight, as the server gives them) &holdMs=4000 &outage=4000
 //   /mock/kill (current flight dies), /mock/buff (wingmate gets shield, aegis and magnet)
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
@@ -71,10 +72,35 @@ function advance(r,input,sequence){
 const json=(res,code,body)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function body(req){let t='';for await(const c of req)t+=c;try{return JSON.parse(t||'{}');}catch{return {};}}
 
+// Pauses, as the server gives them (?holds=3): a hold freezes the run for holdMs, a stall
+// may come back inside 20 s, and a late input is refused until the page resumes.
+// ?outage=4000 answers 503 to everything for that long, once, from the next input.
+const HOLD_MS=()=>Number(config.holdMs)||90000;
+function anchor(r,now){r.startedAt=now-Math.ceil(r.sim.tick*1000/TICK_HZ);r.lastAt=now;r.input={...NEUTRAL_INPUT};}
 function authority(a){
- if(a.action==='start'){run=begin(config.stage);match=null;peer=null;return [200,view(run)];}
+ const now=Date.now();
+ if(config.outage&&a.action==='input'&&!config.downUntil){config.downUntil=now+Number(config.outage);config.outage=0;}
+ if(config.downUntil){if(now<config.downUntil)return [503,{error:'Flight server unavailable'}];config.downUntil=0;}
+ if(a.action==='start'){run=begin(config.stage);if(Number.isInteger(config.holds))run.holds=config.holds;match=null;peer=null;return [200,{...view(run),...(run.holds!==undefined?{holds:run.holds}:{})}];}
  if(!run||a.runId!==run.runId)return [404,{error:'No run'}];
  if(a.action==='abandon'){if(run.sim.status==='active')run.sim.status='abandoned';return [200,view(run)];}
+ if(a.action==='hold'||a.action==='resume'){
+  if(run.holds===undefined||run.coop)return [400,{error:'Invalid input'}];
+  if(run.sim.status!=='active')return [200,view(run)];
+  if(a.action==='hold'){
+   if(!run.hold){if(run.holds<1)return [409,{error:'No pauses left'}];run.holds--;run.hold={at:now};}
+   return [200,{...view(run),hold:{left:run.holds,ms:Math.max(0,HOLD_MS()-(now-run.hold.at))}}];
+  }
+  if(run.hold){if(now-run.hold.at>HOLD_MS()){run.sim.status='abandoned';return [200,view(run)];}delete run.hold;}
+  else if(now-run.lastAt>2000){if(run.holds<1||now-run.lastAt>20000){run.sim.status='abandoned';return [200,view(run)];}run.holds--;}
+  else return [200,{...view(run),holds:run.holds}];
+  anchor(run,now);
+  return [200,{...view(run),holds:run.holds}];
+ }
+ if(a.action==='input'&&run.holds!==undefined&&!run.coop&&run.sim.status==='active'&&a.sequence===run.sequence+1&&now-run.lastAt>2000){
+  if(run.hold?now-run.hold.at<=HOLD_MS():run.holds>0&&now-run.lastAt<=20000)return [409,{error:'Flight paused; resume first'}];
+  run.sim.status='abandoned';return [200,view(run)];
+ }
  if(a.action==='input'||a.action==='wing'){
   if(run.sim.status==='active'&&a.sequence===run.sequence+1)advance(run,a.input,a.sequence);
   return [200,run.coop?wingView(run,peer):view(run)];
@@ -117,6 +143,7 @@ createServer(async(req,res)=>{
   for(const k of ['coop','peer','peerAccepts','fullwing','nowarps','signedOut','factions'])if(url.searchParams.has(k))config[k]=['1','true'].includes(url.searchParams.get(k));
   resetProfile();return json(res,200,config);
  }
+ if(path==='/mock/tick')return json(res,200,run?run.sim.tick:-1);
  if(path==='/mock/kill'){if(run)run.sim.status='death';return json(res,200,{ok:true});}
  if(path==='/mock/buff'){
   const target=peer?.sim;if(target){target.buffs.shield=target.tick+DURATIONS.shield;target.shieldHits=3;target.invincible=target.tick+8*60;target.buffs.magnet=target.tick+DURATIONS.magnet;target.buffs.overdrive=target.tick+DURATIONS.overdrive;}

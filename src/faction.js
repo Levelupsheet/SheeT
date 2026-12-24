@@ -56,9 +56,11 @@ function paint(){
   if(mark)mark.innerHTML=crest(mine.id);
   if(bar){bar.hidden=!row;if(row){bar.max=row.levelNeed;bar.value=row.levelInto;}}
   // The hangar offers the deposit only when there is loot; the sheet always explains it.
-  deposit.hidden=!vault.crystals;
+  // After a deposit the button stays where it was and says what it did, so nothing below it moves.
+  deposit.hidden=!vault.crystals&&!state.done;
   deposit.disabled=!vault.crystals||state.busy();
-  deposit.textContent='Deposit '+waiting;
+  deposit.textContent=vault.crystals?'Deposit '+waiting:state.done||'';
+  if(deposit.dataset){if(vault.crystals)delete deposit.dataset.done;else deposit.dataset.done='';}
   openButton.setAttribute('aria-label',mine.name+', faction standings');
  }else{
   name.textContent='Choose your faction';
@@ -161,8 +163,8 @@ async function join(faction){
 export async function depositLoot(){
  if(!state?.mine||!state.vault.crystals||state.busy())return null;
  const status=$('faction-status'),button=$('faction-deposit');
- if(button)button.disabled=true;
- if(status)status.textContent='Depositing…';
+ // Progress is said on the button itself; the line under it only changes for news worth a line.
+ if(button){button.disabled=true;button.textContent='Depositing…';}
  try{
   const answer=await state.post('depositLoot');
   const d=answer.deposited||{crystals:0,fxp:0};
@@ -175,7 +177,8 @@ export async function depositLoot(){
   const up=d.levels?' · '+state.mine.name+' reached level '+answer.standing?.level:'';
   const types=d.types?.length?' · '+typeLabel(d.types.at(-1))+' civilization':'';
   const text=d.fxp?'+'+fmt(d.fxp)+' FXP for '+state.mine.name+up+types:'Nothing new to deposit.';
-  if(status){status.textContent=text;status.dataset.tone=d.fxp?'win':'';}
+  if(d.fxp)state.done='Deposited · +'+fmt(d.fxp)+' FXP';
+  if(status&&(!d.fxp||up||types)){status.textContent=text;status.dataset.tone=d.fxp?'win':'';}
   if(d.fxp)state.say(text,true);
   paint();if($('factionSheet')?.open)paintSheet();
   state.changed?.();

@@ -111,6 +111,18 @@ export async function createVerifiedSession(input,{onTerminal,onLost,fresh,joine
   },
   proceed(){if(!state.coop||state.touring)forward=true;},
   suspend(){done=true;worker?.terminate();worker=null;clearTimeout(timer);},
+  // Ask the server to keep this run where it is and stop feeding it. Sent as a beacon:
+  // the page may already be on its way to the background.
+  hold(){
+   const live=!done&&state.status==='active';
+   done=true;worker?.terminate();worker=null;clearTimeout(timer);
+   if(!live)return;
+   const body=JSON.stringify({action:'hold',runId:state.runId});
+   try{if(navigator.sendBeacon?.('/api/sheet/authority',new Blob([body],{type:'application/json'})))return;}catch{}
+   void fetch('/api/sheet/authority',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
+  },
+  // Give up a run whose feed is already stopped (a pause the pilot did not come back from).
+  leave(){done=true;worker?.terminate();worker=null;clearTimeout(timer);abandon();},
   stop(){const sendLeave=!done;done=true;worker?.terminate();worker=null;clearTimeout(timer);if(sendLeave)abandon();}
  };
 }

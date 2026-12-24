@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {SKIP,placed,finishFacts} from '../src/race-result.js';
+const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+
+test('the finish card words the place, time and gap, and drops anything out of range',()=>{
+ assert.deepEqual(finishFacts(1,{time:64.07,lead:57.3}),{time:'1:04.07',gap:'57 m clear of 2nd'});
+ assert.deepEqual(finishFacts(2,{time:67.42,behind:.42}),{time:'1:07.42',gap:'0.42 s behind 1st'});
+ assert.deepEqual(finishFacts(4,{time:125,behind:0}),{time:'2:05.00',gap:'A photo finish with 3rd'});
+ // The race page is same-origin but its message is still only decoration: bad values are ignored.
+ assert.deepEqual(finishFacts(3,{time:1e9,behind:-4,lead:'x'}),{time:'',gap:''});
+ assert.deepEqual(finishFacts(2,{time:'<b>',behind:NaN}),{time:'',gap:''});
+ assert.deepEqual(finishFacts(1),{time:'',gap:''});
+ assert.equal(placed(6),'6th');assert.equal(placed(0),'');assert.equal(placed(9),'');
+});
+
+test('the reward on the card is the one the flight rules pay',async()=>{
+ // endRace skips this share of the wave's quota for each place; the card quotes the same table.
+ const rules=await read('src/abyss-simulation.js');
+ const table=rules.match(/const fraction=\[([\d.,]+)\]\[rank\]/);
+ assert.ok(table,'endRace keeps its skip table');
+ assert.deepEqual(table[1].split(',').map(v=>Math.round(Number(v)*100)),SKIP);
+});
+
+test('the race host calls the finish over the race, then the tunnel, and takes the server place',async()=>{
+ const host=await read('src/wormhole.js');
+ assert.match(host,/let card=rank\?finishCard\(rank,data,s\.stage\):null;/);
+ assert.match(host,/event==='finish'\)leave\(Number\.isInteger\(rank\)&&rank>=1&&rank<=6\?rank:0,e\.data\)/,'a place outside 1 to 6 is no finish');
+ assert.match(host,/result\.rank&&result\.rank!==rank/,'the place awarded by the server replaces the one called at the line');
+ assert.match(host,/finally\{card\?\.close\(\);frame\.remove\(\);screen\.close\(\);\}/,'nothing is left on screen whatever happens');
+ assert.match(host,/void warmRace\(\)/);assert.match(host,/link\.rel=style\?'preload':'modulepreload'/);
+ assert.doesNotMatch(host,/innerHTML=[^;]*\+/,'no race text is written as markup');
+});

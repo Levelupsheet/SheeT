@@ -38,6 +38,7 @@ export function autoExtractSeconds(offerAt,now,offerMs=30000){
 }
 
 // Waiting never pauses the solo simulation. A ticket is bound to both live runs.
+let hinted=null;   // the flight whose queue invitation has been shown
 export function matchmaking(session){
  const panel=$('wing-panel'),label=$('wing-label'),join=$('wing-join'),solo=$('wing-solo');
  const runId=session.state.runId;
@@ -64,6 +65,10 @@ export function matchmaking(session){
   setQueued(false);
   paint(text,'Join queue');
   if(text==='Solo'){
+   // The invitation is shown once a flight. Coming back from a planet or a race it would
+   // stack on the wormhole label and the toasts; the pause menu always has it.
+   const fresh=hinted!==session.state.runId;hinted=session.state.runId;
+   if(!fresh){panel.hidden=true;return;}
    panel.classList.add('queue-hint');
    promptTimer=setTimeout(()=>{panel.hidden=true;panel.classList.remove('queue-hint');},4500);
   }

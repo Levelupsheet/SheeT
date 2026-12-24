@@ -49,3 +49,31 @@ test('flight report shows SP only after a saved server receipt and shards by out
   assert.match(host.querySelector('#run-save-status').textContent,/Connection interrupted/);
  }finally{globalThis.document=previous;}
 });
+test('the report offers a deposit and a repair only for a settled flight, and explains an unsaved one',async()=>{
+ const {renderFlightReport,nextSteps}=await import('../src/practice-run.js');
+ const stats={score:900,loot:31,bossLoot:{crystals:1,fxp:8},visits:[{shards:1,items:[],loot:{crystals:2,fxp:16}}],hull:{wear:3,max:22}};
+ assert.deepEqual(nextSteps(stats,true).map(s=>[s.action,s.label]),[['deposit','Deposit 3 crystals · +24 FXP'],['repair','Repair hull · 19/22']]);
+ assert.deepEqual(nextSteps({...stats,bossLoot:{crystals:1,fxp:8},visits:[]},true).map(s=>s.label),['Deposit 1 crystal · +8 FXP','Repair hull · 19/22']);
+ // Nothing was settled: the server changed neither the vault nor the hull, so nothing is offered.
+ assert.deepEqual(nextSteps(stats,false),[]);
+ assert.deepEqual(nextSteps({...stats,guest:true},true),[]);
+ assert.deepEqual(nextSteps({score:1,loot:2,hull:{wear:0,max:22}},true),[]);
+ const node=(tag='div')=>({tag,children:[],dataset:{},style:{},className:'',textContent:'',id:'',hidden:false,attrs:{},scrollTop:9,
+  append(...c){this.children.push(...c);},replaceChildren(...c){this.children=c;},setAttribute(k,v){this.attrs[k]=v;},focus(){},
+  querySelector(sel){const find=x=>{for(const c of x.children){if(sel==='#'+c.id)return c;const r=find(c);if(r)return r;}return null;};return find(this);}});
+ const host=node(),screen=node(),previous=globalThis.document;
+ globalThis.document={createElement:node,getElementById:id=>id==='flightReport'?host:screen,body:{classList:{remove(){}}}};
+ const text=()=>JSON.stringify(host,(k,v)=>k==='children'||k==='textContent'||typeof v!=='object'?v:v);
+ try{
+  renderFlightReport({level:2,outcome:'extracted',runId:'r',receipt:null,stats});
+  assert.match(text(),/Deposit 3 crystals · \+24 FXP/);assert.match(text(),/Repair hull · 19\/22/);
+  for(const why of [['away',/Away too long/i,/past the pause limit/],['pauses',/No pauses left/i,/no pauses left, so this flight could not be saved/],
+   ['hidden',/Game in background/i,/went to the background/],['connection',/Connection lost/i,/did not come back in time/]]){
+   renderFlightReport({level:2,outcome:'interrupted',runId:'r',receipt:null,stats:{...stats,reason:why[0]}});
+   assert.match(text(),why[1]);assert.match(text(),why[2]);
+   assert.doesNotMatch(text(),/Deposit 3 crystals|Repair hull/,'an unsaved flight offers no deposit or repair');
+  }
+  renderFlightReport({level:2,outcome:'death',runId:'r',receipt:null,stats});
+  assert.doesNotMatch(text(),/Sell banked shards/,'a lost flight does not advertise selling shards');
+ }finally{globalThis.document=previous;}
+});

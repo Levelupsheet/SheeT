@@ -81,7 +81,7 @@ export function createHud(){
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
     if(message&&!nearby||waiting[e.phase]){
      const landing=e.phase==='choice'&&(approaching||reserved);
-     set(el.stageName,'textContent',e.finishUntil>s.tick?'Target destroyed':landing?'Stage '+e.cleared+' secured':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
+     set(el.stageName,'textContent',e.finishUntil>s.tick?'Target destroyed':landing?'Stage '+e.cleared+' cleared':message||waiting[e.phase]+' · '+Math.max(0,Math.ceil((e.until-s.tick)/60))+'s');
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
      set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
     }else if(s.quota){set(el.stageName,'textContent',(nearby?message:s.stageName)+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
@@ -90,7 +90,10 @@ export function createHud(){
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
    // Hull level chip and ship power against the stage's recommendation.
-   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level+(s.wear?' · Hull '+(s.player.maxHP-s.wear)+'/'+s.player.maxHP:''));}
+   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
+   // One hull number in flight: HP, which recovers. Wear does not cap it and cannot be acted on
+   // here; the hangar and the flight report show it with the repair button.
+   set(el.level,'title',s.wear?'Hull wear '+s.wear+' · repair in the hangar':'');
    if(el.power){
     const need=recommendedPower(s.stage);
     set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+(s.power<need?' · Aim '+need:''):'');
