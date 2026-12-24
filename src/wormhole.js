@@ -235,7 +235,7 @@ export async function raceTrip(session,hull){
    if(event==='ready'){
     clearTimeout(timer);
     timer=setTimeout(()=>leave(0),600000);
-    setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1050-performance.now()+started));
+    setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1500-performance.now()+started));
    }else if(event==='drive'&&verified){
     const n=++seq;
     queue=queue.then(async()=>{
