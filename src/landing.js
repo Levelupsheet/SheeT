@@ -205,12 +205,14 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    // Under the glow nothing of the flight can be seen: draw the stage the pilot will return to
    // now, so that work (a new backdrop, new programs) is not waiting at the cut back.
    if(prepare&&!prepared){pageMeter().mark('load:flight-return:start');try{prepare();prepared=true;}catch{}pageMeter().mark('load:flight-return:end');}
+   // A warm planet takes the landing only now. Its last programs link under the glow, where the
+   // compositor is the only thing moving, not during the ship's rise on this thread.
+   if(warm)frame.contentWindow.postMessage({type:'k9-enter'},location.origin);
    risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);
   },rollback);
 
   window.addEventListener('message',receive);frame.onerror=rollback;
-  if(warm)frame.contentWindow.postMessage({type:'k9-enter'},location.origin);
-  else{frame.src=url.href;document.body.append(frame);}
+  if(!warm){frame.src=url.href;document.body.append(frame);}
  });
 }
 async function preload(signal){

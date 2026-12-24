@@ -31,6 +31,7 @@ from playwright.sync_api import sync_playwright
 ap = argparse.ArgumentParser()
 ap.add_argument('--timed', action='store_true'); ap.add_argument('--gpu', action='store_true')
 ap.add_argument('--report'); ap.add_argument('--allow', default=''); ap.add_argument('--query', default='?qs=1&bot=1&god=1&race=1&debug=1')
+ap.add_argument('--probe', action='store_true', help='list what each judged span created on the GPU')
 ap.add_argument('--seconds', type=int, default=420); ap.add_argument('--width', type=int, default=390); ap.add_argument('--height', type=int, default=844)
 args = ap.parse_args()
 dist = Path(os.environ.get('ABYSS_TEST_DIST', 'dist-test')).resolve()
@@ -50,8 +51,18 @@ PAD = """navigator.getGamepads=()=>{const g=window.__k9?.state;if(!g)return [];
  const r=g.phase==='return',p=g.player,t=r?(g.shard||g.pad):g.enemies[0]||p;
  const x=t.x-p.x,z=t.z-p.z,d=Math.hypot(x,z),m=d>(r?1:3)?1/d:0;
  return [{axes:[x*m,z*m],buttons:[1,!r,1,1].map(pressed=>({pressed:!!pressed}))}]}"""
+# --probe: what was created, when. Three names a program with SHADER_NAME; a texture is named by its size.
+PROBE = """(()=>{const log=window.__gl=[],at=()=>performance.timeOrigin+performance.now();
+ for(const P of [window.WebGL2RenderingContext,window.WebGLRenderingContext]){if(!P)continue;const p=P.prototype;
+  const wrap=(k,say)=>{const f=p[k];if(!f)return;p[k]=function(...a){const t=performance.now(),r=f.apply(this,a);let what='';try{what=say.call(this,a)}catch{}
+   if(log.length<4000)log.push([Math.round(at()),k,what,Math.round(performance.now()-t)]);return r}};
+  wrap('linkProgram',function(a){return (this.getAttachedShaders(a[0])||[]).map(s=>(/SHADER_NAME (\\S+)/.exec(this.getShaderSource(s))||[])[1]).filter(Boolean)[0]||(()=>{const f=(this.getAttachedShaders(a[0])||[]).map(s=>this.getShaderSource(s)).sort((x,y)=>y.length-x.length)[0]||'';return f.length+':'+[...new Set(f.match(/uniform \\w+ \\w+ (\\w+)/g)||[])].slice(0,6).map(u=>u.split(' ').pop()).join('.')+':'+[...new Set(f.match(/\\b(nodeVar\\d+|[a-z]+[A-Z]\\w{5,})\\b/g)||[])].slice(0,5).join('.')})()});
+  wrap('texImage2D',a=>a.length>=9?a[3]+'x'+a[4]:(a[5]?.width||a[5]?.videoWidth||'?')+'x'+(a[5]?.height||a[5]?.videoHeight||'?'));
+  wrap('texStorage2D',a=>a[3]+'x'+a[4]);wrap('texStorage3D',a=>a[3]+'x'+a[4]+'x'+a[5]);
+  wrap('bufferData',a=>(a[1]?.byteLength??a[1])+'b');wrap('getProgramParameter',function(a){return a[1]===this.LINK_STATUS?'link-status':''});
+  wrap('readPixels',()=>'');wrap('generateMipmap',()=>'');}})()"""
 REPORT = "()=>window.__frames?JSON.parse(JSON.stringify(window.__frames.report())):null"
-reports = {}; live = {}; log = []
+reports = {}; live = {}; log = []; made = {}
 def note(*a):
     line = ' '.join(str(x) for x in a); print(line, flush=True); log.append(line)
 
@@ -63,6 +74,7 @@ with sync_playwright() as pw:
     p = ctx.new_page(); errors = []
     p.on('pageerror', lambda e: errors.append(str(e)[:200]))
     p.add_init_script("try{localStorage.setItem('abyss.settings.v1',JSON.stringify({quality:'balanced',sound:false}))}catch{}"); p.add_init_script(PAD)
+    if args.probe: p.add_init_script(PROBE)
     p.goto(ORIGIN + '/' + args.query); p.wait_for_timeout(1500)
     p.locator('#spin-button').click(); p.wait_for_timeout(600)
     for _ in range(3):
@@ -79,6 +91,7 @@ with sync_playwright() as pw:
             try:
                 r = f.evaluate(REPORT)
                 if r: live[kind] = r
+                if args.probe: made[kind] = f.evaluate('()=>window.__gl||[]')
             except Exception: pass
             if kind == 'planet':
                 for sel in ('text=Return to flight', 'text=Back on board', 'text=Resume flight'):
@@ -91,9 +104,10 @@ with sync_playwright() as pw:
         status = p.evaluate("()=>globalThis.__sim?.status")
         if status and status != 'active': note(t, 'flight ended', status); break
     reports['flight'] = p.evaluate(REPORT)
+    if args.probe: made['flight'] = p.evaluate('()=>window.__gl||[]')
     for i, r in enumerate(p.evaluate('()=>JSON.parse(JSON.stringify(window.__frameReports||[]))')): reports['kept' + str(i)] = r
     reports.update(live)
-    verdict = p.evaluate("([r,timed])=>{const m=window.__frameGate.merge(r);return {spans:m.spans.map(s=>({name:s.name,kind:s.kind,ms:Math.round(s.ms),frames:s.frames,worst:Math.round(s.worst),p99:Math.round(s.p99),budget:s.budget,causes:s.causes.map(c=>c.kind+(c.n>1?'x'+c.n:'')),stalled:s.stalled,over:s.over})),bad:window.__frameGate.gate(m,timed).map(s=>s.name)}}",
+    verdict = p.evaluate("([r,timed])=>{const m=window.__frameGate.merge(r);return {spans:m.spans.map(s=>({name:s.name,kind:s.kind,from:s.start,to:s.end,origin:m.origin,ms:Math.round(s.ms),frames:s.frames,worst:Math.round(s.worst),p99:Math.round(s.p99),budget:s.budget,causes:s.causes.map(c=>c.kind+(c.n>1?'x'+c.n:'')),stalled:s.stalled,over:s.over})),bad:window.__frameGate.gate(m,timed).map(s=>s.name)}}",
                          [[r for r in reports.values() if r], args.timed])
     b.close()
 
@@ -104,6 +118,15 @@ for s in verdict['spans']:
     flag = 'FAIL' if broke and s['name'] not in allow else 'debt' if broke else ''
     note(s['name'].ljust(26), str(s['ms']).rjust(7), str(s['frames']).rjust(7), str(s['worst']).rjust(6), str(s['p99']).rjust(5), ' ' + ','.join(s['causes'][:6]), flag)
 missing = [n for n in ('cut:flight-planet', 'cut:planet-reveal', 'cut:film-ground', 'cut:planet-flight', 'cut:flight-race', 'cut:race-flight') if n not in {s['name'] for s in verdict['spans']}]
+if args.probe:
+    for s in verdict['spans']:
+        if s['kind'] not in ('cut', 'play') or s.get('from') is None: continue
+        a, z = s['origin'] + s['from'], s['origin'] + s['to']; rows = {}
+        for where, events in made.items():
+            for t, call, what, ms in events:
+                if a <= t <= z and (call != 'getProgramParameter' or what) and (ms or call not in ('bufferData', 'getProgramParameter')):
+                    k = (where, call, what); n, total = rows.get(k, (0, 0)); rows[k] = (n + 1, total + ms)
+        for (where, call, what), (n, total) in sorted(rows.items(), key=lambda r: -r[1][1])[:8]: note('  made in', s['name'], '·', where, call, what, 'x' + str(n), str(total) + ' ms')
 failed = sorted(set(verdict['bad']) - allow)
 note('page errors', errors[:5]); note('missing spans', missing); note('timed', args.timed, '· failed', failed, '· known debts hit', sorted(set(verdict['bad']) & allow))
 if args.report: Path(args.report).write_text(json.dumps({'verdict': verdict, 'missing': missing, 'errors': errors, 'log': log}, indent=1))
