@@ -909,7 +909,11 @@ html body #startScreen .ghost-button{min-height:40px;padding:8px 14px;border-rad
 .run-sp{display:flex;justify-content:space-between}.run-sp span{color:var(--abyss-dim)}
 #flightReport .run-ledger code{font-size:10px;color:var(--abyss-dim);word-break:break-all}
 #flightReport .run-ledger p{margin:0;color:#cfe8d8}
-.run-actions{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-top:14px}
+.run-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.run-actions button.primary{grid-column:1/-1}
+.run-actions button[hidden]{display:none}
+@media(min-width:700px){.run-actions{grid-template-columns:1.3fr 1fr 1fr}.run-actions button.primary{grid-column:auto}}
+.run-signin{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:13px;border:1px dashed #8be5ff88;background:transparent;color:#bfeaf9;font:800 14px/1 system-ui;cursor:pointer}
 .run-actions button{min-height:50px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:var(--abyss-ink);font:800 15px/1 system-ui;cursor:pointer}
 .run-actions button:disabled{opacity:.5;cursor:wait}
 @media (max-width:380px){.hud-cell strong{font-size:15px}.hud-loot strong{font-size:14px}#fireButton .fire-label{font-size:17px}#extractButton{width:60px;height:60px}}
@@ -1217,7 +1221,8 @@ html body #startScreen #holo-bay .holo-rot{width:40px;height:40px;top:40%}
 #repairDock #buy-warp{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;align-items:center}
 #repairDock #repair,#sell-shards{background:linear-gradient(110deg,#50ddd7,#b4ffec);color:#001c2a}
 #sale-count{width:5rem;min-height:40px;text-align:center;background:#071a30;color:white;border:1px solid #5fe3f2;border-radius:7px;font-size:17px}
-#sale-status,#haptic-support{color:#ffcd95}
+#sale-status{color:#ffcd95}
+.setting[hidden]{display:none!important}
 #wing-panel[hidden]{display:none!important}
 #cache-controls button{touch-action:none;min-height:44px;min-width:74px}
 @media(prefers-reduced-motion:no-preference){
@@ -1272,7 +1277,8 @@ html body #startScreen #holo-bay #slot{height:clamp(88px,14.5dvh,165px)!importan
 .race-tunnel,.race-tunnel canvas{position:fixed;inset:0;width:100%;height:100%;background:#06071b}
 .race-tunnel{z-index:2147483647;color:white;pointer-events:all}
 .race-tunnel div{position:absolute;inset:64% 0 auto;text-align:center;text-shadow:0 2px 12px #000,0 2px 8px #000}
-.race-tunnel small{font:800 12px system-ui;letter-spacing:.32em;color:#9bffff}
+.race-tunnel small{font:800 12px system-ui;letter-spacing:.32em;color:#9bffff;text-transform:uppercase}
+.race-tunnel small[hidden]{display:none}
 .race-tunnel strong{display:block;font:700 clamp(20px,4vw,38px) system-ui}
 .race-tunnel em{display:block;margin-top:.45rem;font:600 clamp(13px,2.4vw,17px) system-ui;font-style:normal;color:#ffd9a8;letter-spacing:.02em}
 .race-tunnel em[hidden]{display:none}

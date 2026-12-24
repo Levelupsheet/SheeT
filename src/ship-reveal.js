@@ -1,6 +1,9 @@
 import {shipLoadout} from './abyss-loadout.js';
 import {clearBackdrop} from './hull.js';
 import {playHullScan,playHullArrival,playClick} from './audio.js';
+// The hangar's 3D stage, handed over by hangar3d.js. Inert until then, and in tests.
+let stage3d={active:false,shown:()=>false,showcase(){}};
+export function bindStage(stage){stage3d=stage;}
 
 const accents={red:'#a9eaff',green:'#73ffbf',blue:'#62c6ff',orange:'#ffb76a',purple:'#d792ff'};
 const rank=['red','green','blue','orange','purple'];
@@ -28,19 +31,11 @@ export function tierChances(pool){
  for(const p of pool)by[p.ship.color]=(by[p.ship.color]||0)+p.weight/total;
  return by;
 }
-const percent=v=>(v*100).toFixed(v<.1?1:0)+'%';
-// The reel shows what this roll could have been. Every card is drawn from the real odds,
+// The reel shows what this roll could have been. Every card is drawn from the real odds
+// (no number is printed: the owner asked for the percentages to come off the roll),
 // the winning card is the receipt the server already saved, and nothing here can change it.
 async function spinReel(reel,ship,pool,stop){
- const bay=reel.firstElementChild,chances=tierChances(pool);
- const odds=document.createElement('ul');odds.className='reveal-odds';odds.setAttribute('aria-label','Possible hulls and their chance');
- for(const color of rank){
-  if(!chances[color])continue;
-  const row=document.createElement('li');row.dataset.tier=color;row.style.setProperty('--c',accents[color]);
-  row.innerHTML='<i></i><span></span><b></b>';
-  row.querySelector('span').textContent=tierNames[color];row.querySelector('b').textContent=percent(chances[color]);
-  odds.append(row);
- }
+ const bay=reel.firstElementChild;
  const frame=document.createElement('div');frame.className='reveal-reel';frame.setAttribute('aria-hidden','true');
  const strip=document.createElement('div');strip.className='reel-strip';
  const total=pool.reduce((n,p)=>n+p.weight,0);
@@ -68,8 +63,7 @@ async function spinReel(reel,ship,pool,stop){
   card.append(im,tag);strip.append(card);
  }
  const mark=document.createElement('b');mark.className='reel-mark';
- frame.append(strip,mark);bay.append(frame,odds);
- reel.classList.add('spinning');
+ frame.append(strip,mark);bay.append(frame);
  const first=strip.children[0],second=strip.children[1];
  const step=second.offsetLeft-first.offsetLeft,width=first.offsetWidth;
  if(!step||!width)return;
@@ -77,14 +71,12 @@ async function spinReel(reel,ship,pool,stop){
  const travel=strip.children[WIN].offsetLeft+width/2-frame.clientWidth/2+jitter;
  const motion=strip.animate([{transform:'translateX(0)'},{transform:'translateX('+-travel+'px)'}],
   {duration:3900,easing:'cubic-bezier(.1,.58,.1,1)',fill:'forwards'});
- let passed=-1,frameId=0,lit=null;
+ let passed=-1,frameId=0;
  const follow=()=>{
   const x=-new DOMMatrixReadOnly(getComputedStyle(strip).transform).m41;
   const index=Math.max(0,Math.min(COUNT-1,Math.floor((x+frame.clientWidth/2)/step)));
   if(index!==passed){
    passed=index;playClick();
-   const tier=cards[index].color;
-   if(tier!==lit){lit=tier;for(const row of odds.children)row.classList.toggle('lit',row.dataset.tier===tier);}
   }
   frameId=requestAnimationFrame(follow);
  };
@@ -93,8 +85,8 @@ async function spinReel(reel,ship,pool,stop){
  try{await motion.finished;}catch{}
  cancelAnimationFrame(frameId);stop.skip=null;
  strip.children[WIN].classList.add('won');
- for(const row of odds.children){row.classList.toggle('lit',false);row.classList.toggle('won',row.dataset.tier===ship.color);}
- await new Promise(r=>{stop.skip=r;setTimeout(r,820);});
+ // A short beat on the winning card, then straight to the ship: no dead second.
+ await new Promise(r=>{stop.skip=r;setTimeout(r,360);});
  stop.skip=null;
 }
 
@@ -127,8 +119,7 @@ export async function revealHull(ship,kind,pool=null){
  const image=reel.querySelector('img'),button=reel.querySelector('button');
  reel.querySelector('.reveal-heading b').textContent=kind;
  reel.querySelector('strong').textContent='Hull 0'+ship.shipNum;
- const chance=pool?.length?tierChances(pool)[ship.color]:0;
- reel.querySelector('.reveal-tier').textContent=ship.rarity+(chance?' · '+percent(chance)+' chance':'');
+ reel.querySelector('.reveal-tier').textContent=ship.rarity;
  reel.querySelector('.reveal-rank').innerHTML='<i></i>'.repeat(tier);
  image.alt=ship.rarity+' hull '+ship.shipNum;
  // A single JPEG in the collection has white padding. Match the 3D mesh
@@ -144,6 +135,8 @@ export async function revealHull(ship,kind,pool=null){
  const before=hangar.inert;
  let arrival,deadline;
  const spin=!calm&&pool?.length>1,stop={skip:null};
+ // The reel is the first thing on screen: the scan line and the flat hull never flash before it.
+ if(spin)reel.classList.add('spinning');
  try{
   hangar.inert=true;
   document.body.append(reel);
@@ -154,7 +147,15 @@ export async function revealHull(ship,kind,pool=null){
    button.onclick=()=>stop.skip?.();
    reel.onkeydown=e=>{if(e.key==='Escape'||e.key==='Enter'||e.key===' ')stop.skip?.();if(e.key==='Tab'){e.preventDefault();button.focus();}};
    playHullScan();
+   // Ask for the 3D hull now, so it is loaded by the time the reel lands.
+   stage3d.shown(ship.image);
    await Promise.race([spinReel(reel,ship,pool,stop).catch(()=>{}),new Promise(r=>setTimeout(r,9000))]);
+   // A hull still loading gets a short grace on the winning card; one that failed falls back to the picture.
+   for(let waited=0;stage3d.active&&!stage3d.shown(ship.image)&&!stage3d.failed?.(ship.image)&&waited<600;waited+=50)await new Promise(r=>setTimeout(r,50));
+   // When the 3D hull is ready the flat picture never shows, not even for the frame
+   // before the showcase reports it: that frame was a black silhouette.
+   if(stage3d.active&&stage3d.shown(ship.image))reel.firstElementChild.classList.add('mesh-ready');
+   button.textContent='Continue';
    reel.classList.remove('spinning');reel.classList.add('landed');
   }
   reel.dataset.source=ship.image;
@@ -180,6 +181,9 @@ export async function revealHull(ship,kind,pool=null){
   });
  }finally{
   clearTimeout(arrival);clearTimeout(deadline);
+  // Drop the large reveal hull before the hangar is uncovered, or it is drawn over the
+  // hangar's controls for one frame.
+  stage3d.showcase(null);
   document.body.classList.remove('revealing-hull','hull-landed');
   reel.remove();hangar.inert=before;
   if(previous?.isConnected)previous.focus({preventScroll:true});

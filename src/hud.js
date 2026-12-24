@@ -37,7 +37,7 @@ export function createHud(){
   }
   for(const c of list){
    const r=chips.get(c.kind);if(!r)continue;
-   set(r.label,'textContent',c.kind==='time'?'−20%':c.kind==='shield'?'×'+c.level:c.level?'LV'+c.level:c.seconds+'s');
+   set(r.label,'textContent',c.kind==='time'?'−20%':c.kind==='shield'?'×'+c.level:c.level?'●'.repeat(Math.min(5,c.level)):c.seconds+'s');
    style(r.bar,'--k',String(Math.max(0,Math.min(1,c.seconds*60/(DURATIONS[c.kind]||600)))));
    r.chip.classList.toggle('ending',c.seconds<=3);
   }
@@ -89,17 +89,8 @@ export function createHud(){
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
-   // Hull level chip and ship power against the stage's recommendation.
-   if(el.level){set(el.level,'hidden',!Number.isFinite(s.level));set(el.level,'textContent','LV'+s.level);}
-   // One hull number in flight: HP, which recovers. Wear does not cap it and cannot be acted on
-   // here; the hangar and the flight report show it with the repair button.
-   set(el.level,'title',s.wear?'Hull wear '+s.wear+' · repair in the hangar':'');
-   if(el.power){
-    const need=recommendedPower(s.stage);
-    set(el.power,'textContent',Number.isFinite(s.power)?'PWR '+s.power+(s.power<need?' · Aim '+need:''):'');
-    set(el.power,'title','Hull power · Recommended '+need);
-    set(el.power.dataset,'low',String(Number.isFinite(s.power)&&s.power<need));
-   }
+   // One hull number in flight: HP. Hull level, power and wear are read in the hangar and on
+   // the flight report, not during a fight (owner, 24 December: remove PWR and the bolt LV chip).
    style(el.fireButton,'--ammo',String(Math.max(0,Math.min(1,s.ammo/Math.max(1,s.maxAmmo)))));
    const weapon=s.weapon?.kind||'blaster';
    set(el.weapon,'textContent',WEAPON_NAMES[weapon]);
@@ -127,16 +118,21 @@ export function createHud(){
   },
   // A short red edge flash when the hull takes damage (the camera shake is in render3d).
   hit(){el.vignette.classList.remove('hit');void el.vignette.offsetWidth;el.vignette.classList.add('hit');},
-  toast(text,color='#ffd29a',sub=''){
-   const t=document.createElement('div');t.className='hud-toast';t.style.setProperty('--c',color);
+  // One line per subject: a second message about the same thing (a weapon's next level, a
+  // boss's next phase) rewrites the toast already showing instead of stacking under it.
+  toast(text,color='#ffd29a',sub='',key=text){
+   let t=[...el.toasts.children].find(n=>n.dataset.key===key&&!n.classList.contains('out'));
+   if(t){clearTimeout(t.fade);clearTimeout(t.gone);t.replaceChildren();}
+   else{t=document.createElement('div');t.className='hud-toast';t.dataset.key=key;el.toasts.prepend(t);}
+   t.style.setProperty('--c',color);
    const b=document.createElement('b');b.textContent=text;t.append(b);
    if(sub){const s=document.createElement('span');s.textContent=sub;t.append(s);}
-   el.toasts.prepend(t);while(el.toasts.children.length>3)el.toasts.lastChild.remove();
-   setTimeout(()=>t.classList.add('out'),1500);setTimeout(()=>t.remove(),1900);
+   while(el.toasts.children.length>3)el.toasts.lastChild.remove();
+   t.fade=setTimeout(()=>t.classList.add('out'),1500);t.gone=setTimeout(()=>t.remove(),1900);
   },
   pickup(kind,level){
    const info=POWERUP_INFO[kind];if(!info)return;
-   this.toast(info.name+(level>1&&['spread','laser','missiles'].includes(kind)?' LV'+level:''),info.color);
+   this.toast(info.name,info.color,level>1&&['spread','laser','missiles'].includes(kind)?'Level '+level:'','pickup:'+kind);
   },
   banner(kicker,title,sub,tone=''){
    clearTimeout(bannerTimer);

@@ -78,15 +78,7 @@
 .reel-mark::before,.reel-mark::after{content:"";position:absolute;left:-7px;border:8px solid transparent}
 .reel-mark::before{top:0;border-top-color:#f4ffff}
 .reel-mark::after{bottom:0;border-bottom-color:#f4ffff}
-.reveal-odds{position:absolute;left:50%;top:60%;transform:translateX(-50%);width:min(92%,430px);margin:0;padding:0;list-style:none;display:none;gap:.55dvh}
-.spinning .reveal-odds{display:grid}
-.reveal-odds li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.8em;padding:.42em .9em;border-radius:5px;
- border:1px solid #6fa9c733;background:#04111dc7;font:750 clamp(10px,1.5dvh,15px)/1 system-ui;letter-spacing:.14em;color:#cfe6f5;text-align:left}
-.reveal-odds i{width:.72em;aspect-ratio:1;transform:rotate(45deg);background:var(--c);box-shadow:0 0 8px var(--c)}
-.reveal-odds b{font-variant-numeric:tabular-nums;color:var(--c)}
-.reveal-odds li.lit{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,#04111d)}
-.reveal-odds li.won{border-color:var(--c);background:color-mix(in srgb,var(--c) 30%,#04111d);color:#fff}
 .spinning .reveal-slot,.spinning .reveal-scan{visibility:hidden}
 .spinning .reveal-slot img,.spinning .reveal-slot i{animation:none}
 .landed .reveal-scan{display:none}
-@media(max-height:540px){.reveal-reel{top:14%;height:42dvh}.spinning .reveal-odds{display:flex;flex-wrap:wrap;justify-content:center}.reveal-odds{top:58%;width:98%;gap:3px}.reveal-odds li{padding:.3em .45em;gap:.35em;letter-spacing:.02em;font-size:10px}}
+@media(max-height:540px){.reveal-reel{top:14%;height:42dvh}}

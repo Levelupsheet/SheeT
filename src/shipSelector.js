@@ -444,7 +444,8 @@ function paintRolls(){
  spinButton.textContent=!left?'All 3 rolls used':(guestShip?'Roll again':'Roll a guest ship')+' · '+left+' left';
  spinButton.title=left?'Free guest roll':'Continue with this ship';
  document.getElementById('guest-note').textContent=cloudGuest()?
-  'Stage '+(guestData.stage||1)+' · '+(guestData.bank||0)+' ◆ banked · Sign in here within 30 days to keep your progress.':
+  // One prompt to sign in is enough (the sign-in chip). A guest's shards read as a plain balance.
+  (guestData.bank?'◆ '+Number(guestData.bank).toLocaleString()+' shards':''):
   'Offline guest · 3 rolls on this device. Flights cannot sync while offline.';
 }
 async function rollGuest(){

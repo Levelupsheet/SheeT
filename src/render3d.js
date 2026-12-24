@@ -1536,7 +1536,7 @@ function build(renderer, canvas, host) {
     // A slow GPU frame is still a flight. Only one loop may draw this canvas.
     if (running && document.body.classList.contains('playing')) return;
     if (running && !document.body.classList.contains('playing')) idle();
-    if(showcaseShip&&!launchAt&&now-lastShowcase<(saver?50:32)){
+    if(showcaseShip&&!launchAt&&saver&&now-lastShowcase<50){
       loop=requestAnimationFrame(idleLoop);return;
     }
     lastShowcase=now;

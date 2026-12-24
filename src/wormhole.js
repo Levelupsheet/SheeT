@@ -1,4 +1,5 @@
 import {drawPortal,primePortal} from './portal-art.js';
+import {wormholeName} from './wormhole-names.js';
 import {settings} from './settings.js';
 import {stage3d} from './render3d.js';
 import {fitFlightViewport} from './render-motion.js';
@@ -128,12 +129,13 @@ function finishCard(rank,data,stage){
  return {close(){card.remove();}};
 }
 
-function tunnel(title,note=''){
+function tunnel(title,note='',kicker=''){
  const screen=document.createElement('section');
  screen.className='race-tunnel';
- screen.innerHTML='<canvas></canvas><div><small>QUANTUM SHEET</small><strong></strong><em></em></div>';
+ screen.innerHTML='<canvas></canvas><div><small></small><strong></strong><em></em></div>';
  const text=screen.querySelector('strong'),c=screen.querySelector('canvas'),g=c.getContext('2d');
  text.textContent=title;
+ {const top=screen.querySelector('small');top.textContent=kicker;top.hidden=!kicker;}
  const line=screen.querySelector('em');line.textContent=note;line.hidden=!note;
  document.body.append(screen);
  let raf;
@@ -175,8 +177,9 @@ export async function raceTrip(session,hull){
   }
  };
  const frame=document.createElement('iframe');
- frame.title='Quantum SheeT · Wormhole race';frame.className='planet-surface';frame.allow='gamepad; fullscreen';
- let screen=tunnel('Entering the circuit'),seq=0,queue=Promise.resolve(),timer,closed=false;
+ frame.title='Wormhole race';frame.className='planet-surface';frame.allow='gamepad; fullscreen';
+ // The tunnel carries the stage and the name of the wormhole that opened on it.
+ let screen=tunnel(wormholeName(s.stage),'','Stage '+s.stage),seq=0,queue=Promise.resolve(),timer,closed=false;
  const started=performance.now();
  let grid;
  if(verified){

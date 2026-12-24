@@ -1,6 +1,9 @@
 // Menu presentation: the chosen ship turns in 3D inside its frame. The original
 // image stays in the page for assistive technology and as the fallback.
 import { stage3d } from './render3d.js';
+import { bindStage } from './ship-reveal.js';
+
+bindStage(stage3d);
 
 if (stage3d.active) {
   const follow = () => {

@@ -2,7 +2,7 @@ import {paintDock} from './dock.js';
 // Hangar and shared sheets: settings, flight manual, briefing and device records.
 import {controllerMenus} from './controller-menu.js';
 import {haptic} from './controls.js';
-import {settings,updateSettings,records,onSettings} from './settings.js';
+import {settings,updateSettings,records,onSettings,touchPrimary} from './settings.js';
 import {stage3d} from './render3d.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 import {playClick} from './audio.js';
@@ -18,16 +18,17 @@ for(const sheet of document.querySelectorAll('.abyss-sheet')){
  });
 }
 // Settings
-if(import.meta.env?.VITE_ABYSS_PLANET==='1')$('surface-loadout').hidden=false;
+// Ultra is a desktop tier. On a phone or tablet the option is not offered.
+if(touchPrimary){document.querySelector('[data-setting="quality"] option[value="ultra"]')?.remove();const note=$('quality-note');if(note)note.textContent='Applies to flight, planets and races. Auto adapts to frame rate.';}
 function hapticSupport(){
  const toggle=document.querySelector('[data-setting="haptics"]');
  if(!toggle)return;
  let available=typeof navigator.vibrate==='function';
  try{available||=Array.from(navigator.getGamepads?.()||[]).some(p=>p?.vibrationActuator?.playEffect);}catch{}
+ // Where the browser has no vibration (every iPhone) the row is not shown at all.
  toggle.disabled=!available;
  if(!available)toggle.checked=false;
- const note=$('haptic-support');
- if(note)note.textContent=available?'':'Vibration is unavailable in this browser. Hit flashes and audio remain active.';
+ toggle.closest('label').hidden=!available;
 }
 const controls=[...document.querySelectorAll('[data-setting]')];
 function paint(){for(const input of controls){const key=input.dataset.setting;if(input.type==='checkbox')input.checked=Boolean(settings[key]);else input.value=String(settings[key]);}}

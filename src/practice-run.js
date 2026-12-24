@@ -37,7 +37,9 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  metric('Score',fmt(stats.score));metric('Stage',String(level),'run-level');
  metric('Time',stats.seconds?Math.floor(stats.seconds/60)+':'+String(stats.seconds%60).padStart(2,'0'):'—');
  metric('Enemies',fmt(stats.kills));metric('Accuracy',stats.shots?Math.min(100,Math.round(stats.hits/stats.shots*100))+'%':'—');
- metric('Bosses',String(stats.bossesDown||0));
+ // Bosses beaten anywhere on the route: guardians and majors in space, and each planet's boss
+ // (a visit's receipt carries its boss crystal only when that boss fell).
+ metric('Bosses',String(bossesBeaten(stats)));
  card.append(metrics);
  const next=nextSteps(stats,kept);
  const extra=reportExtras(stats,outcome,kept,next);
@@ -53,14 +55,17 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  const status=el('p','',' ');status.id='run-save-status';status.setAttribute('role','status');
  spRow.hidden=balanceRow.hidden=!receipt;sp.append(spRow,balanceRow,id,status);card.append(sp);
  const actions=el('div','run-actions');
- const again=el('button','primary',stats.guest?'Restart game':'Fly again');again.dataset.restart='';again.dataset.action='again';
+ // Three buttons, always in the same places. A guest's flight continues from its checkpoint
+ // like a member's, so it says "Fly again" too.
+ const again=el('button','primary','Fly again');again.dataset.restart='';again.dataset.action='again';
  const hangar=el('button','','Hangar');hangar.dataset.action='hangar';
+ const universe=el('button','','Return to Universe');universe.dataset.action='universe';
+ actions.append(again,hangar,universe);
+ let signIn=null;
  if(stats.onlineGuest){
-  const link=el('button','primary','Sign in & save');
-  link.onclick=()=>location.assign('/api/sheet/login');
-  actions.append(link);
+  signIn=el('button','run-signin','Sign in to keep this');signIn.dataset.action='signin';
+  signIn.onclick=()=>location.assign('/api/sheet/login');
  }
- if(stats.onlineGuest)hangar.hidden=true;actions.append(again,hangar);
  // What to do with what this flight brought home, one tap away.
  if(next.length){
   const row=el('div','run-next');
@@ -68,6 +73,7 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
   card.append(row);
  }
  card.append(actions);
+ if(signIn)card.append(signIn);
  host.replaceChildren(card);host.hidden=false;
  document.getElementById('startScreen').style.display='none';
  // A lost flight banks nothing to sell: say why it ended instead.
@@ -76,6 +82,10 @@ export function renderFlightReport({level,outcome,runId,receipt,stats={},records
  again.focus({preventScroll:true});
  card.scrollTop=0;
  return host;
+}
+export function bossesBeaten(stats){
+ const visits=Array.isArray(stats?.visits)?stats.visits:[];
+ return (Number(stats?.bossesDown)||0)+visits.filter(v=>Number(v?.shards)>0).length;
 }
 // Boss loot waiting for the faction and hull wear to repair, when the server settled this flight.
 export function nextSteps(stats,kept){
@@ -94,8 +104,8 @@ export function reportExtras(stats,outcome,kept,next=nextSteps(stats,kept)){
  const add=(text,tone,sub)=>{const p=el('p','',text);if(tone&&p.dataset)p.dataset.tone=tone;if(sub)p.append(el('small','',sub));lines.push(p);};
  const visits=Array.isArray(stats.visits)?stats.visits:[];
  const parts=visits.reduce((n,v)=>n+(Array.isArray(v?.items)?v.items.length:0),0),crystals=visits.reduce((n,v)=>n+(v?.shards||0),0);
- if(visits.length)add('Planet salvage · '+[crystals?fmt(crystals)+' boss '+(crystals===1?'crystal':'crystals'):'',parts?fmt(parts)+' '+(parts===1?'part':'parts'):''].filter(Boolean).join(' · ')||'Planet visited · nothing recovered',
-  'planet',kept?(crystals?'Banked when you boarded: +'+fmt(crystals)+' ◆ on top of the shards above':''):'Kept. It was banked when you boarded.');
+ if(visits.length)add('Planet cargo · '+[crystals?fmt(crystals)+' boss '+(crystals===1?'crystal':'crystals'):'',parts?fmt(parts)+' '+(parts===1?'part':'parts'):''].filter(Boolean).join(' · ')||'Planet visited · nothing recovered',
+  'planet',kept?'':'Kept. It was banked when you boarded.');
  const races=Array.isArray(stats.races)?stats.races:[];
  if(races.length)add('Wormhole race · '+races.map(r=>'P'+r).join(', ')+' of 6','race','Wave skipped · '+races.map(r=>Math.max(15,105-r*15)+'%').join(', '));
  // Boss loot and hull wear are offered as buttons (nextSteps) when the flight was settled;

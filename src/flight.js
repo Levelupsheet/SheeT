@@ -1,4 +1,5 @@
 import {settings} from './settings.js';
+import {storedPilot} from './pilots.js';
 import {raceTrip,wormholeOffer} from './wormhole.js';
 // Live flights use only server snapshots.
 import {TICK_HZ,WIDTH,HEIGHT,MODULES,stageAt} from './abyss-simulation.js';
@@ -219,7 +220,8 @@ export async function startFlight(fresh=false,joined=null){
   if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);hud.hit();}
   else if(b.shieldHits<a.shieldHits){audio.playShieldUp();haptic(12);}
   if(b.pickup&&b.pickup.seq!==a.pickup?.seq){
-   hud.pickup(b.pickup.kind,b.pickup.level);audio.playPickup(b.pickup.kind);haptic(14);
+   // Nothing is announced over the extraction warp.
+   if(!b.extract)hud.pickup(b.pickup.kind,b.pickup.level);audio.playPickup(b.pickup.kind);haptic(14);
    if(b.pickup.kind==='nova'){audio.playNova();haptic([30,30,70]);}
   }
   if(!b.ammo&&a.ammo)hud.toast('Out of ammo','#ffbc7b','Reserve reload within 1 s');
@@ -245,12 +247,12 @@ export async function startFlight(fresh=false,joined=null){
    },delay);
   }
   if(b.encounter&&b.encounter.phase!==a.encounter?.phase){
-   if(b.boss){hud.toast(b.boss.name,'#ffbc7b',b.boss.kind==='graviton'?'Keep clear to protect your clock':'Dodge the marked lanes');audio.playBossWarning();}
+   if(b.boss){hud.toast(b.boss.name,'#ffbc7b',b.boss.kind==='graviton'?'Keep clear to protect your clock':'Dodge the marked lanes','boss');audio.playBossWarning();}
    if(b.encounter.phase==='recovery')hud.toast('Major incoming','#ffdc91','HP +2 · Ammo restored');
 
   }
   if(b.boss&&a.boss&&b.boss.phase>a.boss.phase){
-   hud.toast(b.boss.name,'#ffbc7b','Phase '+b.boss.phase);haptic(40);
+   hud.toast(b.boss.name,'#ffbc7b','Phase '+b.boss.phase,'boss');haptic(40);
   }
   if(b.extract&&!a.extract){audio.playExtractCharge();hud.toast('Extraction warp charging','#7fffe0','Survive 3 seconds');}
   if(b.seconds<a.seconds&&b.seconds<=10&&b.seconds>0)audio.playDenied();
@@ -354,7 +356,7 @@ export async function startFlight(fresh=false,joined=null){
   flight.hadGL=stage3d.active;
   if(guest&&v.status!=='active'){void finish(v);return;}
   const authoritative=flight.session.state;
-  if(authoritative.trip==='ground'){void land(authoritative.stage,settings.suit==='warden'?'warden':'scout');return}
+  if(authoritative.trip==='ground'){void land(authoritative.stage,storedPilot().loadout);return}
   if(authoritative.trip==='race'){void enterCircuit();return}
   feedback(flight.prev,authoritative);flight.prev=authoritative;
   // Set the approach state before the first instrument paint. The server's
@@ -428,8 +430,8 @@ export async function startFlight(fresh=false,joined=null){
 
 function wireReport(report,session,state){
  const again=report.querySelector('[data-action="again"]'),hangar=report.querySelector('[data-action="hangar"]');
- if(cloudGuest()){again.textContent='Restart game';}
- else if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
+ report.querySelector('[data-action="universe"]')?.addEventListener('click',e=>{e.stopPropagation();audio.playClick();location.assign($('universe-return').href);});
+ if(state.encounter&&state.status==='death'&&!session.loaner&&(session.mode!=='verified'||!state.encounter.repairable)){
   again.hidden=true;
   hangar.textContent=session.mode==='verified'?'Change ship or roll again':'Hangar';
   hangar.focus();

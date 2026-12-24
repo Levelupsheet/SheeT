@@ -1,4 +1,8 @@
 # Abyss V1.2
+
+## 24 December 2026 · Directive V2.0 milestone M0
+Game-side half of M0: roll without percentages or flashes, Landing suit and touch Ultra removed, PWR and the bolt level chip removed, merged toasts, report with Return to Universe and a true boss count, wormhole names on the tunnel, and the flight view held until the planet reports `k9-loaded`. Contracts, checks and what was not verified are in Ondapulse- `docs/web-polish/HANDOFF.md` under the same heading.
+
 Run npm ci --ignore-scripts, npm run build, npm test and npm start. Open the loopback guest server on port 4173. The default build emits dist-guest. Historical full site pages, their token/payment marketing and the old API remain available for inspection in history. Never serve the source checkout or the tracked historical dist. The legacy implementation baseline is 023c53b.
 
 The guest server handles only its game page, allowed media, bundled assets and /healthz. All /api/ paths return 410. There are no account sessions, reward balance writes or financial connections in this release. Guest scores remain local.

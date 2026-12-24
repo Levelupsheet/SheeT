@@ -32,3 +32,14 @@ test('the race host calls the finish over the race, then the tunnel, and takes t
  assert.match(host,/void warmRace\(\)/);assert.match(host,/link\.rel=style\?'preload':'modulepreload'/);
  assert.doesNotMatch(host,/innerHTML=[^;]*\+/,'no race text is written as markup');
 });
+
+test('every stage setting has a wormhole name, and the game never titles its race "Quantum Sheet"',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {WORMHOLES,wormholeName}=await import('../src/wormhole-names.js');
+ const {stageAt}=await import('../src/abyss-simulation.js');
+ for(let stage=1;stage<=28;stage++){const name=wormholeName(stage);assert.equal(name,WORMHOLES[stageAt(stage).name.split(' · ').pop()],'stage '+stage);assert.notEqual(name,'The Wormhole');assert.ok(name.length>3);}
+ assert.equal(new Set(Object.values(WORMHOLES)).size,14);
+ const host=readFileSync(new URL('../src/wormhole.js',import.meta.url),'utf8');
+ assert.doesNotMatch(host,/QUANTUM SHEET|Quantum SheeT|Entering the circuit/);
+ assert.match(host,/tunnel\(wormholeName\(s\.stage\),'','Stage '\+s\.stage\)/);
+});

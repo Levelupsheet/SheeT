@@ -6,6 +6,7 @@ import {send,shipSprite} from './authority-client.js';
 import {playExtractCharge,playExtractDone,playKill,playShard} from './audio.js';
 import {approach,LANDING_SECONDS,LANDING_MS} from './approach.js';
 import {settings} from './settings.js';
+import {storedPilot} from './pilots.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
@@ -110,6 +111,7 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
     case 'k9-shard':playShard();break;
     case 'k9-inbound':playExtractCharge();break;
     case 'k9-ready':clearTimeout(timer);break;
+    case 'k9-loaded':loaded=true;reveal();break;
     case 'k9-entry':playExtractDone();break;
     case 'k9-ascent':playExtractCharge();break;
     case 'k9-space':
@@ -119,9 +121,14 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    }
   }
   frame.style.visibility='hidden';
+  let risen=false,loaded=false,shown=false;
+  const reveal=()=>{if(settled||shown||!risen||!loaded)return;shown=true;frame.style.visibility='visible';frame.focus();};
   const timer=setTimeout(rollback,20000);
   // Fetch the entry page and dependency graph during the existing extraction rise.
-  rising.then(()=>{if(!settled){frame.style.visibility='visible';frame.focus();}},rollback);
+  // The planet stays hidden until it has loaded, so its loading card is never seen: the flight's
+  // last frame holds instead. A planet page that never reports (an older build, or a failure
+  // that needs its own retry screen) is shown after four seconds regardless.
+  rising.then(()=>{risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);},rollback);
   window.addEventListener('message',receive);frame.onerror=rollback;frame.src=url.href;
   document.body.append(frame);
  });
@@ -276,7 +283,7 @@ export function routes({land,advance,returnedStage,holding}){
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
    if(holding()){clock.update(now,s,true,true);hide();return;}
-   if(!offer.seconds){report('land',stage);clearPlanet();hide();void land(offer.stage,settings.suit==='warden'?'warden':'scout');return;}
+   if(!offer.seconds){report('land',stage);clearPlanet();hide();void land(offer.stage,storedPilot().loadout);return;}
    if(prompt.hidden){
     describe(stage);report('approach',stage);approachPlanet();orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
     prompt.hidden=false;document.body.classList.add('approaching');

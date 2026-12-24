@@ -107,8 +107,8 @@
       <div class="hud-bar hud-armor"><span>HP</span><i><b id="hud-armor-fill"></b></i><strong id="hud-armor">20/20</strong></div>
       <div class="hud-bar hud-ammo"><span>Ammo</span><i><b id="hud-ammo-fill"></b></i><strong id="hud-ammo">500</strong></div>
     </div>
-    <div class="hud-quota" id="hud-quota"><span id="hud-stage-name">Asteroid Run</span><i><b id="hud-quota-fill"></b></i><em id="hud-power" title="Ship power / recommended"></em></div>
-    <div class="hud-row3"><span id="hud-level" class="hud-lv" hidden></span><div class="hud-effects" id="hud-effects"></div></div>
+    <div class="hud-quota" id="hud-quota"><span id="hud-stage-name">Asteroid Run</span><i><b id="hud-quota-fill"></b></i></div>
+    <div class="hud-row3"><div class="hud-effects" id="hud-effects"></div></div>
     <aside id="flight-scan">
       <div class="console-heading"><i></i>Local scan</div>
       <canvas id="contacts" width="480" height="396" aria-label="Local hulls, hostiles and shards"></canvas>
@@ -198,10 +198,8 @@
     <label class="setting"><span>Sound effects</span><input type="checkbox" data-setting="sound" /></label>
     <label class="setting"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
     <label class="setting"><span>Vibration</span><input type="checkbox" data-setting="haptics" /></label>
-    <small id="haptic-support"></small>
-    <label class="setting" id="surface-loadout" hidden><span>Landing suit</span><select data-setting="suit"><option value="scout">Scout · 120 HP</option><option value="warden">Warden · 155 HP</option></select></label>
     <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="saver">Low / saver</option></select></label>
-    <small>Applies to flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more battery.</small>
+    <small id="quality-note">Applies to flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more power.</small>
     <section id="home-screen" hidden aria-label="Home screen">
       <small id="install-note"></small>
       <button id="install-app" type="button" hidden>Install Abyss</button>

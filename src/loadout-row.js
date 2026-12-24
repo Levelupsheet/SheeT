@@ -2,8 +2,8 @@
 // behind a tap on the ship model. The ship button opens the existing ship manager; the pilot
 // button opens the pilot picker. The pilot is a device preference: its id is read by the planet
 // client and its suit loadout is the one the landing request sends.
-import {PILOTS,storedPilot,storePilot} from './pilots.js';
-import {settings,updateSettings,onSettings} from './settings.js';
+import {PILOTS,PILOT_KEY,storedPilot,storePilot} from './pilots.js';
+import {legacySuit} from './settings.js';
 
 const shipButton=document.getElementById('choose-ship'),pilotButton=document.getElementById('choose-pilot');
 const LOADOUT={scout:'Scout suit · 120 HP · fast',warden:'Warden suit · 155 HP · heavy'};
@@ -33,7 +33,6 @@ function choosePilot(){
   option.append(swatch,name,suit,text);
   option.onclick=()=>{
    storePilot(pilot.id);
-   if(settings.suit!==pilot.loadout)updateSettings({suit:pilot.loadout});
    paintPilot();sheet.close();
   };
   list.append(option);
@@ -47,15 +46,10 @@ function choosePilot(){
 pilotButton?.addEventListener('click',choosePilot);
 // The ship manager already lives on the ship pad; this is the labelled way in.
 shipButton?.addEventListener('click',()=>document.getElementById('slot')?.click());
-// The older "Landing suit" setting still works: changing it moves to a pilot who wears that suit.
-onSettings(next=>{
- const pilot=storedPilot();
- if(pilot.loadout!==next.suit){const match=PILOTS.find(p=>p.loadout===next.suit);if(match)storePilot(match.id);}
- paintPilot();
-});
-// First visit, or a suit chosen before pilots existed: start from the pilot that matches it.
-{
- const pilot=storedPilot();
- if(pilot.loadout!==settings.suit){const match=PILOTS.find(p=>p.loadout===settings.suit);if(match)storePilot(match.id);}
-}
+// A suit chosen in the old "Landing suit" setting, before pilots existed: start from the pilot
+// who wears it. Read once; a pilot already chosen always wins.
+try{
+ const suit=legacySuit();
+ if(suit&&!localStorage.getItem(PILOT_KEY)){const match=PILOTS.find(p=>p.loadout===suit);if(match)storePilot(match.id);}
+}catch{}
 paintPilot();

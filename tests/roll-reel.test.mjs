@@ -35,6 +35,15 @@ test('the reel never draws the prize, never engineers a near miss and never writ
  assert.doesNotMatch(reveal,/near.?miss/i);
 });
 
+test('no percentage is printed on the roll, and the reveal has no flash before or after the reel',()=>{
+ assert.doesNotMatch(reveal,/reveal-odds|percent\(|chance'/);
+ assert.doesNotMatch(readFileSync(new URL('../src/ship-reveal.css',import.meta.url),'utf8'),/reveal-odds/);
+ // The reel covers the scan screen from the first frame; the large hull is dropped before the hangar is uncovered.
+ assert.match(reveal,/if\(spin\)reel\.classList\.add\('spinning'\);\s*try\{/);
+ assert.match(reveal,/stage3d\.shown\(ship\.image\);\s*await Promise\.race\(\[spinReel/);
+ assert.match(reveal,/stage3d\.showcase\(null\);\s*document\.body\.classList\.remove\('revealing-hull'/);
+});
+
 test('every roll path hands the reel its own odds, and reduced motion skips the spin',()=>{
  assert.match(selector,/revealHull\(findShip\(guestData\.ship\),'Guest roll',rollPool\(FREE_ROLL\)\)/);
  assert.match(selector,/revealHull\(rolled,'First ship',rollPool\(FREE_ROLL\)\)/);

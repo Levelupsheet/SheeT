@@ -77,3 +77,16 @@ test('the report offers a deposit and a repair only for a settled flight, and ex
   assert.doesNotMatch(text(),/Sell banked shards/,'a lost flight does not advertise selling shards');
  }finally{globalThis.document=previous;}
 });
+
+test('the report counts bosses in space and on the ground, and always offers the way back to the Universe',async()=>{
+ const {bossesBeaten}=await import('../src/practice-run.js');
+ // Owner recording, 24 December: one guardian in space and the Relay Keeper on the planet read "Bosses 1".
+ assert.equal(bossesBeaten({bossesDown:1,visits:[{shards:1,items:[1,2]}]}),2);
+ assert.equal(bossesBeaten({bossesDown:1,visits:[{shards:0,items:[1]}]}),1,'a visit that left before the boss fell adds none');
+ assert.equal(bossesBeaten({}),0);
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/practice-run.js',import.meta.url),'utf8'),flight=readFileSync(new URL('../src/flight.js',import.meta.url),'utf8');
+ assert.match(source,/actions\.append\(again,hangar,universe\)/);
+ assert.match(source,/'Return to Universe'/);assert.match(source,/'Sign in to keep this'/);
+ assert.doesNotMatch(source+flight,/Restart game|Sign in & save|on top of the shards above/);
+});
