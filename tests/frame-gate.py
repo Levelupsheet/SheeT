@@ -76,10 +76,17 @@ with sync_playwright() as pw:
     p.add_init_script("try{localStorage.setItem('abyss.settings.v1',JSON.stringify({quality:'balanced',sound:false}))}catch{}"); p.add_init_script(PAD)
     if args.probe: p.add_init_script(PROBE)
     p.goto(ORIGIN + '/' + args.query); p.wait_for_timeout(1500)
-    p.locator('#spin-button').click(); p.wait_for_timeout(600)
-    for _ in range(3):
-        if p.locator('.hull-reel button').count(): p.locator('.hull-reel button').first.click(); p.wait_for_timeout(700)
-    p.locator('#startButton').click(); p.wait_for_selector('body.playing', state='attached', timeout=30000)
+    # A new guest walks the first-flight steps (pilot, then the roll), then skips the briefing once.
+    p.locator('#step-confirm:enabled').wait_for(timeout=30000); p.locator('#step-confirm').click()
+    p.locator('#step-title:has-text("Roll your first ship")').wait_for(); p.locator('#step-confirm').click(); p.wait_for_timeout(600)
+    for _ in range(40):
+        if p.locator('#startButton:visible').count(): break
+        if p.locator('.hull-reel button:visible').count(): p.locator('.hull-reel button:visible').first.click()
+        p.wait_for_timeout(500)
+    p.locator('#startButton').click()
+    try: p.locator('#briefing[open]').wait_for(timeout=4000); p.locator('#briefing-skip').click()
+    except Exception: pass
+    p.wait_for_selector('body.playing', state='attached', timeout=30000)
     seen = {'planet': 0, 'race': 0}; inside = None; t = 0
     while t < args.seconds and not (seen['planet'] and seen['race'] and not inside and t - seen['back'] > 4):
         p.wait_for_timeout(1000); t += 1

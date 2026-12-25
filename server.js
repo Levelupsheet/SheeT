@@ -24,8 +24,8 @@ const server = createServer(async (req, res) => {
   if (path === '/healthz') { res.writeHead(200, {'Content-Type':'text/plain'}).end('ok'); return; }
   const worker=path==='/abyss-worker.js';
   const game = path === '/' || path === '/SheeTyGame.html';
-  const bundle=/^\/orbit\/assets\/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|glb|webp|mp3)$/.test(path);
-  const asset = bundle || /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg)$/.test(path);
+  const bundle=/^\/orbit\/assets\/[\w.-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|glb|webp|mp3|woff2)$/.test(path);
+  const asset = bundle || /^\/assets\/[\w.-]+\.(?:js|css|png|jpg|gif|svg|woff2)$/.test(path);
   if (/^\/Sounds\/Sonic(?:-audio)?\./i.test(path)) { res.writeHead(404).end(); return; }
   const media = path==='/manifest.webmanifest' || /^\/icons\/abyss-[\w-]+\.png$/.test(path) || path==='/Sprites/sheet-icon.svg' || /^\/(?:Sprites|Levels|Sounds)\/[\w.-]+\.(?:png|jpe?g|gif|ogg|mp4)$/i.test(path);
   if (!(worker || game || asset || media || planet)) { res.writeHead(404).end(); return; }
@@ -35,7 +35,7 @@ const server = createServer(async (req, res) => {
     if (!info.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(file).toLowerCase();
     const headers = {'Content-Type':(/^\/Sounds\/(?:sfx_(?:laser1|lose|shieldDown|shieldUp))\.mp4$/.test(path)) ? 'audio/mp4' : types[ext], 'Content-Length':info.size};
-    if(bundle&&ext!=='.mp3'&&ext!=='.glb'&&ext!=='.webp'&&!req.headers.range){
+    if(bundle&&ext!=='.mp3'&&ext!=='.glb'&&ext!=='.webp'&&ext!=='.woff2'&&!req.headers.range){
       headers.Vary='Accept-Encoding';
       if(/(?:^|,)[ ]*gzip(?:,|$)/.test(req.headers['accept-encoding']||'')){
         delete headers['Content-Length'];headers['Content-Encoding']='gzip';

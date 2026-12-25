@@ -25,7 +25,7 @@ export default defineConfig({
         await cp(resolve(orbit,'planet.html'),resolve(dir,'orbit','planet.html'));
         await cp(resolve(orbit,'quantum.html'),resolve(dir,'orbit','quantum.html'));
         for(const file of await readdir(resolve(orbit,'assets'))){
-          if(/^[\w.-]+-[\w-]{8,}\.(?:js|css|glb|webp|mp3)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
+          if(/^[\w.-]+-[\w-]{8,}\.(?:js|css|glb|webp|mp3|woff2)$/.test(file))await cp(resolve(orbit,'assets',file),resolve(dir,'orbit','assets',file));
         }
         const entry=resolve(dir,'orbit','planet.html');
         const files=await readdir(resolve(dir,'orbit','assets'));
