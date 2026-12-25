@@ -5,6 +5,15 @@
  font-variant-numeric:tabular-nums;
 }
 #hud{gap:4px}
+/* First paints (src/flight-prime.js): behind the launch every state of the instruments is painted
+   once, over the hub and out of sight. The blank frame between two looks puts the second on new tiles. */
+body.hud-priming :is(#hud,#dock,#hud-toasts,#hud-banner,#hud-extract,#hud-vignette,.boss-plate,.flight-tip){opacity:.01!important;z-index:2147483000!important;pointer-events:none!important;animation:none!important;transition:none!important}
+/* No easing either: a bar that eases to its width is not yet there in the one frame it is looked at. */
+body.hud-priming :is(#hud,#dock,#hud-toasts,#hud-banner,#hud-extract) *{pointer-events:none!important;transition:none!important}
+/* Outside a flight style.css hides the instruments outright; while they are primed they lay out as in one. */
+body.hud-priming:not(.hud-blank):not(.playing){--dock-h:62px}
+body.hud-priming:not(.hud-blank):not(.playing) :is(#hud,#dock,#hud-toasts,#hud-banner,#hud-extract):not([hidden]){display:grid!important}
+body.hud-priming.hud-blank :is(#hud,#dock,#hud-toasts,#hud-banner,#hud-extract,#hud-vignette,.boss-plate,.flight-tip){display:none!important}
 #hud-toasts{top:calc(max(6px,env(safe-area-inset-top)) + 112px)}
 .hud-top,.hud-bar,#flight-scan{
  box-sizing:border-box;position:relative;clip-path:var(--bevel);border-radius:0;

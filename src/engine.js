@@ -10,6 +10,7 @@ import {startFlight,flightActive} from './flight.js';
 import * as audio from './audio.js';
 import {updateBackground} from './levels.js';
 import {stage3d} from './render3d.js';
+import {primeFlight} from './flight-prime.js';
 
 const startButton=document.getElementById('startButton');
 const status=()=>document.getElementById('ship-account-status');
@@ -25,8 +26,10 @@ startButton.addEventListener('click',async()=>{
   // Behind the hub, before the cut: the stage finishes loading and drawing what the flight will
   // use (pools, hulls, pickups, shaders), so none of it is first built during play.
   const staged=approachMap().then(planet=>stage3d.prepare(ship.image,planet)).catch(()=>{});
+  // The instruments' states and the wormhole's pictures get their first paint here too (flight-prime.js).
+  const painted=primeFlight().catch(()=>{});
   await loadShipImage(new Image(),ship.image);
-  await staged;
+  await staged;await painted;
   const recovered=(!getGuestShip()||cloudGuest())?(await recoverRace()??await recoverVisit(startButton.dataset.fresh==='true')):null;
   if(!document.hidden)await startFlight(startButton.dataset.fresh==='true',recovered);
  }catch(error){

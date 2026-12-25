@@ -48,6 +48,53 @@ function vortex(){
  }
  return c;
 }
+// The gate's gas and stream (portal-art.js) and the tunnel above are drawn on three canvases of
+// their own at the route window, the moment the guardian dies. Their paints (a two-point gradient
+// with eleven stops, one with seven, a stroke filled by a gradient) each had a program built for
+// them in the browser's GPU process at that first use: frames of 100 and 270 ms with no long task
+// (qa/v30, a trace of the flight). Called behind the launch (flight-prime.js), this uses the same
+// three kinds of paint once, on one small canvas that is on the page for those frames (a corner,
+// one hundredth opacity) and is then let go: the programs are kept by the browser, so the sheets
+// themselves are still drawn at the route window, without the wait.
+// The sheets are not drawn here. Drawn at the launch (tried: read back, and shown), they cost the
+// planet's descent film a frame of 50 to 120 ms about 70 s later, in seven runs of seven.
+// `pause` resolves on the next frame.
+export async function primeWormholeArt(pause){
+ const probe=document.createElement('canvas');probe.width=probe.height=320;
+ probe.setAttribute('aria-hidden','true');
+ probe.style.cssText='position:fixed;left:0;top:0;width:320px;height:320px;opacity:.01;pointer-events:none;z-index:2147483000';
+ const g=probe.getContext('2d');
+ if(!g)return;
+ document.body.append(probe);
+ const stops=n=>{const list=[];for(let i=0;i<n;i++)list.push([i/(n-1),i%2?'#43ecff':'#3241bf88']);return list;};
+ const spiral=(count,style)=>{
+  for(let i=0;i<count;i++){
+   g.strokeStyle=style(i);g.globalAlpha=.2+.05*(i%5);g.lineWidth=.5+i%4;g.beginPath();
+   for(let j=0;j<=14;j++){const r=20+j*8,a=i+2.3*Math.log(r/80);g.lineTo(r*Math.cos(a),r*Math.sin(a));}
+   g.stroke();
+  }
+  g.globalAlpha=1;
+ };
+ try{
+  // As the gas and the tunnel: a ring-to-ring gradient over the whole sheet, then arms added to it.
+  for(const count of [11,7]){
+   g.setTransform(1,0,0,1,160,160);g.globalCompositeOperation='source-over';g.clearRect(-160,-160,320,320);
+   const field=g.createRadialGradient(0,0,count,0,0,158);
+   for(const [at,color] of stops(count))field.addColorStop(at,color);
+   g.fillStyle=field;g.fillRect(-160,-160,320,320);
+   g.globalCompositeOperation='lighter';spiral(24,i=>i%4?'#36eaff':'#c96dff');
+   await pause();await pause();
+  }
+  // As the stream: curved trails, each stroked with its own fade.
+  g.setTransform(1,0,0,1,160,320);g.globalCompositeOperation='source-over';g.clearRect(-160,-320,320,320);
+  for(let i=0;i<24;i++){
+   const x=(i-12)*9,y=-60-i*9,trail=g.createLinearGradient(0,y,0,0);
+   trail.addColorStop(0,'#4860ff00');trail.addColorStop(.68,i%3?'#47eaff35':'#a371ff30');trail.addColorStop(1,'#dfffff03');
+   g.strokeStyle=trail;g.lineWidth=1+i%8;g.beginPath();g.moveTo(x*.6,y);g.quadraticCurveTo(x*1.6,-100,x,0);g.stroke();
+  }
+  await pause();await pause();
+ }finally{probe.remove();probe.width=probe.height=0;}
+}
 // Fetch the race's page, scripts and styles while the pilot is still flying toward the gate,
 // so entering the wormhole waits on the graphics card and not on the network. Nothing runs here.
 let warmed=false;
