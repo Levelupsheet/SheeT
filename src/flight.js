@@ -10,6 +10,8 @@ import {missionHull} from './mission.js';
 import {render2d,resetCanvasBudget} from './render2d.js';
 import {createControls,haptic} from './controls.js';
 import {createHud} from './hud.js';
+import {hitSide} from './flight-v13-hud.js';
+import {DEATH,deathOf} from './boss-read.js';
 import * as audio from './audio.js';
 import {updateBackground} from './levels.js';
 import {createVerifiedSession,send} from './authority-client.js';
@@ -226,7 +228,7 @@ export async function startFlight(fresh=false,joined=null){
  }
  function feedback(a,b){
   if(!a)return;
-  if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);hud.hit();}
+  if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);hud.hit(hitSide(a));}
   else if(b.shieldHits<a.shieldHits){audio.playShieldUp();haptic(12);}
   // A stored charge fired, by itself at half hull or from the button.
   if(b.shieldUp&&b.shieldUp.seq!==a.shieldUp?.seq){hud.shieldUp(!!b.shieldUp.auto);audio.playShieldUp();haptic([20,30,20]);}
@@ -243,10 +245,19 @@ export async function startFlight(fresh=false,joined=null){
   if(b.shots>a.shots&&!b.beam){const k=b.weapon.kind;(k==='spread'?audio.playSpread:k==='plasma'?audio.playPlasma:audio.playLaser)();}
   if(b.beam)audio.startHum(1+(b.beam.level-1)*.25);else audio.stopHum();
   if(b.missiles.length>a.missiles.length)audio.playMissile();
-  if(b.chrono&&!a.chrono){
-   hud.banner('Graviton Warden defeated','Time dilation','Clock −20% · Hostile motion −28%','reward');
-   audio.playExtractDone();haptic([60,40,90]);
-  }else if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){hud.banner(!guest&&!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',({immune:'Aegis ready',warp:'Instant warp ready',bonus:guest?'Bonus cache':'+75 hull XP'})[b.clear.prize],'','reward');audio.playExtractDone();haptic([60,40,90]);}
+  // The boss's death (directive D-6): the kill is heard at once, the boom lands with the one flash, and
+  // the reward is announced when its light reaches the ship (the renderers draw that from the same clock).
+  if(b.chrono&&!a.chrono)flight.reward={seq:b.clear?.seq,show(){hud.banner('Graviton Warden defeated','Time dilation','Clock −20% · Hostile motion −28%','reward');}};
+  else if(b.clear&&b.clear.seq!==a.clear?.seq&&b.clear.kind==='boss'&&b.status==='active'){
+   const kicker=!guest&&!flight.session.loaner&&b.gear+b.bossesDown<=MODULES.length?'Extract for gear':'Cache',title=({immune:'Aegis ready',warp:'Instant warp ready',bonus:guest?'Bonus cache':'+75 hull XP'})[b.clear.prize];
+   flight.reward={seq:b.clear.seq,show(){hud.banner(kicker,title,'','reward');}};
+  }
+  const dying=deathOf(b),before=deathOf(a),was=dying&&before?.seq===dying.seq?before.age:-1;
+  if(dying&&was<Math.round(DEATH.flash*TICK_HZ)&&dying.age>=Math.round(DEATH.flash*TICK_HZ)&&dying.age<60){audio.playNova();haptic([30,30,70]);}
+  if(flight.reward&&(!dying||dying.seq!==flight.reward.seq||dying.age>=Math.round(DEATH.reward*TICK_HZ))){
+   const reward=flight.reward;flight.reward=null;
+   if(b.status==='active'){reward.show();audio.playExtractDone();haptic([60,40,90]);}
+  }
   if(b.stage!==a.stage){
    updateBackground(themeFor(b.stage),b.stage);
    const delay=!b.encounter&&b.clear?.kind==='boss'?2700:0;

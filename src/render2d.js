@@ -7,8 +7,8 @@ import {sky,useSky} from './starfield.js';
 import {WIDTH,HEIGHT,stageAt} from './abyss-simulation.js';
 import {fitFlightViewport} from './render-motion.js';
 import {POWERUP_ART,weaponColor,hex} from './powerup-art.js';
-import {bossField2d,bossParts2d,bossMood2d,bossNotches2d,bossIntro2d,shieldBurst2d,hostileKind2d,resetBossFx2d} from './boss-fx2d.js';
-import {introOf,calmMotion} from './boss-read.js';
+import {bossField2d,bossParts2d,bossMood2d,bossNotches2d,bossIntro2d,shieldBurst2d,hostileKind2d,resetBossFx2d,bossDeath2d} from './boss-fx2d.js';
+import {introOf,calmMotion,deathOf,DEATH} from './boss-read.js';
 import {settings} from './settings.js';
 
 const images=new Map();
@@ -54,8 +54,11 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  ctx.save();ctx.setTransform(view.scale,0,0,view.scale,view.x,view.y);
  if(state.stage!==1){ctx.fillStyle='rgba(4,6,14,.26)';ctx.fillRect(-view.x/view.scale,-view.y/view.scale,w/view.scale,h/view.scale);}
  ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
- const hole=state.boss?.kind==='graviton'?state.boss:null;
- const core=hole?{x:hole.x+hole.width/2,y:hole.y+hole.height/2,radius:126*(1-(hole.dying||0)**2*.98)}:state.core;
+ // After the kill another module (finale.js) hands a shrinking stand-in for the boss: it is not drawn.
+ // The death is drawn from the rules' own record of the hit (bossDeath2d, directive D-6).
+ const b=state.boss&&state.boss.dying===undefined?state.boss:null,dead=deathOf(state);
+ const hole=b?.kind==='graviton'?b:null,closing=dead?.kind==='graviton'&&dead.age<DEATH.breakAt*60?Math.max(.001,dead.age/(DEATH.breakAt*60)):0;
+ const core=hole?{x:hole.x+hole.width/2,y:hole.y+hole.height/2,radius:126}:closing?{x:dead.x,y:dead.y,radius:126*(1-closing**2*.98)}:state.core;
  if(core&&!core.warning)drawLens(ctx,core,now,WIDTH);
  if(state.hazard==='burn'){const g=ctx.createLinearGradient(WIDTH*.82,0,WIDTH,0);g.addColorStop(0,'rgba(255,90,20,0)');g.addColorStop(1,'rgba(255,90,20,.45)');ctx.fillStyle=g;ctx.fillRect(WIDTH*.82,0,WIDTH*.18,HEIGHT);}
  for(const c of state.shards||[]){
@@ -85,9 +88,8 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  }
  const p=state.player;
  if(state.beam&&p){const g=ctx.createLinearGradient(state.beam.x-state.beam.width/2,0,state.beam.x+state.beam.width/2,0);g.addColorStop(0,'rgba(255,60,120,0)');g.addColorStop(.5,'rgba(255,230,240,.95)');g.addColorStop(1,'rgba(255,60,120,0)');ctx.fillStyle=g;ctx.fillRect(state.beam.x-state.beam.width/2,0,state.beam.width,p.y);}
- const b=state.boss;
  // A v13 boss: its rings, hazards, lanes and marks come from boss-fx2d.js.
- const v13=bossField2d(ctx,state,now,calm);
+ const v13=bossField2d(ctx,b===state.boss?state:{...state,boss:null},now,calm);
  if(!v13&&b?.pulse){
   const age=state.tick-b.pulse.at
   const x=b.x+b.width/2,y=b.y+b.height/2
@@ -131,15 +133,12 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   const art=!hole&&state.encounter&&sentinelArt(b.kind);
   // Cloaked: shots pass through, so the hull is drawn as a ghost.
   if(b.cloaked&&!b.decoys)ctx.globalAlpha=calm?.4:.32+.1*Math.sin(now*.008);
-  if(b.dying!==undefined){ctx.save();ctx.translate(b.x+b.width/2,b.y+b.height/2);ctx.rotate(b.dying*1.9);ctx.translate(-b.x-b.width/2,-b.y-b.height/2);}
   if(art)ctx.drawImage(art,b.x,b.y,b.width,b.height);
   else if(!hole)draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
   ctx.globalAlpha=1;
-  if(b.dying!==undefined){
-   ctx.restore();ctx.strokeStyle='#ffc076';ctx.lineWidth=5;
-   ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,155*b.dying,0,Math.PI*2);ctx.stroke();
-  }else if(!hole&&!b.decoys){ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);bossNotches2d(ctx,b);}
+  if(!hole&&!b.decoys){ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);bossNotches2d(ctx,b);}
   if(v13)bossParts2d(ctx,b,state.tick,now,calm);}
+ if(dead)bossDeath2d(ctx,state,dead.kind!=='graviton'&&state.encounter?sentinelArt(dead.kind):null,now,calm);
  if(state.ally){
   const a=state.ally;draw(ctx,a.image,a.x,a.y,a.width,a.height);
   ctx.fillStyle='#55ffcb';

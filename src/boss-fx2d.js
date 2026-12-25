@@ -1,7 +1,7 @@
 // Flight rules v13 on the canvas fallback. The same language as the 3D stage (boss-read.js):
 // an outlined amber shape that fills as it nears, solid when live, teal for shelter, violet for a blocker.
 // Draws in field coordinates; the caller has already set the transform and the clip.
-import {TONE,LANE,WELL,telegraphs,flashGate,ringRadius,ringAlive,bossMood,partOf,aimOf,spawnsOf,SPAWN_Y,clamp} from './boss-read.js';
+import {TONE,LANE,WELL,telegraphs,flashGate,ringRadius,ringAlive,bossMood,partOf,aimOf,spawnsOf,SPAWN_Y,clamp,DEATH,deathOf,deathBeat,deathFamily,chainPoint,piecePose,popAt} from './boss-read.js';
 import {BOSS_RULES,SENTINEL_SHEETS,WIDTH,HEIGHT} from './abyss-simulation.js';
 import {sentinelArt} from './sentinel-art.js';
 
@@ -256,4 +256,69 @@ export function hostileKind2d(c,b,tick){
   return true;
  }
  return false;
+}
+
+// ---- The boss's death (directive D-6), on the 2D canvas. The same timeline and family table as the
+// 3D stage (boss-read.js), drawn from the rules' record of the killing hit and their clock alone:
+// nothing is kept between frames, so nothing is made in play. Simpler than the 3D form: flat discs
+// for light, the hull's picture cut in six for the break-up.
+const disc=(c,x,y,r,color,a)=>{if(r<=0||a<=0)return;c.globalAlpha=Math.min(1,a);c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();};
+const hoop=(c,x,y,r,width,color,a)=>{if(r<=0||a<=0)return;c.globalAlpha=Math.min(1,a);c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();};
+/** Draws the sequence; returns what the caller needs: null when none runs, else {implode} (0..1, a black hole closing). */
+export function bossDeath2d(c,state,art,now,calm){
+ const d=deathOf(state);if(!d)return null;
+ const fam=deathFamily(d.kind),t=d.age/60,beat=deathBeat(t,fam.pops,calm),w=d.width,h=d.height,big=Math.max(w,h);
+ const tint=css(fam.tint),hot=css(fam.hot),ring=css(fam.wave);
+ c.save();
+ // The hull, whole: still for the hit, then shaking as the cracks spread.
+ if(art&&beat.hull){
+  const shiver=calm||beat.hold?0:beat.crack;
+  c.drawImage(art,d.x-w/2+Math.sin(now*.061)*2.2*shiver,d.y-h/2+Math.cos(now*.053)*1.6*shiver,w,h);
+ }
+ c.globalCompositeOperation='lighter';
+ if(beat.hull){
+  for(let i=0;i<fam.pops;i++){
+   const grow=clamp(beat.crack*fam.pops-i*.8,0,1);if(grow<=0)continue;
+   const at=chainPoint(fam,i,w,h),lit=i<beat.pops;
+   disc(c,d.x+at[0],d.y+at[1],big*(lit?.11:.03+.05*grow),lit?hot:tint,lit?.8:.35+.4*grow);
+  }
+ }
+ // The chain: each explosion is a tinted disc and a thin ring for a third of a second.
+ for(let i=0;i<beat.pops;i++){
+  const k=(t-popAt(i,fam.pops))/.36;if(k<0||k>=1)continue;
+  const at=chainPoint(fam,i,w,h),x=d.x+at[0],y=d.y+at[1];
+  disc(c,x,y,big*.17*(.45+1.1*k),tint,.75*(1-k*k));hoop(c,x,y,8+(big*.3-8)*(1-(1-k)**3),3,hot,(1-k)**1.5);
+ }
+ // The one flash and its shockwave.
+ if(beat.flash>.01){disc(c,d.x,d.y,big*(1.1+1.2*(1-beat.flash)),hot,.5*beat.flash);disc(c,d.x,d.y,big*(.6+.5*(1-beat.flash)),'#fff',.42*beat.flash);}
+ if(t>=DEATH.flash&&beat.ring<1){
+  const r=40+(WIDTH*.85-40)*(1-(1-beat.ring)**3);
+  hoop(c,d.x,d.y,r,7,ring,.85*(1-beat.ring)**1.5);
+  if(fam.style==='bays'||fam.style==='dark'||fam.style==='cloak'||fam.style==='implode')hoop(c,d.x,d.y,r*.62,4,tint,.6*(1-beat.ring));
+ }
+ c.globalCompositeOperation='source-over';
+ // The hull, in six pieces, each turning away from its own place.
+ if(art&&fam.pieces>0&&!beat.hull&&!beat.done){
+  for(let i=0;i<6;i++){
+   const pose=piecePose(i,6,beat.apart,fam,w,h,calm);if(pose.alpha<=.02)continue;
+   const sw=art.width/3,sh=art.height/2,pw=w/3*pose.scale,ph=h/2*pose.scale;
+   c.save();c.globalAlpha=pose.alpha;c.translate(d.x+pose.x,d.y+pose.y-pose.lift*.25);c.rotate(pose.turn);
+   c.drawImage(art,(i%3)*sw,Math.floor(i/3)*sh,sw,sh,-pw/2,-ph/2,pw,ph);c.restore();
+  }
+ }
+ // The reward beat: the cargo's light flies to the ship, which answers with a ring.
+ const p=state.player;
+ if(p){
+  const tx=p.x+p.width/2,ty=p.y+p.height/2;
+  c.globalCompositeOperation='lighter';
+  if(beat.draw>0&&beat.draw<1)for(let i=0;i<6;i++){
+   const k=clamp(beat.draw*1.5-i*.06,0,1);if(k<=0||k>=1)continue;
+   const at=chainPoint(fam,i%fam.pops,w*1.3,h*1.3),sx=d.x+at[0],sy=d.y+at[1],e=k*k;
+   disc(c,sx+(tx-sx)*e+Math.sin(k*Math.PI)*(i%2?60:-60),sy+(ty-sy)*e,9-4*k,i%3?'#7fe9ff':hot,Math.min(1,k*6)*.9);
+  }
+  const k=(t-DEATH.reward)/.5;
+  if(k>=0&&k<1)hoop(c,tx,ty,12+84*(1-(1-k)**3),4,'#8bf8cf',(1-k)**1.5);
+ }
+ c.restore();
+ return {implode:d.kind==='graviton'&&beat.hull?Math.min(1,t/DEATH.breakAt):0,x:d.x,y:d.y};
 }

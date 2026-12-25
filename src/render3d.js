@@ -7,7 +7,7 @@ import {flightRatio,flightCeiling} from './flight-budget.js';
 import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 import {bossFx3d} from './boss-fx3d.js';
-import {introOf,calmMotion} from './boss-read.js';
+import {introOf,calmMotion,clamp,DEATH,deathOf,deathBeat,deathFamily,chainPoint,piecePose,hullClass} from './boss-read.js';
 import {shotPose,shakeScale} from './seam.js';
 import {settings,onSettings} from './settings.js';
 import {DESKTOP_QUERY,DEPTH,flightView,fitDepth,depthPose,planePoint,laneBounds} from './flight-view.js';
@@ -929,6 +929,159 @@ function build(renderer, canvas, host) {
   });
   const bossShip = ships.take(); bossShip.visible = false;
   const bossGlow = glows.take(); bossGlow.visible = false;
+
+  // ---------- the boss's death (directive D-6; its timeline and family table are in boss-read.js) ----------
+  // Everything it shows is made here, once: the hull's picture cut into pieces (six on a phone, eight
+  // on a desktop), the lights of the cracks, the light of the one flash and the motes of cargo that
+  // fly to the ship. Blasts, rings, chips and sparks come from the pools. The rules have already
+  // removed the boss; this plays from the hit they left on `clear.impact`, by the rules' clock.
+  const PIECES = COARSE ? 6 : 8;
+  const pieceShapes = Array.from({ length: PIECES }, (_, i) => {
+    const cols = PIECES > 6 ? 4 : 3, rows = Math.ceil(PIECES / cols), cx = i % cols, cy = Math.floor(i / cols);
+    const geometry = new THREE.PlaneGeometry(1 / cols, 1 / rows), uv = geometry.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (cx + uv.getX(k)) / cols, 1 - (cy + 1 - uv.getY(k)) / rows);
+    geometry.setAttribute('side', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
+    return geometry;
+  });
+  const lone = source => { const mesh = source.take(); mesh.visible = false; return mesh; };
+  const deathPieces = pieceShapes.map(() => lone(ships));
+  const deathCracks = Array.from({ length: 8 }, () => lone(glows));
+  const deathMotes = Array.from({ length: 8 }, () => lone(glows));
+  const deathLight = lone(glows);
+  // Depth view (directive J-1): a boss's drone wing is announced before it exists (the 'vee' warning
+  // names its columns). While the warning runs, five hulls fly in from the two sides to the places
+  // above the far edge where the rules will make the drones when it ends; then these are hidden and
+  // the rules' drones are there. Nothing the rules hold is moved.
+  // The pilot's muzzle flash: two glows of its own, so a shot never grows a shared batch.
+  const muzzleGlow = lone(glows), muzzleCore = lone(glows);
+  const wingGhosts = Array.from({ length: 5 }, () => lone(ships));
+  let wingFrom = -1, wingAt = -1;
+  function wingEntry(b, tick, calm) {
+    const w = b?.warning, on = deep && w?.mode === 'vee' && tick < w.at;
+    if (!on) { if (wingAt >= 0) { for (const mesh of wingGhosts) mesh.visible = false; wingAt = -1; } return; }
+    if (wingAt !== w.at) { wingAt = w.at; wingFrom = Number.isFinite(w.start) ? w.start : tick; }
+    const k = clamp((tick - wingFrom) / Math.max(1, w.at - wingFrom), 0, 1), e = 1 - (1 - k) ** 3, record = sprite('/Sprites/enemyRed1.png', 256);
+    for (let i = 0; i < wingGhosts.length; i++) {
+      const mesh = wingGhosts[i], n = i - 2, side = n < 0 ? -1 : n > 0 ? 1 : (w.x < PW / 2 ? -1 : 1);
+      const tx = clamp(w.x + n * 105, 32, PW - 32), ty = -45 - Math.abs(n) * 36 + 22;
+      // Up the outside of the lane from the pilot's end, then in over the far edge: never over the field.
+      const sx = PW / 2 + side * (PW / 2 + 70 + Math.abs(n) * 34), sy = 760 + Math.abs(n) * 70, fit = fitHull(record, 45, 45, false);
+      const kx = k ** 2.6, ky = 1 - (1 - k) ** 1.6;
+      mesh.visible = record.ready !== false;
+      mesh.position.set(gx(calm ? tx : sx + (tx - sx) * kx), gy(calm ? ty : sy + (ty - sy) * ky), calm ? 0 : 50 * (1 - e));
+      mesh.scale.set(fit.width, fit.height, 7);
+      // Nose up the lane's side, then round through the inward turn to nose down, as the drones fly.
+      mesh.rotation.set(0, calm ? 0 : side * Math.sin(k * Math.PI) * .6, calm ? 0 : -side * Math.PI * (1 - k ** 1.5));
+      aimShip(mesh, record, rimColor, calm ? .2 * (1 - k) : 0);
+    }
+  }
+  let death = null, fxRate = 1;
+  function deathClear() {
+    for (const mesh of deathPieces) mesh.visible = false;
+    for (const mesh of deathCracks) mesh.visible = false;
+    for (const mesh of deathMotes) mesh.visible = false;
+    deathLight.visible = false;
+  }
+  // Returns the sequence while it runs (the frame then leaves the boss's hull and glow to it), else null.
+  function deathFrame(state, calm) {
+    const d = deathOf(state);
+    if (!d) { if (death) { deathClear(); death = null; fxRate = 1; } return null; }
+    if (!death || death.seq !== d.seq) {
+      // Joined after the start (a resumed flight): what has already happened is not replayed.
+      const fam = deathFamily(d.kind), late = d.age > 12;
+      death = { seq: d.seq, kind: d.kind, fam, x: d.x, y: d.y, popped: late ? fam.pops : 0, flashed: late, rewarded: late, implode: 0, whole: false,
+        record: d.kind === 'graviton' ? null : encounterHull(d.kind) || (d.art ? sprite('/Sprites/' + d.art, 512) : null) };
+    }
+    const fam = death.fam, t = d.age / 60, beat = deathBeat(t, fam.pops, calm), w = d.width, h = d.height, big = Math.max(w, h);
+    const X = gx(d.x), Y = gy(d.y);
+    // Time: the picture of the blast holds for the hit, then runs slow up to the flash. Effects only;
+    // the rules, the ship and every shot keep their own time.
+    fxRate = calm ? 1 : beat.hold ? .12 : t < DEATH.flash ? .55 + .45 * t / DEATH.flash : 1;
+    death.implode = d.kind === 'graviton' && beat.hull ? Math.max(.001, Math.min(1, t / DEATH.breakAt)) : 0;
+    // The hull, whole: it holds still for the hit, then shakes harder as the cracks spread and heats up.
+    death.whole = !!death.record && beat.hull === 1;
+    if (death.whole) {
+      const fit = fitHull(death.record, w, h, false), shiver = calm || beat.hold ? 0 : beat.crack;
+      bossShip.visible = bossGlow.visible = true;
+      bossShip.position.set(X + Math.sin(clock * 61) * 2.2 * shiver, Y + Math.cos(clock * 53) * 1.6 * shiver, 0);
+      bossShip.scale.set(fit.width, fit.height, 24);
+      bossShip.rotation.set(.12, 0, Math.sin(clock * 38) * .035 * shiver);
+      aimShip(bossShip, death.record, rimColor, .1 + .38 * beat.crack * beat.crack);
+      shadow(d.x, d.y, w, h, 24);
+      bossGlow.material.color.set(fam.tint); bossGlow.position.set(X, Y, -14); bossGlow.scale.set(w * (2.2 + .6 * beat.crack), h * (2.4 + .6 * beat.crack), 1);
+    } else bossShip.visible = bossGlow.visible = false;
+    // Cracks of light along the family's line; each becomes a burning hole when its explosion has gone off.
+    for (let i = 0; i < deathCracks.length; i++) {
+      const mesh = deathCracks[i], grow = clamp(beat.crack * fam.pops - i * .8, 0, 1);
+      mesh.visible = beat.hull === 1 && i < fam.pops && grow > 0;
+      if (!mesh.visible) continue;
+      const at = chainPoint(fam, i, w, h), lit = i < death.popped;
+      mesh.position.set(gx(d.x + at[0]), gy(d.y + at[1]), 14); mesh.material.color.set(lit ? fam.hot : fam.tint);
+      mesh.scale.setScalar(big * (lit ? .2 : .07 + .09 * grow)); mesh.material.opacity = lit ? .9 : .5 + .4 * grow;
+    }
+    // The chain: small explosions walk the hull. They are local and tinted; the one bright flash comes after.
+    while (death.popped < beat.pops) {
+      const at = chainPoint(fam, death.popped++, w, h), x = gx(d.x + at[0]), y = gy(d.y + at[1]);
+      burst(x, y, big * .3, fam.tint, .36); ring(x, y, 8, big * .34, fam.hot, .34);
+      spray(x, y, calm ? 6 : 14, 230, fam.tint, 8, .5); if (!calm) shards(x, y, 30, 0x8794ad, 1);
+      deckFlash(x, y, w * .5, fam.tint);
+      if (!calm) { shake = Math.max(shake, .42); kickSize = .4; }
+    }
+    // A black hole has no hull to break: it draws its light in until it closes.
+    if (d.kind === 'graviton' && beat.hull === 1 && !beat.hold && !calm) for (let n = 0; n < 3; n++) {
+      const a = random() * 6.283, r = 150 + random() * 90;
+      spark(X + Math.cos(a) * r, Y + Math.sin(a) * r, 2, -Math.cos(a) * r * 2.6, -Math.sin(a) * r * 2.6, 0, .36, 8, fam.tint, .2);
+    }
+    // The one flash, with its shockwave, its light on the deck and the shake.
+    if (t >= DEATH.flash && !death.flashed) {
+      death.flashed = true;
+      ring(X, Y, 40, PW * .85, fam.wave, 1); wave(X, Y, PW * 1.3, fam.wave, 1.15);
+      if (fam.style === 'bays' || fam.style === 'dark' || fam.style === 'cloak' || fam.style === 'implode') wave(X, Y, PW * .8, fam.tint, 1.5);
+      spray(X, Y, calm ? 24 : 90, 440, fam.tint, 10, 1.1); spray(X, Y, calm ? 8 : 30, 260, fam.hot, 12, .8);
+      if (!calm) shards(X, Y, fam.style === 'rock' ? 150 : 70, fam.style === 'rock' ? 0x6a3a22 : 0x8794ad, fam.style === 'rock' ? 16 : 8);
+      if (fam.style === 'plates' && !calm) for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + .2;
+        for (let n = 0; n < 6; n++) spark(X, Y, 4, Math.cos(a) * (220 + n * 70), Math.sin(a) * (220 + n * 70), 20, .9, 11, fam.hot, .9);
+      }
+      if (fam.style === 'segments' && !calm) for (let k = 1; k <= 3; k++) burst(X + (k % 2 ? 38 : -38), Y + k * big * .3, big * .3, fam.tint, .4 + k * .1);
+      deckFlash(X, Y, big * 1.5, fam.hot);
+      if (!calm) { shake = 1; kickSize = 1; }
+    }
+    deathLight.visible = beat.flash > .01;
+    if (deathLight.visible) {
+      deathLight.position.set(X, Y, 20); deathLight.material.color.set(fam.hot);
+      deathLight.scale.setScalar(big * (2.4 + 2.6 * (1 - beat.flash))); deathLight.material.opacity = .82 * beat.flash;
+    }
+    // The hull, in pieces: each leaves from its own place, turning, lit at first and then cold.
+    const apart = !!death.record && fam.pieces > 0 && beat.hull === 0 && !beat.done;
+    for (let i = 0; i < deathPieces.length; i++) {
+      const mesh = deathPieces[i]; mesh.visible = apart;
+      if (!apart) continue;
+      const pose = piecePose(i, PIECES, beat.apart, fam, w, h, calm), fit = fitHull(death.record, w, h, false), size = pose.scale * pose.alpha;
+      if (size < .03) { mesh.visible = false; continue; }
+      mesh.position.set(gx(d.x + pose.x), gy(d.y + pose.y), pose.lift);
+      mesh.scale.set(fit.width * size, fit.height * size, 24);
+      mesh.rotation.set(.12 + pose.turn * .28, pose.turn * .2, -pose.turn);
+      aimShip(mesh, death.record, rimColor, Math.max(.06, .6 - beat.apart * 1.3));
+      mesh.geometry = pieceShapes[i];
+      if (!calm && pose.alpha > .5 && (tick + i) % 3 === 0) spark(mesh.position.x, mesh.position.y, pose.lift, (random() - .5) * 40, (random() - .5) * 40, 20, .4, 6, fam.tint);
+    }
+    // The reward beat: the cargo's light is drawn to the ship, and the ship answers when it lands.
+    const p = state.player, flying = !!p && beat.draw > 0 && beat.draw < 1;
+    for (let i = 0; i < deathMotes.length; i++) {
+      const mesh = deathMotes[i], k = clamp(beat.draw * 1.5 - i * .06, 0, 1);
+      mesh.visible = flying && k > 0 && k < 1;
+      if (!mesh.visible) continue;
+      const at = chainPoint(fam, i % fam.pops, w * 1.3, h * 1.3), sx = d.x + at[0], sy = d.y + at[1], tx = p.x + p.width / 2, ty = p.y + p.height / 2, e = k * k;
+      mesh.position.set(gx(sx + (tx - sx) * e + Math.sin(k * Math.PI) * (i % 2 ? 60 : -60)), gy(sy + (ty - sy) * e), 10);
+      mesh.material.color.set(i % 3 ? 0x7fe9ff : fam.hot); mesh.scale.setScalar(34 - 14 * k); mesh.material.opacity = Math.min(1, k * 6) * .9;
+    }
+    if (beat.reward && !death.rewarded) {
+      death.rewarded = true;
+      if (p) { const x = gx(p.x + p.width / 2), y = gy(p.y + p.height / 2); ring(x, y, 12, 96, 0x8bf8cf, .5); spray(x, y, calm ? 6 : 18, 150, 0x8bf8cf, 6, .5); }
+    }
+    return beat.done ? null : death;
+  }
   // Laser beam: a hot core with a coloured sheath that crawls upward.
   const beamMaterial = () => additive(new THREE.ShaderMaterial({
     uniforms: { core: { value: new THREE.Color(0xffffff) }, tint: { value: new THREE.Color(0xff3a9a) }, clock: { value: 0 }, power: { value: 1 } },
@@ -1053,7 +1206,7 @@ function build(renderer, canvas, host) {
     // Debris tumbling past above and below the play plane. Above it, only outside the lane.
     const DEBRIS = 60, rock = new THREE.InstancedMesh(rockShapes[4], new THREE.MeshStandardMaterial({ map: regolith, vertexColors: true, flatShading: true, roughness: .95, metalness: .05 }), DEBRIS);
     rock.frustumCulled = false; rock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scenery.add(rock);
-    const shade = new THREE.Color(), bits = [];
+    const shade = new THREE.Color(), white = new THREE.Color(0xffffff), bits = [];
     for (let i = 0; i < DEBRIS; i++) {
       const above = i % 4 === 0, k = above ? .3 + random() * .22 : .16 + random() * .3;
       bits.push({ above, z: above ? 70 + random() * 230 : -110 - random() * 470, x: random(), side: random() < .5 ? -1 : 1, y: random(), speed: (above ? .08 : .028) + random() * .05,
@@ -1061,20 +1214,70 @@ function build(renderer, canvas, host) {
       rock.setColorAt(i, shade.setRGB(k * 1.06, k, k * .9));
     }
     // Far traffic: convoys of running lights on lanes well below, to either side.
-    const PER = 6, convoys = [];
+    // Each convoy is three freighters in line: a dark hull with a lit edge, which stands out against a
+    // bright backdrop as a shape, an engine glow astern and a running light at the bow, which stand out
+    // against a dark one.
+    const PER = 6, SHIPS = 3, convoys = [];
     const lights = new THREE.InstancedMesh(quad, additive(new THREE.MeshBasicMaterial({ map: boltMap })), PER * 6);
     lights.frustumCulled = false; lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scenery.add(lights);
+    const hullMap = softTexture((c, s) => {
+      // Top view of a freighter, nose up: a wedge bow, a boxed hold, two engine pods.
+      c.translate(s / 2, 0); c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(0, s * .05); c.lineTo(s * .16, s * .3); c.lineTo(s * .3, s * .4); c.lineTo(s * .3, s * .74); c.lineTo(s * .4, s * .8); c.lineTo(s * .4, s * .95); c.lineTo(s * .16, s * .95); c.lineTo(s * .12, s * .86);
+      c.lineTo(-s * .12, s * .86); c.lineTo(-s * .16, s * .95); c.lineTo(-s * .4, s * .95); c.lineTo(-s * .4, s * .8); c.lineTo(-s * .3, s * .74); c.lineTo(-s * .3, s * .4); c.lineTo(-s * .16, s * .3); c.closePath();
+      c.fillStyle = 'rgb(22,29,43)'; c.fill(); c.lineWidth = s * .03; c.strokeStyle = 'rgb(200,222,250)'; c.stroke();
+      c.fillStyle = 'rgb(58,72,96)'; for (let i = 0; i < 3; i++) { c.fillRect(-s * .24, s * (.43 + i * .1), s * .2, s * .07); c.fillRect(s * .04, s * (.43 + i * .1), s * .2, s * .07); }
+      c.fillStyle = 'rgb(255,236,190)'; c.fillRect(-s * .03, s * .2, s * .06, s * .05);
+    }, 128);
+    const hullMaterial = new THREE.MeshBasicMaterial({ map: hullMap, transparent: true, depthWrite: false });
+    const hulls = new THREE.InstancedMesh(quad, hullMaterial, SHIPS * 6);
+    hulls.frustumCulled = false; hulls.instanceMatrix.setUsage(THREE.DynamicDrawUsage); hulls.renderOrder = -1; scenery.add(hulls);
     for (let c = 0; c < 6; c++) {
       const color = [0x8fd8ff, 0xffc27a, 0xff7a5a, 0xbfffe0][c % 4];
-      convoys.push({ side: c % 2 ? 1 : -1, x: random(), z: -300 - random() * 420, speed: (random() < .5 ? -1 : 1) * (.03 + random() * .04), phase: random(), gap: .014 + random() * .012 });
-      for (let j = 0; j < PER; j++) lights.setColorAt(c * PER + j, shade.setHex(color).multiplyScalar(j ? .55 : 1));
+      convoys.push({ side: c % 2 ? 1 : -1, x: random(), z: -300 - random() * 420, speed: (random() < .5 ? -1 : 1) * (.03 + random() * .04), phase: random(), gap: .12 + random() * .05, size: 70 + random() * 40 });
+      for (let j = 0; j < PER; j++) lights.setColorAt(c * PER + j, shade.setHex(j % 2 ? color : 0xfff1d6).multiplyScalar(j % 2 ? 1 : .8));
+      for (let j = 0; j < SHIPS; j++) hulls.setColorAt(c * SHIPS + j, shade.setHex(color).lerp(white, .55));
     }
-    const at = new THREE.Vector3(), turnQ = new THREE.Quaternion(), grow = new THREE.Vector3();
+    // The stage's planet, far beneath the lane: the lit limb of a globe drawn on one sheet, its horizon
+    // under the near half of the lane, turning slowly and dim enough that nothing on the lane is lost
+    // against it. It rises as the stage's quota fills, and gives way to the approach's own planet when
+    // that takes over.
+    const globeMaterial = new THREE.ShaderMaterial({
+      uniforms: { land: { value: new THREE.Color(0x7a5a3a) }, sea: { value: new THREE.Color(0x0b1830) }, air: { value: new THREE.Color(0x8fc4ff) }, clock: { value: 0 }, show: { value: 1 } },
+      transparent: true, depthWrite: false, vertexShader: plain,
+      fragmentShader: `uniform vec3 land,sea,air;uniform float clock,show;varying vec2 vUv;
+        float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+        float fbm(vec2 p){return n(p)*.5+n(p*2.1)*.25+n(p*4.3)*.125+n(p*8.7)*.0625;}
+        void main(){
+          vec2 p=(vUv*2.-1.)/.84;float r=length(p);
+          if(r>1.19)discard;
+          float halo=smoothstep(1.19,1.,r)*smoothstep(.93,1.01,r);
+          vec3 c=air*halo*.55;float a=halo*.6;
+          if(r<1.){
+            vec3 N=vec3(p,sqrt(1.-r*r));
+            float lon=atan(N.x,N.z)+clock,lat=asin(N.y);
+            float ground=fbm(vec2(lon*2.2,lat*3.4)+3.),cloud=fbm(vec2(lon*3.1+clock*.5,lat*5.2)+11.);
+            vec3 face=mix(sea,land,smoothstep(.45,.57,ground));
+            face=mix(face,vec3(.86,.92,1.),smoothstep(.56,.76,cloud)*.55);
+            float lit=clamp(dot(N,normalize(vec3(-.25,.8,.55))),0.,1.);
+            c=face*(.05+.95*lit)+air*pow(1.-N.z,3.)*(.25+.6*lit);
+            a=1.;
+          }
+          gl_FragColor=vec4(c*show,a*show);
+          #include <colorspace_fragment>
+        }`,
+    });
+    globeMaterial.blending = THREE.CustomBlending; globeMaterial.blendSrc = THREE.OneFactor; globeMaterial.blendDst = THREE.OneMinusSrcAlphaFactor;
+    globeMaterial.blendSrcAlpha = THREE.OneFactor; globeMaterial.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; globeMaterial.premultipliedAlpha = true;
+    const planet = new THREE.Mesh(quad, globeMaterial); planet.frustumCulled = false; planet.renderOrder = -9; scenery.add(planet);
+    let nearK = 0;
+    const at = new THREE.Vector3(), turnQ = new THREE.Quaternion(), grow = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
     let drift = 0;
     return {
       shadows, beamFin, wingFin,
       show(on) { onPlane.visible = scenery.visible = on; if (!on) beamFin.visible = wingFin.visible = false; },
-      update(dt, theme, calm, speed, thin) {
+      update(dt, theme, calm, speed, thin, near = 0, approach = false) {
         tint.value.copy(rimColor); size.value.set(PW, PH); flow.value = calm ? 0 : travel * 2.2;
         frame.scale.set(PW + 160, PH + 160, 1);
         deck.visible = !thin; deck.scale.set(PW, PH, 1);
@@ -1093,15 +1296,27 @@ function build(renderer, canvas, host) {
         }
         rock.count = thin ? 24 : DEBRIS; rock.instanceMatrix.needsUpdate = true;
         for (let c = 0; c < convoys.length; c++) {
-          const v = convoys[c], spanK = 1 - v.z / eye, x = v.side * (lane + 190 + v.x * Math.max(60, reach.x - lane - 230)) * spanK;
-          for (let j = 0; j < PER; j++) {
-            const y = (((v.phase + drift * v.speed + j * v.gap * Math.sign(v.speed)) % 1) + 1) % 1;
-            at.set(x, reach.midY + (1 - y * 2) * reach.y * spanK * 1.2, v.z);
-            stamp.compose(at, turnQ.identity(), grow.set(j ? 12 : 16, j ? 46 : 84, 1));
-            lights.setMatrixAt(c * PER + j, stamp);
+          // In the outer quarter of the view, clear of the lane and of the instrument panels beside it.
+          const v = convoys[c], spanK = 1 - v.z / eye, x = v.side * Math.max(lane + 190, reach.x * (.76 + .2 * v.x)) * spanK;
+          const way = Math.sign(v.speed), long = v.size * 1.7;
+          for (let j = 0; j < SHIPS; j++) {
+            const y = (((v.phase + drift * v.speed + j * v.gap * way) % 1) + 1) % 1, cy = reach.midY + (1 - y * 2) * reach.y * spanK * 1.2;
+            // Travel up the screen is the texture's own way up; the other way the hull is turned round.
+            at.set(x, cy, v.z); stamp.compose(at, way < 0 ? turnQ.identity() : turnQ.setFromAxisAngle(zAxis, Math.PI), grow.set(v.size, long, 1));
+            hulls.setMatrixAt(c * SHIPS + j, stamp);
+            at.set(x, cy + way * long * .62, v.z + 1); stamp.compose(at, turnQ.identity(), grow.set(v.size * .7, v.size * 1.1, 1)); lights.setMatrixAt(c * PER + j * 2 + 1, stamp);
+            at.set(x, cy - way * long * .3, v.z + 1); stamp.compose(at, turnQ.identity(), grow.set(v.size * .2, v.size * .3, 1)); lights.setMatrixAt(c * PER + j * 2, stamp);
           }
         }
-        lights.visible = !thin; lights.instanceMatrix.needsUpdate = true;
+        lights.visible = hulls.visible = !thin; lights.instanceMatrix.needsUpdate = hulls.instanceMatrix.needsUpdate = true;
+        const g = globeMaterial.uniforms, rim = STAGES[Math.max(0, Math.min(6, theme | 0))].rim;
+        g.air.value.setHex(rim); g.land.value.setHex(rim).multiplyScalar(.42).addScalar(.06); g.sea.value.setRGB(.03, .07, .14);
+        g.clock.value += dt * pace * .006;
+        nearK += (Math.max(0, Math.min(1, near)) - nearK) * Math.min(1, dt * 1.5);
+        g.show.value += ((approach || thin ? 0 : .5) - g.show.value) * Math.min(1, dt * 2.2);
+        planet.visible = g.show.value > .01;
+        const deepK = 1 - (BACK_Z + 60) / eye, span = 4300, radius = span * .42, top = reach.midY - reach.y * deepK * (.3 - .22 * nearK);
+        planet.position.set(lane * .5, top - radius, BACK_Z + 60); planet.scale.set(span, span, 1);
       },
     };
   }
@@ -1128,7 +1343,7 @@ function build(renderer, canvas, host) {
   let last = 0, clock = 0, travel = 0, shake = 0, warp = 0, stage = 0, lastFrame = 0, running = false, loop = 0;
   const enemies = new Map(), shots = new Map(), hostile = new Map(), pickups = new Map(), loot = new Map(), rockets = new Map();
   let level = 0, novaSeq = 0, finalStatus = null, flightClock = 0, paceAt = 0;
-  const pilot = { x: 0, y: 0, bank: 0, pitch: 0, hp: null, seen: false };
+  const pilot = { x: 0, y: 0, bank: 0, pitch: 0, hp: null, seen: false, shots: null, muzzle: 0 };
   let bossState = null, showcaseShip = null;
 
   // Where the scenery and the instrument clusters may stand: measured on the rest pose.
@@ -1307,6 +1522,9 @@ function build(renderer, canvas, host) {
   }
   function clear(map, leave) { for (const record of map.values()) leave(record, true); map.clear(); }
 
+  // Something to do a moment later (the next blast of a chain). Run by the frame, on the stage's clock.
+  const pending = [];
+  function later(delay, run) { if (pending.length < 24) pending.push({ at: clock + delay, run }); }
   function enemyEnter(item) {
     const asset = assetOf(item), record = { asset, hp: item.hp, flash: 0, spin: 0, cx: 0, cy: 0, size: 0, px: null };
     if (asset.startsWith('rogue') || item.rogue || item.isRogue) {
@@ -1320,6 +1538,14 @@ function build(renderer, canvas, host) {
       record.mesh.rotation.set(random() * 6, random() * 6, random() * 6);
     }
     record.axis = new THREE.Vector3(random() - .5, random() - .5, random() - .5).normalize(); record.turn = .6 + random() * 2.2;
+    // Depth view (directive J-1): a hull the rules bring in over the far edge arrives with a streak from
+    // the nearer side and banks out of the turn. Its place is the rules' from its first frame: only its
+    // roll and the streak are added.
+    record.entry = deep && record.kind === 'ship' && item.y + item.height <= 4 && !calmMotion(settings, reduced) ? 1 : 0;
+    if (record.entry) {
+      const cx = item.x + item.width / 2, cy = item.y + item.height / 2, side = cx < PW / 2 ? -1 : 1; record.side = side;
+      for (let i = 1; i <= 9; i++) { const k = i / 9; spark(gx(cx) + side * k * k * 330, gy(cy) + k * 46 - k * k * 90, 6 + k * 40, -side * 60 * k, 0, 0, .16 + .035 * i, 15 - k * 7, 0x9fd8ff, 1.5); }
+    }
     return record;
   }
   function enemyUpdate(record, item, dt) {
@@ -1345,7 +1571,8 @@ function build(renderer, canvas, host) {
       const fit = fitHull(record.sprite, item.width, item.height, false);
       mesh.scale.set(fit.width, fit.height, Math.min(item.width, item.height) * .15);
       record.spin += (Math.max(-1, Math.min(1, vx * .35)) - record.spin) * .12;
-      mesh.rotation.set(.1 * Math.sin(clock * 2 + cx * .01), record.spin * .7 + .12 * Math.sin(clock * 1.6 + cy * .02), 0);
+      if (record.entry) record.entry = Math.max(0, record.entry - dt * 2.4);
+      mesh.rotation.set(.1 * Math.sin(clock * 2 + cx * .01), record.spin * .7 + .12 * Math.sin(clock * 1.6 + cy * .02) - (record.entry ? record.side * record.entry * record.entry * 1.15 : 0), 0);
       // A suicide drone flashes three times a second; with reduced motion it holds a steady glow.
       aimShip(mesh, record.sprite, rimColor, item.blink ? Math.max(record.flash, calmMotion(settings,reduced) ? .32 : .62 * (.5 + .5 * Math.sin(clock * 18.85))) : record.flash);
       if (item.blink) halos.add(gx(cx), gy(cy), -2, item.width * 2.1, item.height * 2.1, 0xff3a2a);
@@ -1356,11 +1583,26 @@ function build(renderer, canvas, host) {
     if (record.glow) glows.give(record.glow);
     if (silent || !inside(record)) return;
     const x = gx(record.cx), y = gy(record.cy), size = record.size;
+    if (record.kind === 'ship') {
+      // Each class of hull dies its own way (directive D-8): a small one pops, a medium one breaks up,
+      // a large one goes in a chain of three. Debris is a few chips from the pool, gone within a second.
+      const cls = hullClass(size);
+      if (cls === 'small') { burst(x, y, size * 1.7, 0xffffff, .3); ring(x, y, size * .25, size * 1.1, 0x9fd8ff, .32); spray(x, y, 10, 220, 0x9fd8ff, 7, .45); }
+      else if (cls === 'medium') {
+        burst(x, y, size * 2.1, 0xffffff); deckFlash(x, y, size, 0x9fd8ff); ring(x, y, size * .3, size * 1.5, 0x9fd8ff);
+        spray(x, y, 16, 260, 0x9fd8ff, 8, .6); shards(x, y, size * .6, 0x8794ad, 4);
+      } else {
+        burst(x - size * .22, y + size * .1, size * 1.2, 0xffe2b0, .3); spray(x - size * .22, y, 8, 200, 0xffb65c, 7, .4);
+        later(.09, () => { burst(x + size * .24, y - size * .08, size * 1.3, 0xffe2b0, .32); spray(x + size * .24, y, 8, 200, 0xffb65c, 7, .4); });
+        later(.19, () => { burst(x, y, size * 2.3, 0xffffff, .5); deckFlash(x, y, size * 1.3, 0xffc27a); ring(x, y, size * .3, size * 1.9, 0xffd9a0, .55); spray(x, y, 22, 300, 0x9fd8ff, 9, .7); shards(x, y, size * .7, 0x8794ad, 7); });
+      }
+      return;
+    }
     burst(x, y, size * 2.1, record.kind === 'lava' ? 0xffd0a0 : 0xffffff);
-    deckFlash(x, y, size, record.kind === 'ship' ? 0x9fd8ff : 0xffc27a);
-    ring(x, y, size * .3, size * 1.5, record.kind === 'ship' ? 0x9fd8ff : 0xffc27a);
-    spray(x, y, 16, 260, record.kind === 'ship' ? 0x9fd8ff : 0xffb65c, 8, .6);
-    if (record.kind !== 'ship') shards(x, y, size, record.kind === 'lava' ? 0x3a1c12 : record.grey ? 0x9aa6b4 : 0xb07a52, size > 40 ? 7 : 4);
+    deckFlash(x, y, size, 0xffc27a);
+    ring(x, y, size * .3, size * 1.5, 0xffc27a);
+    spray(x, y, 16, 260, 0xffb65c, 8, .6);
+    shards(x, y, size, record.kind === 'lava' ? 0x3a1c12 : record.grey ? 0x9aa6b4 : 0xb07a52, size > 40 ? 7 : 4);
 
   }
   function boltEnter(color, heat) {
@@ -1420,10 +1662,11 @@ function build(renderer, canvas, host) {
       mesh.material.color.set(mood.rim); mesh.material.opacity = u.shade;
     }
     for (let i = effects.length - 1; i >= 0; i--) {
-      const e = effects[i]; e.life += dt;
-      if (e.life >= e.span) { e.pool.give(e.mesh); effects.splice(i, 1); } else e.update(e.life / e.span, dt);
+      const e = effects[i]; e.life += dt * fxRate;
+      if (e.life >= e.span) { e.pool.give(e.mesh); effects.splice(i, 1); } else e.update(e.life / e.span, dt * fxRate);
     }
-    stepParticles(dt);
+    for (let i = pending.length - 1; i >= 0; i--) if (clock >= pending[i].at) pending.splice(i, 1)[0].run();
+    stepParticles(dt * fxRate);
     return dt;
   }
   function frame(state) {
@@ -1494,7 +1737,8 @@ function build(renderer, canvas, host) {
       }
       const power = aura(shield, pilot, p.hp, state.immuneSeconds>0||state.buffs?.shield > 0, dt);
       const finish=state.hullLevel>=10?finishes.elite:finishes[state.color];
-      aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, power - .9) * .6);
+      // The hull is lit by its own muzzle flash for a moment after each shot.
+      aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, power - .9) * .6 + pilot.muzzle * .14);
       shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78 * (staged ? staged.ship.scale : 1));
       const thrust = 1 - pilot.pitch * .35 + (state.departure||0)*2.5, flick = .85 + .15 * Math.sin(clock * 47);
       const size = staged ? staged.ship.scale : 1, tailFit = staged ? { ...fit, bodyW: fit.bodyW * size, bodyH: fit.bodyH * size } : fit;
@@ -1590,14 +1834,30 @@ function build(renderer, canvas, host) {
         if(!reduced.matches&&random()<.6)spark(x,y,1,(random()-.5)*60,-60,0,.25,b.width*.5,r.color,.5);
       }else{
         const angle=-Math.atan2(b.vx||0,-(b.vy||-1));
-        shafts.add(x,y,1,26,62,r.heat,angle);
-        if(glow)halos.add(x,y,0,34,72,r.color,angle);
+        const lv=Math.min(3,b.level||1);
+        shafts.add(x,y,1,20+6*lv,56+6*lv,r.heat,angle);
+        if(glow)halos.add(x,y,0,26+8*lv,64+8*lv,r.color,angle);
       }
     }, r=>{
       if(!inside(r)||r.cy<=6||!r.plasma&&COARSE&&shots.size>=24)return;
       spray(gx(r.cx),gy(r.cy),r.plasma?16:7,r.plasma?260:190,r.color,r.plasma?9:6,.28);
       if(!reduced.matches)burst(gx(r.cx),gy(r.cy),r.plasma?90:44,0xffffff,.2);
     });
+    // Muzzle flash, in the weapon's colour and larger with its level; the laser's is the beam's own glow.
+    if(p){
+      if(pilot.shots!==null&&state.shots>pilot.shots)pilot.muzzle=1;
+      pilot.shots=state.shots;pilot.muzzle=Math.max(0,pilot.muzzle-dt*13);
+      const lit=pilot.muzzle>0&&!state.beam;
+      muzzleGlow.visible=muzzleCore.visible=lit;
+      if(lit){
+        const kind=state.weapon?.kind||'blaster',lv=Math.min(3,state.weapon?.level||1),tone=kind==='blaster'?0x62efff:weaponColor(kind,lv)[1];
+        const size=(kind==='plasma'?64:kind==='spread'?58:44)+12*lv,k=reduced.matches?.5:pilot.muzzle,x=gx(p.x+p.width/2);
+        muzzleGlow.material.color.set(fade(tone,k));
+        muzzleGlow.position.set(x,gy(p.y-2),3);muzzleGlow.scale.set(size*(kind==='spread'?1.5:1)*(.6+.4*k),size*(.6+.4*k),1);
+        muzzleCore.material.color.set(fade(0xffffff,k*.8));
+        muzzleCore.position.set(x,gy(p.y+2),4);muzzleCore.scale.set(size*.4,size*.4,1);
+      }
+    }else muzzleGlow.visible=muzzleCore.visible=false;
     basicShots.visible=basicShots.count>0;
     if(basicShots.visible)basicShots.instanceMatrix.needsUpdate=true;
     // Homing missiles leave a smoke and flame trail.
@@ -1673,7 +1933,9 @@ function build(renderer, canvas, host) {
       halo.material.color.set(color);
       return { mesh, halo, cx: 0, cy: 0, color, sprite: sprite((POWERUP_ART[item.kind] || POWERUP_ART.ammo), 128) };
     }, (r, u) => {
-      r.cx = u.x + u.width / 2; r.cy = u.y + u.height / 2;
+      const nx = u.x + u.width / 2, ny = u.y + u.height / 2, pace = r.cx || r.cy ? Math.hypot(nx - r.cx, ny - r.cy) : 0;
+      r.cx = nx; r.cy = ny;
+      if (pace > 5 && pace < 80 && !reduced.matches && tick % 2 === 0) spark(gx(nx), gy(ny), 0, 0, 0, 0, .32, 12, r.color, 0);
       const size = u.width * 1.25;
       const fit = fitHull(r.sprite, size, size, false);
       r.mesh.position.set(gx(r.cx), gy(r.cy), 0); r.mesh.scale.set(fit.width, fit.height, size * .22);
@@ -1688,7 +1950,9 @@ function build(renderer, canvas, host) {
     });
 
     // Boss
-    const b = state.boss;
+    // After the kill another module (finale.js) hands a shrinking stand-in for the boss: it is not
+    // drawn. The death is drawn from the rules' own record of the hit (deathFrame).
+    const b = state.boss && state.boss.dying === undefined ? state.boss : null;
     // A v13 boss carries rings and hazards: its parts, lanes, rings and armour are drawn by fx.
     const v13=Array.isArray(b?.rings),calm=calmMotion(settings,reduced);
     const intro=!b&&introOf(state.encounter,state.tick,state.level);
@@ -1739,23 +2003,15 @@ function build(renderer, canvas, host) {
         const fit = fitHull(record, b.width, b.height, false);
         bossShip.scale.set(fit.width, fit.height, saucer ? 30 : 24);
         bossShip.rotation.set(.12 + .05 * Math.sin(clock * 1.1), bossState.roll * .5, saucer ? clock * (1 + (b.phase || 1) * .6) : 0);
-        if(b.dying!==undefined){
-          bossShip.rotation.x+=b.dying*1.6;bossShip.rotation.z+=b.dying*b.dying*(saucer?3.7:-1.25);
-          if(Math.floor(b.dying*5)!==bossState.break){
-            bossState.break=Math.floor(b.dying*5);
-            const ox=gx(cx)+Math.cos(b.dying*10)*b.width*.32;
-            spray(ox,gy(cy),16,210,0xff9942,8,.48);shards(ox,gy(cy),60,0x657897,4);
-          }
-        }
         // Staggered: the hull reels and stays lit for the second it is helpless.
         if(b.staggered&&!calm)bossShip.rotation.z+=Math.sin(clock*19)*.07;
-        aimShip(bossShip, record, rimColor, Math.max(b.staggered?.28:0,bossState.flash * .7)+(b.dying||0)*.64);
+        aimShip(bossShip, record, rimColor, Math.max(b.staggered?.28:0,bossState.flash * .7));
       }
       bossGlow.visible = !collapsed && !b.cloaked; bossGlow.material.color.set(b.enraged ? 0xff1430 : b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
       // The event horizon has no hull. Its health already fills the stage meter.
-      if(collapsed||b.dying!==undefined||b.decoys)bossBar.group.visible=false;
+      if(collapsed||b.decoys)bossBar.group.visible=false;
       else {
         const [low,high]=v13?[.34,.67]:[1/3,2/3];
         placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= low ? 0xff3a2a : ratio <= high ? 0xffa02a : 0x35e06a);
@@ -1765,11 +2021,9 @@ function build(renderer, canvas, host) {
         if(notch.visible){notch.position.set(gx(cx)+(notch.userData.at-.5)*b.width,gy(b.y-11.5),.8);notch.scale.set(3,13,1);}
       }
     } else if (bossState) {
-      const x = gx(bossState.cx), y = gy(bossState.cy);
-      for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
-      ring(x, y, 40, 520, 0xffd9a0, .9); spray(x, y, 80, 420, 0xffb65c, 10, 1); shards(x, y, 160, 0x4a5a4a, 12);
-      deckFlash(x, y, 240, 0xffd9a0);
+      // Gone: by a kill (deathFrame draws it from here) or by a stage change (nothing to draw).
       bossState = null; bossShip.visible = bossGlow.visible = bossBar.group.visible = false;
+      for (const notch of bossNotches) notch.visible = false;
     }
     if(!b){
       // The entrance: the hull overtakes the ship and leaves over the top edge, where the rules bring it down.
@@ -1784,12 +2038,14 @@ function build(renderer, canvas, host) {
         bossGlow.material.color.set(intro.major?0xff61dc:0xff8a3a);bossGlow.position.set(gx(intro.x),gy(intro.y),intro.lift-14);bossGlow.scale.set(intro.width*2.2*near,intro.height*2.4*near,1);
       }else if(!bossState&&bossShip.visible)bossShip.visible=bossGlow.visible=false;
     }
-    fx.frame(state,{clock,now:lastFrame,calm,intro});
+    const dying=deathFrame(state,calm);
+    fx.frame(b===state.boss?state:{...state,boss:null},{clock,now:lastFrame,calm,intro});
     if (dress) dress.shadows.finish();
 
     // Hazards
     const singular=b?.kind==='graviton';
-    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:126*(1-(b.dying||0)**2*.98)}:state.core;
+    // A black hole that has been killed closes over the first part of its death.
+    const core=singular?{x:b.x+b.width/2,y:b.y+b.height/2,radius:126}:dying&&dying.implode>0?{x:dying.x,y:dying.y,radius:126*(1-dying.implode**2*.98)}:state.core;
     coreRing.visible=!!core&&!core.warning;
     streaks.visible=!coreRing.visible;
     if(coreRing.visible){
@@ -1805,8 +2061,9 @@ function build(renderer, canvas, host) {
     } else burnWall.visible = false;
 
     if (deep) {
-      poseDepth(dt, state.focus, state, calm, !!(b && b.dying === undefined) || !!intro);
-      dress.update(dt, stage, calm, STAGES[Math.max(0, Math.min(6, stage))].speed, saver || reducedLayers || scale < .8);
+      poseDepth(dt, state.focus, state, calm, !!b || !!intro);
+      dress.update(dt, stage, calm, STAGES[Math.max(0, Math.min(6, stage))].speed, saver || reducedLayers || scale < .8, state.quota ? state.quota.done / Math.max(1, state.quota.of) : state.encounter && state.encounter.phase !== 'wave' ? 1 : 0, !!state.approach);
+      wingEntry(b, state.tick, calm);
     } else poseCamera(dt,state.focus,state);
     if (staged) poseShot(shot, staged.cam);
     approachGlobe(state.approach,gx,gy,reduced.matches);
@@ -1837,6 +2094,9 @@ function build(renderer, canvas, host) {
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
     tide.visible=false;for(const m of warnings)m.visible=false;fx.hide();
     approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
+    // Nothing of a fight outlives it: a chain's later blasts, a death in progress, an arriving wing.
+    pending.length = 0; pilot.shots = null; pilot.muzzle = 0; wingEntry(null, 0, true); muzzleGlow.visible = muzzleCore.visible = false;
+    if (death) { deathClear(); death = null; fxRate = 1; }
   }
   // Menu: turn the chosen ship in 3D inside its frame.
   function showcase(source, rect, reel = null) {
@@ -1956,7 +2216,9 @@ function build(renderer, canvas, host) {
   }
   function stock() {
     for (const key in POOL) pools[key].fill(POOL[key]);
-    for (const batch of allBatches) batch.reserve(COARSE ? 1 : 2);
+    // Hostile fire gets a second page on a phone too: the Rift Leviathan's densest volley, at three
+    // sprites a shot, passes the 128 of one (measured: a page built 32 s into its fight at 390 x 844).
+    for (const batch of allBatches) batch.reserve(COARSE && batch !== lances ? 1 : 2);
   }
   function offscreen() { return warmTarget ??= new THREE.WebGLRenderTarget(64, 64, { type: optics.capable ? THREE.HalfFloatType : THREE.UnsignedByteType }); }
   function everything(run) {
@@ -2045,7 +2307,7 @@ function build(renderer, canvas, host) {
       warmRecords();
       // One mesh for every geometry a pooled object can be handed later.
       const shapes = new THREE.Group();
-      for (const geometry of [...rockShapes, lavaGeometry, quad, flatHull]) shapes.add(new THREE.Mesh(geometry, warmMaterial));
+      for (const geometry of [...rockShapes, lavaGeometry, quad, flatHull, ...pieceShapes]) shapes.add(new THREE.Mesh(geometry, warmMaterial));
       shapes.add(new THREE.Mesh(haze.geometry, haze.material), new THREE.Mesh(reliefPlane, backMaterial));
       world.add(shapes);
       try { everything(() => forms(() => renderer.render(scene, camera))); } finally { world.remove(shapes); }

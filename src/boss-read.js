@@ -97,8 +97,8 @@ export function spawnsOf(b,out){
  return out;
 }
 const WORD={inbound:'Inbound',stagger:'Staggered',open:'Open',guarded:'Guarded',cloaked:'Cloaked',armoured:'Armoured'};
-// One line for the boss bar: what a shot does now, then what to do about the attack.
-export function bossLine(b,tick){
+// For the boss bar: what a shot does now (`word`), then what to do about the attack (`hint`).
+export function bossRead(b,tick){
  const m=bossMood(b,tick);if(!m)return null;
  const mode=b.warning?.mode||b.act?.mode;
  let hint=mode?HINTS[mode]||'':'';
@@ -108,7 +108,12 @@ export function bossLine(b,tick){
  else if(m.mood==='cloaked'&&!hint)hint='shots pass through';
  else if(m.mood==='armoured'&&!hint)hint=b.repair?'a door is mending':b.nodes?.some(n=>n.hp>0&&n.part!=='debris')?'break a part':'wait for the window';
  else if(m.mood==='inbound')hint=b.name;
- return {...m,text:WORD[m.mood]+(hint?' · '+hint:''),rage:!!b.enraged};
+ return {...m,word:WORD[m.mood],hint,rage:!!b.enraged};
+}
+// The same as one line of text.
+export function bossLine(b,tick){
+ const r=bossRead(b,tick);
+ return r&&{...r,text:r.word+(r.hint?' · '+r.hint:'')};
 }
 // The entrance: from encounter.introFrom to encounter.until the boss has no object yet.
 // `stage` is the flight's real stage number.
@@ -137,3 +142,82 @@ export function introPose(u,spec){
   flash:bell(u,.47,.055)
  };
 }
+
+// ---- The boss's death (directive D-6): one sequence of 1.4 s, the same beats for every boss and a
+// family table for what differs. Pure: the renderers ask where the sequence is and draw it.
+// Nothing here decides anything: the kill, the cargo and the clock are the rules'.
+export const DEATH_MS=1400;
+/** Seconds: the hull holds still, cracks spread, the chain of small explosions walks along it, one
+ *  flash and one ring, then the pieces tumble away while the cargo is drawn to the ship. */
+export const DEATH=Object.freeze({freeze:.08,crack:.5,chainFrom:.12,chainTo:.54,flash:.56,flashSpan:.22,breakAt:.6,drawFrom:.74,drawTo:1.3,reward:1.1,end:DEATH_MS/1000});
+// tint: the family's light. hot: the core of a blast. pops: how many small explosions walk the hull.
+// axis: the line they walk (x across, y along, o around). pieces: hull fragments (a phone draws at most six).
+// spin: how fast they tumble. style: what the break-up is (see the renderers).
+export const DEATH_FAMILY=Object.freeze({
+ lancer:{tint:0xb48cff,hot:0xf3e6ff,pops:5,axis:'y',pieces:6,spin:7,style:'break',wave:0xc9a6ff},
+ foundry:{tint:0xffa24a,hot:0xfff0c8,pops:8,axis:'x',pieces:8,spin:3,style:'bays',wave:0xffc27a},
+ mantle:{tint:0xff6a1c,hot:0xffe9a0,pops:6,axis:'o',pieces:8,spin:4,style:'rock',wave:0xff8a3a},
+ veil:{tint:0x9fe6ff,hot:0xffffff,pops:5,axis:'y',pieces:6,spin:6,style:'cloak',wave:0xbfefff},
+ graviton:{tint:0xc77dff,hot:0xf6e4ff,pops:6,axis:'o',pieces:0,spin:0,style:'implode',wave:0xd9a6ff},
+ rift:{tint:0xed73ff,hot:0xffe6ff,pops:8,axis:'y',pieces:7,spin:5,style:'segments',wave:0x8fd0ff},
+ solar:{tint:0xffd24a,hot:0xfff6d0,pops:7,axis:'x',pieces:8,spin:9,style:'plates',wave:0xffe08a},
+ void:{tint:0xff2d46,hot:0xffd0d6,pops:7,axis:'o',pieces:7,spin:4,style:'dark',wave:0xff5a6c},
+ machine:{tint:0xffb65c,hot:0xfff0c8,pops:6,axis:'x',pieces:6,spin:5,style:'break',wave:0xffd9a0}
+});
+export const deathFamily=kind=>DEATH_FAMILY[kind]||DEATH_FAMILY.machine;
+const ramp=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+/**
+ * Where the sequence is `t` seconds after the killing hit. With motion reduced the same beats play
+ * without the tumble, the shake or the hit-stop, and the flash is a third as bright.
+ * hold: the hull is frozen (hit-stop of its picture, never of the rules). crack: 0..1, how far the
+ * cracks of light have spread. pops: how many of the chain's explosions are due. flash: 0..1, the one
+ * flash (the renderers cap its brightness). ring: 0..1, the shockwave. hull: 1 while the hull is whole.
+ * apart: 0..1, the pieces' flight. draw: 0..1, the cargo's way to the ship. reward: the reward beat is due.
+ */
+export function deathBeat(t,pops=6,calm=false){
+ const D=DEATH,flash=t<D.flash?0:1-ramp(t,D.flash,D.flash+D.flashSpan);
+ return {
+  hold:!calm&&t<D.freeze,
+  crack:ramp(t,D.freeze,D.crack),
+  pops:t<D.chainFrom?0:Math.min(pops,1+Math.floor(ramp(t,D.chainFrom,D.chainTo)*(pops-1)+1e-9)),
+  flash:t>=D.end?0:flash*flash*(calm?.34:1),
+  ring:ramp(t,D.flash,D.flash+.5),
+  hull:t<D.breakAt?1:0,
+  apart:ramp(t,D.breakAt,D.end),
+  draw:ramp(t,D.drawFrom,D.drawTo),
+  reward:t>=D.reward,
+  done:t>=D.end
+ };
+}
+// The killing hit, from the state: the rules leave it on `clear.impact` with the tick it landed.
+// Null when there is none, or when it is older than the sequence (a flight joined afterwards).
+export function deathOf(state){
+ const i=state?.clear?.impact;
+ if(!i||!Number.isFinite(i.tick))return null;
+ const age=(state.tick||0)-i.tick;
+ return age>=0&&age<=DEATH_MS*.06+6?{...i,age,seq:state.clear.seq||i.tick}:null;
+}
+// When the i-th explosion of a chain of `pops` goes off (seconds).
+export const popAt=(i,pops)=>DEATH.chainFrom+(DEATH.chainTo-DEATH.chainFrom)*i/Math.max(1,pops-1);
+// Where the n-th explosion of the chain sits on a hull of this size (field units from its centre).
+export function chainPoint(family,i,width,height){
+ const n=Math.max(1,family.pops-1),k=i/n;
+ if(family.axis==='x')return [(k-.5)*width*.84,(i%2?-.16:.16)*height];
+ if(family.axis==='y')return [(i%2?-.14:.14)*width,(k-.5)*height*.84];
+ const a=k*Math.PI*2*1.25+.6,r=.16+.3*((i*7)%5)/5;
+ return [Math.cos(a)*width*r,Math.sin(a)*height*r];
+}
+// Where hull piece `i` of `count` is at flight fraction `u`: out from its own place on the hull,
+// fast at first and then drifting, turning as it goes. With motion reduced it only eases a little apart.
+export function piecePose(i,count,u,family,width,height,calm=false){
+ const cols=count>6?4:3,rows=Math.ceil(count/cols),cx=i%cols,cy=Math.floor(i/cols);
+ const u0=cx/cols,v0=cy/rows,ox=((cx+.5)/cols-.5)*width,oy=((cy+.5)/rows-.5)*height;
+ const a=Math.atan2(oy,ox||.01)+((i*37)%11-5)*.07,reach=(calm?.12:.9+((i*13)%7)*.09)*Math.max(width,height);
+ const out=1-(1-u)**2.4;
+ return {u0,v0,u1:u0+1/cols,v1:v0+1/rows,x:ox+Math.cos(a)*reach*out,y:oy+Math.sin(a)*reach*out,
+  turn:calm?0:(i%2?1:-1)*family.spin*out*(.6+((i*5)%4)*.2),lift:calm?0:60*Math.sin(Math.PI*Math.min(1,u*1.2))*(.4+(i%3)*.3),
+  scale:1-.35*u,alpha:u<.55?1:1-ramp(u,.55,1)};
+}
+// The class an enemy hull dies as (directive D-8: small pop, medium break-up, large chain), from the
+// longer side of its hit rectangle in field units: drones and divers, the line ships, gunships.
+export const hullClass=size=>size>=96?'large':size>=60?'medium':'small';

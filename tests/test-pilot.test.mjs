@@ -32,7 +32,7 @@ test('the planet is warmed while it approaches, entered on landing and dropped w
  const landing=readFileSync(new URL('../src/landing.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.match(landing,/url\.searchParams\.set\('warm','1'\)/);
  assert.match(landing,/const warm=warmPlanet\?\.key===url\.href\?warmPlanet:null;/);
- assert.match(landing,/if\(warm\)frame\.contentWindow\.postMessage\(\{type:'k9-enter'\},location\.origin\);/);
+ assert.match(landing,/if\(warm\)\{frame\.style\.visibility='visible';frame\.contentWindow\.postMessage\(\{type:'k9-enter',shown:true\},location\.origin\);\}/);
  assert.match(landing,/clock\.cancel\(\);skipStage=stage;hide\(\);cool\(\);/);
  assert.match(landing,/if\(warmed!==stage\)\{warmed=stage;warm\?\.\(stage\);\}/);
  assert.match(landing,/dispose\(\)\{checking\?\.abort\(\);clearPlanet\(\);cool\(\);/);

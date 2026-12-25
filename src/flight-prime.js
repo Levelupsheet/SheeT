@@ -23,7 +23,8 @@ const frame=()=>new Promise(done=>{
  requestAnimationFrame(()=>{clearTimeout(late);done();});
 });
 // The plain quota bar, empty and then with its first sliver of fill (the first kill of a flight
-// repaints that one bar in place), then the boss bar's states (flight-v13.css), then the route window.
+// repaints that one bar in place), then the boss bar's states (flight-v13.css), then the route window
+// (with the destroyed boss's bar and the reward banner).
 const MOODS=[null,null,'inbound','armoured','open','stagger','guarded','cloaked',null];
 const pick=(list,step)=>list[step%list.length];
 let primed=false;
@@ -56,51 +57,63 @@ export async function primeFlight(doc=globalThis.document){
   flag(body,'hud-priming');
   show(hud);show(dock);
   const charger=$('charger'),immune=$('immune'),warp=$('warp'),extract=$('hud-extract'),banner=$('hud-banner');
-  const timer=$('hud-timer'),armor=$('hud-armor-fill'),ammo=$('hud-ammo-fill'),vignette=$('hud-vignette');
-  const fire=$('fireButton'),leave=$('extractButton');
+  const timer=$('hud-timer'),armorRow=$('hud-armor-row'),armor=$('hud-armor-fill'),armorGhost=$('hud-armor-ghost'),ammoRow=$('hud-ammo-row'),ammo=$('hud-ammo-fill');
+  const vignette=$('hud-vignette'),edge=$('hud-edge'),ghost=$('hud-quota-ghost'),caption=$('hud-caption'),rage=$('hud-rage'),note=$('hud-note'),loot=$('hud-loot-box');
+  const fire=$('fireButton'),leave=$('extractButton'),slots=[...doc.querySelectorAll('#hud-effects .hud-fx')];
   // The name plate and the tip are made by the first flight (flight-v13-hud.js): stand-ins until then.
   const plate=doc.querySelector('.boss-plate')||add(body,make('div','boss-plate',make('small',''),make('b','')));
   const tip=doc.querySelector('.flight-tip')||add(body,make('p','flight-tip'));
-  // Nothing painted here is said: the instruments, the toasts (a live region) and the tip (a
+  // Nothing painted here is said: the instruments, the notes (a live region) and the tip (a
   // status) are out of the accessibility tree until they are as they were.
   for(const el of [hud,dock,toasts,banner,extract,plate,tip])attr(el,'aria-hidden','true');
   attr(toasts,'aria-live','off');
-  const toast=add(toasts,make('div','hud-toast',make('b',''),make('span','')));
-  prop(toast,'--c','#ffbc7b');
-  const chip=add($('hud-effects')||hud,make('div','hud-chip',make('span',''),make('i','')));
-  prop(chip,'--c','#8fefff');
   for(let step=0;step<MOODS.length;step++){
    const mark=undo.length,mood=MOODS[step];
-   data(quota,'mode',mood?'boss':step<2?'quota':'route');data(quota,'boss',mood);data(quota,'rage',step===3||step===6?'1':null);
+   data(quota,'mode',mood?'boss':step<2?'quota':'route');data(quota,'boss',step===8?'down':mood);data(quota,'rage',step===3||step===6?'1':null);
    // A bar narrower than its own rounded ends (it eases up from nothing at the first kill) is drawn
-   // through its track's rounded clip, which a wider bar never needs: that is a paint of its own.
+   // through its track's clip, which a wider bar never needs: that is a paint of its own. The ghost
+   // behind the boss's fill is another.
    prop(fill,'width',['0%','.6px','100%','67%','34%','.6px','50%','8%','100%'][step]);
-   text($('hud-stage-name'),['Asteroid Run · 0/40','Asteroid Run · 1/40','Sentinel inbound · 4s','Armoured · wait for the core','Core exposed · 0123456789','Staggered','Void shield','Cloaked','Route window · 12s'][step]);
-   text($('hud-score'),['0','150','2,340','18,765','90,112','4,608','7','33,333','150'][step]);
+   prop(ghost,'width',mood?['0%','0%','100%','72%','41%','9%','50%','8%','0%'][step]:'0%');
+   text($('hud-stage-name'),['Asteroid Run','Asteroid Run','Sentinel inbound','Relay Sentinel','Foundry Carrier','Graviton Warden','Void Sovereign','Mirror Veil','Route window'][step]);
+   text($('hud-goal-tag'),['Quota 0/40','Quota 1/40','In 4 s','Armoured 67%','Open 34%','Staggered 1%','Guarded 50%','Cloaked 8%','12 s'][step]);
+   show(caption,step>=3&&step<=7);text($('hud-caption-text'),pick(['Shockwave · use the gap','hit now','1.4× clock · Gravity lanes · sidestep','break both anchors',''],step));
+   show(rage,step===3||step===6||step===7);data(caption,'bare',step===7?'1':'0');
+   text($('hud-score'),['0','150','2,340','18,765','90,112','4,608','7','1.23M','150'][step]);
    show(plate,step===2||step===3);data(plate,'major',step===3?'1':null);
    text(plate.querySelector('small'),step===3?'Boss':'Guardian');text(plate.querySelector('b'),'Relay Sentinel');
    show(tip,step===4);text(tip,'Auto shield: a stored charge fires by itself at half hull. 20 s recharge.');
-   show(charger);data(charger,'state',['ready','cooling','up'][step%3]);prop(charger,'--ready',['1.000','0.350','1.000'][step%3]);
-   text(charger,'Shield ×2'+(step%3===1?' · 13s':''));
-   show(immune,step%2===1);show(warp,step%2===1);text(immune,'Aegis ×1');text(warp,'Warp ×1');
-   show(extract,step===2||step===5);prop(extract,'--k',step===2?'0.3':'0.8');
-   show(banner,step===0||step===4);data(banner,'tone',step===4?'boss':step===0?'':'win');
+   // The stored shield in its four states, and its burst.
+   const state=['ready','cooling','up','empty'][step%4];
+   data(charger,'state',state);prop(charger,'--ready',['1.000','0.350','1.000','0.000'][step%4]);
+   text($('hud-shield-time'),['','13','×2',''][step%4]);text($('hud-shield-count'),String(step%3+1));text($('hud-shield-word'),['Ready','Recharge 13 s','2 hits · 12 s','No charge'][step%4]);
+   flag(charger,'burst',step===2);
+   show(immune,step%2===1);show(warp,step%2===1);text($('immune-text'),step===3?'Aegis 4 s':'Aegis ×1');text($('warp-text'),'Warp ×1');
+   show(extract,step===2||step===5);prop(extract?.querySelector('.hud-fill'),'width',step===2?'30%':'80%');text($('hud-extract-time'),step===2?'2.1 s':'0.6 s');
+   show(banner,step===0||step===4||step===8);data(banner,'tone',step===4?'boss':step===0?'':step===8?'reward':'win');
    text(banner?.querySelector('.kicker'),'Stage 4');text(banner?.querySelector('h2'),'Relay Sentinel');
-   text(toast.firstChild,pick(['Spread','Shield up','Phase 2','Laser','Auto shield','Missiles','Warp'],step));text(toast.lastChild,step%2?'Level 2':'2 hits · 12 s');
-   flag(toast,'out',step===8);
-   text(chip.firstChild,pick(['12s','×2','●●○','−20%','3s','●','9s'],step));prop(chip.lastChild,'--k',String(pick([1,.6,.3,.1,.8,.5,.2],step)));flag(chip,'ending',step===5);
-   prop(armor,'width',pick(['100%','64%','30%','.6px','100%','50%','75%'],step));data(armor,'level',pick(['ok','mid','low','low','ok','mid','ok'],step));
-   prop(ammo,'width',pick(['100%','99%','10%','0%','.6px','60%','90%'],step));data(ammo,'level',step===2||step===3?'low':'ok');
-   text($('hud-seconds'),String(80-step*9));text($('hud-armor'),pick(['20/20','13/20','6/20'],step));text($('hud-ammo'),String(500-step*37));
-   prop(timer,'--k',String(pick([.5333,.5267,.5,.09,.6,.4,.2],step)));flag(timer,'low',step===3);flag(timer,'dilated',step===4);
+   show(note,step!==1);text($('hud-note-text'),pick(['Spread Shot','Shield up','Phase 2','Pulse Laser','Auto shield','Seeker Missiles','Warp'],step));text($('hud-note-detail'),step%2?'Level 2':'2 hits · 12 s');
+   prop(note,'--c',pick(['#ffbc7b','#8fefff','#ff4a8a'],step));flag(note,'in',step%2===0);
+   // The tray: each slot, with and without its level pips, full and nearly out.
+   slots.forEach((node,i)=>{show(node,(i+step)%3!==0);data(node,'level',String((i+step)%4));prop(node,'--k',String(pick([1,.6,.3,.1,.8,.5,.2],i+step)));flag(node,'ending',(i+step)%5===0);
+    if(node.dataset.fx==='weapon')data(node,'weapon',pick(['spread','laser','plasma'],step));});
+   prop(armor,'width',pick(['100%','64%','30%','.6px','100%','50%','75%'],step));prop(armorGhost,'width',pick(['100%','80%','45%','12%','100%','50%','90%'],step));
+   data(armorRow,'level',pick(['ok','mid','low','low','ok','mid','ok'],step));flag(armorRow,'hit',step===2||step===5);
+   prop(ammo,'width',pick(['100%','99%','10%','0%','.6px','60%','90%'],step));data(ammoRow,'level',step===2||step===3?'low':'ok');
+   data(ammoRow,'weapon',pick(['blaster','blaster','spread','laser','plasma'],step));
+   text($('hud-seconds'),pick(['1:20','1:11','0:59','0:19','0:09','2:30'],step));text($('hud-armor'),pick(['20/20','13/20','6/20'],step));text($('hud-ammo'),String(500-step*37));
+   text($('hud-loot'),String(step*7));flag(loot,'gain',step===1||step===6);
+   data(timer,'level',pick(['ok','ok','ok','warn','low','ok'],step));flag(timer,'dilated',step===5);
    flag(body,'hud-danger',step===3||step===4);flag(vignette,'hit',step===3);
+   data(edge,'side',pick(['all','left','right','top','bottom'],step));flag(edge,'hit',step>=1&&step<=5);
    // The dock: the ammunition gauge on the trigger is one flat colour until the first shot, then a
    // two-colour bar (that first shot was the 170 ms frame); the trigger held; each weapon's face;
-   // the extraction button armed and held.
+   // the extraction button short of its gate, armed and held.
    prop(fire,'--ammo',pick(['1','0.9989','0.62','0.15','0','0.8'],step));flag(fire,'is-firing',step%2===1);
    data(fire,'weapon',pick(['blaster','blaster','spread','laser','plasma'],step));
    text($('fire-weapon'),pick(['Blaster','Blaster','Spread','Laser','Plasma'],step));text($('fire-pips'),pick(['','','●○○','●●○','●●●'],step));
    flag(leave,'is-armed',step===4||step===5);flag(leave,'is-holding',step===5);prop(leave,'--hold',step===5?'0.6':'0');
+   data(leave,'gate',pick(['short','short','ready','shut'],step));text(leave?.querySelector('.ex-label'),step<2?step*9+'/20':'Extract');
    if(leave&&'disabled' in leave){const was=leave.disabled;leave.disabled=step%3===0;undo.push(()=>{leave.disabled=was;});}
    // Twice: as a change to what is on the page, then after a blank frame, on new tiles. The
    // rasteriser's program for a repaired tile is not its program for a new one.

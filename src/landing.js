@@ -239,7 +239,11 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    if(prepare&&!prepared){pageMeter().mark('load:flight-return:start');try{prepare();prepared=true;}catch{}pageMeter().mark('load:flight-return:end');}
    // A warm planet takes the landing only now. Its last programs link under the glow, where the
    // compositor is the only thing moving, not during the ship's rise on this thread.
-   if(warm)frame.contentWindow.postMessage({type:'k9-enter'},location.origin);
+   // Its frame is shown from here, under the glow, which is opaque and covers the screen: the
+   // browser composites only a frame that is visible, and the planet paints every state of its HUD
+   // once before it says it has loaded, so the reveal has nothing left to paint. `shown` tells the
+   // planet so; it answers with k9-loaded as before.
+   if(warm){frame.style.visibility='visible';frame.contentWindow.postMessage({type:'k9-enter',shown:true},location.origin);}
    risen=true;reveal();setTimeout(()=>{loaded=true;reveal();},4000);
   },rollback);
 
