@@ -97,6 +97,11 @@ body:not(.hub-3d) .hub-stage::after{content:"";position:absolute;left:18%;right:
 @keyframes hub-nudge{50%{background:color-mix(in srgb,var(--ak-warning) 26%,transparent)}}
 
 .hub-chips{display:flex;gap:var(--ak-space-3)}
+/* Three chips share the row evenly and never push one another off it. The faction's level bar
+   lives in the faction sheet, not in the chip. On a narrow phone the text gets the whole chip. */
+.hub-chips>.hub-chip{flex:1 1 0}
+.hub-chip #faction-bar{display:none}
+@media (max-width:430px){.hub-chips{gap:var(--ak-space-2)}.hub-chips>.hub-chip{padding-inline:var(--ak-space-3)}.hub-chips>.hub-chip>i{display:none}}
 .hub-chip{-webkit-appearance:none;appearance:none;flex:1 1 auto;display:flex;align-items:center;gap:var(--ak-space-3);min-width:0;min-height:var(--ak-touch);margin:0;padding:var(--ak-space-2) var(--ak-space-3);
  border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);color:var(--ak-ink);font-family:var(--ak-font-ui);text-align:left;cursor:pointer;touch-action:manipulation;
  transition:border-color var(--ak-dur-feedback) linear,background-color var(--ak-dur-feedback) linear}
