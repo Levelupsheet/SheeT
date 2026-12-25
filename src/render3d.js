@@ -8,7 +8,9 @@ import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 import {bossFx3d} from './boss-fx3d.js';
 import {introOf,calmMotion} from './boss-read.js';
-import {settings} from './settings.js';
+import {settings,onSettings} from './settings.js';
+import {DESKTOP_QUERY,DEPTH,flightView,fitDepth,depthPose,planePoint,laneBounds} from './flight-view.js';
+import {SENTINELS,stageAt} from './abyss-simulation.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
 // existing engine; this module only draws the state it is handed each frame.
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
@@ -22,7 +24,7 @@ import { POWERUP_ART, POWERUP_INFO, weaponColor } from './powerup-art.js';
 import { sculptHull,clearBackdrop } from './hull.js';
 
 const noop = () => {};
-const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, shown: () => false, failed: () => false, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop };
+const INERT = { active: false, frame: noop, idle: noop, toGame: () => null, showcase: noop, shown: () => false, failed: () => false, spin: noop, launch: noop, prepareReturn: noop, setQuality: noop, prepare: () => Promise.resolve(), view: () => 'classic' };
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const TILT = .46, FOV = 34, HULL_SIZE = 96, PILOT_SCALE = 1.4;
 const STAGES = [
@@ -87,7 +89,9 @@ function build(renderer, canvas, host) {
       return [rect.left+(1+point.x)*rect.width/2,rect.top+(1-point.y)*rect.height/2];
     }, showcase, shown(source) { return sprite(source, 512).ready; }, failed(source) { return !!sprite(source, 512).failed; }, spin(turn) { padYawTarget += turn; }, launch() { launchAt = performance.now(); if (!loop) loop = requestAnimationFrame(idleLoop); },
     // What the frame-time gate watches: a rise in any of these during play or a cut is a stall cause.
-    counters() { const i = renderer.info; return { programs: i.programs?.length || 0, textures: i.memory.textures, geometries: i.memory.geometries }; },
+    // `objects` counts pooled meshes and instance pages built after setup: the pools are sized so it stays still.
+    counters() { const i = renderer.info; let pages = 0; for (const batch of allBatches) pages += batch.size(); return { programs: i.programs?.length || 0, textures: i.memory.textures, geometries: i.memory.geometries, objects: made + pages }; },
+    prepare, view: () => deep ? 'depth' : 'classic',
     prepareReturn(width,height) {
       // The surface can be mounted for minutes and rotate between frames.
       // Don't feed its suspended interval or old budget into the new flight.
@@ -96,7 +100,7 @@ function build(renderer, canvas, host) {
       last=paceAt=0;flightClock=performance.now();dirty=true;
       if(api.active&&running)resize(width,height);
     },
-    setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; quality = mode; saver = mode === 'saver'; scale = 1; pressure.reset(); cssW = 0; } };
+    setQuality(mode) { reducedLayers=false;if(lightweight){api.active=true;lightweight=false;overload=0;} document.body.classList.remove('abyss-strained'); headroom=0; overload=0; if (mode !== quality && warmed) warmWanted = true; quality = mode; saver = mode === 'saver'; scale = 1; pressure.reset(); cssW = 0; } };
   const pixelRatio = () => Math.min(Math.sqrt(flightCeiling(quality,COARSE)/Math.max(1,cssW*cssH)),flightRatio(cssW,cssH,window.devicePixelRatio||1,quality,COARSE,scale));
   let refit=false, fittedDpr=0;
   function fitBuffer(){
@@ -142,6 +146,8 @@ function build(renderer, canvas, host) {
   canvas.addEventListener('webglcontextrestored',()=>{
     // Three has rebuilt its GL state. Invalidate the fitted viewport and baked sky.
     nebulaTarget?.dispose(); nebulaTarget=null; api.active=true; cssW=0; last=0; paceAt=0;
+    for(const record of sprites.values())record.warm=false;
+    warmed=false; warmWanted=true;
     if(running)document.body.classList.add('stage-3d');
     if(!running && !loop)loop=requestAnimationFrame(idleLoop);
   });
@@ -150,8 +156,9 @@ function build(renderer, canvas, host) {
   const optics=flightOptics(renderer);
   const probe=optics.capable?flightProbe():null;
   const enabled={value:0};
+  const lit=()=>!!probe&&(quality==='high'||quality==='ultra');
   function present(phase) {
-    enabled.value=probe&&(quality==='high'||quality==='ultra')?1:0;
+    enabled.value=lit()?1:0;
     scene.environment=enabled.value?probe:null;
     optics.draw(scene,camera,quality,phase,reduced.matches);
   }
@@ -181,7 +188,7 @@ function build(renderer, canvas, host) {
     if(!sprites.has(key)){
       const surface=sentinelArt(kind);if(!surface)return null;
       const texture=new THREE.CanvasTexture(surface);texture.colorSpace=THREE.SRGBColorSpace;
-      sprites.set(key,{texture,aspect:1,ready:true,hull:null,bounds:FULL_BOUNDS});
+      sprites.set(key,{texture,aspect:1,ready:true,hull:null,bounds:FULL_BOUNDS,done:Promise.resolve()});
     }
     return sprites.get(key);
   }
@@ -197,7 +204,9 @@ function build(renderer, canvas, host) {
     if (record) return record;
     record = { texture: blank, aspect: 1, ready: false, hull: null, bounds: FULL_BOUNDS, engine: { x: .17, y: -.5 } };
     sprites.set(path, record);
-    if (!path) return record;
+    // Settles when the picture is usable or has been given up on: stage setup waits on it.
+    let settle = noop; record.done = new Promise(resolve => { settle = resolve; });
+    if (!path) { settle(); return record; }
     const image = new Image();
     image.onload = () => {
       try {
@@ -217,12 +226,13 @@ function build(renderer, canvas, host) {
         const hull = hullGeometry(surface);
         if (hull) { record.hull = hull.geometry; record.bounds = hull.bounds; record.engine = hull.engine; }
       } catch { /* keep the blank placeholder */ }
+      finally { settle(); if (warmed) warmRecords(); }
     };
     // A failed download used to leave this record blank until the page was reloaded,
     // which hid the ship on its pad. Try again a few times, then report it as failed.
     let tries = 0;
     image.onerror = () => {
-      if (++tries > 3) { record.failed = true; return; }
+      if (++tries > 3) { record.failed = true; settle(); return; }
       setTimeout(() => { image.src = path + (path.startsWith('data:') ? '' : (path.includes('?') ? '&' : '?') + 'retry=' + tries); }, 600 * tries);
     };
     image.src = path;
@@ -259,11 +269,15 @@ function build(renderer, canvas, host) {
   basicShots.frustumCulled=false; basicShots.visible=false; basicShots.renderOrder=5;
   world.add(basicShots);
 
+  // Pools are filled at stage setup (warm). `made` counts what had to be built on demand since:
+  // the frame gate reads it, so a pool that is too small shows up as a cause, not as a hitch.
+  let made = 0;
   function pool(make) {
     const free = [];
     return {
-      take() { const item = free.pop() || make(); item.visible = true; return item; },
+      take() { let item = free.pop(); if (!item) { item = make(); made++; } item.visible = true; return item; },
       give(item) { item.visible = false; free.push(item); },
+      fill(count) { while (free.length < count) { const item = make(); item.visible = false; free.push(item); } },
     };
   }
   let seed = 9173;
@@ -494,7 +508,8 @@ function build(renderer, canvas, host) {
   }
   function burst(x, y, size, color = 0xffffff, span = .42) {
     const mesh = blasts.take(); mesh.material.map = blast.texture; mesh.material.color.set(color);
-    mesh.position.set(x, y, 6); mesh.rotation.z = random() * 6.283;
+    // In the depth view a blast has height: its sheets stand at different levels over the plane.
+    mesh.position.set(x, y, deep ? 6 + random() * 52 : 6); mesh.rotation.z = random() * 6.283;
     effects.push({ mesh, pool: blasts, life: 0, span, update(t) { mesh.scale.setScalar(size * (.45 + 1.1 * t)); mesh.material.opacity = 1 - t * t; } });
   }
   function shards(x, y, size, tint, count) {
@@ -969,10 +984,139 @@ function build(renderer, canvas, host) {
   const lances=spriteBatch(world,quad,new THREE.MeshBasicMaterial({map:hostileMap,transparent:true,depthWrite:false}),6);
   const shotBatches=[gems,shafts,halos,lances];
   // Flight rules v13: rings, hazards, lanes, parts and the rest of a boss's state (boss-fx3d.js).
-  const fx=bossFx3d(THREE,world,quad,{renderer,scene,camera,gx:x=>gx(x),gy:y=>gy(y),spread:()=>spread,rim:()=>rimColor,ships,glows,aimShip,fitHull,hull:encounterHull,
+  const fx=bossFx3d(THREE,world,quad,{renderer,scene,camera,gx:x=>gx(x),gy:y=>gy(y),spread:()=>spread,cover:()=>deep?[reach.x*2.8,reach.y*2.8]:null,rim:()=>rimColor,ships,glows,aimShip,fitHull,hull:encounterHull,
     ring:(...a)=>ring(...a),wave:(...a)=>wave(...a),spray:(...a)=>spray(...a)});
   const fade=(color,k)=>(Math.round((color>>16&255)*k)<<16)|(Math.round((color>>8&255)*k)<<8)|Math.round((color&255)*k);
   // One flush per material, including both pilots' spread and plasma volleys.
+
+  // ---------- desktop depth view (J-1): the lane's frame and the world around it ----------
+  // Dressing only. The rules' field is the same flat 720 x 1280 plane; every threat is still
+  // drawn where the state has it, on that plane. Built once, for a fine pointer: a phone never
+  // enters this view and does not hold these objects.
+  const DECK_Z = -70;
+  const desktop = typeof matchMedia === 'function' ? matchMedia(DESKTOP_QUERY) : null;
+  const finePointer = typeof matchMedia === 'function' ? matchMedia('(pointer:fine)') : null;
+  let deep = false, wantDeep = false;
+  // What the camera sees of the play plane at rest: half extents in field units.
+  const reach = { x: 1200, y: 760, midY: 0 };
+  const dress = COARSE ? null : buildDressing();
+  function buildDressing() {
+    const plain = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+    const size = { value: new THREE.Vector2(720, 1280) }, tint = { value: new THREE.Color(0xff9a4a) }, flow = { value: 0 };
+    const onPlane = new THREE.Group(), scenery = new THREE.Group();
+    onPlane.visible = scenery.visible = false; world.add(onPlane); depth.add(scenery);
+    // A thin line where the rules' field ends, brighter at the corners.
+    const frame = new THREE.Mesh(quad, additive(new THREE.ShaderMaterial({
+      uniforms: { tint, size, flow, pad: { value: 80 } }, vertexShader: plain,
+      fragmentShader: `uniform vec3 tint;uniform vec2 size;uniform float flow,pad;varying vec2 vUv;
+        void main(){
+          vec2 p=(vUv-.5)*(size+2.*pad),q=abs(p)-size*.5;
+          float d=max(q.x,q.y);
+          float corner=step(-70.,q.x)*step(-70.,q.y);
+          float along=q.x>q.y?p.y:p.x;
+          float dash=mix(.45+.55*step(.5,fract(along/52.+flow)),1.,corner);
+          float line=(1.-smoothstep(1.,3.2,abs(d)))*(.4+.6*corner)*dash;
+          float halo=d>0.?exp(-d/20.)*.15:exp(d/46.)*.045;
+          vec3 c=tint*(line+halo);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*.4);}`,
+    })));
+    frame.frustumCulled = false; frame.position.z = -2; onPlane.add(frame);
+    // A faint deck under the lane: the layer the ships' shadows fall on.
+    const deck = new THREE.Mesh(quad, additive(new THREE.ShaderMaterial({
+      uniforms: { tint, size, flow }, vertexShader: plain,
+      fragmentShader: `uniform vec3 tint;uniform vec2 size;uniform float flow;varying vec2 vUv;
+        void main(){
+          vec2 p=vUv*size;p.y+=flow*96.;
+          vec2 g=abs(fract(p/96.)-.5);
+          float grid=smoothstep(.478,.5,max(g.x,g.y));
+          vec2 e=min(vUv,1.-vUv)*size;
+          float a=(grid*.075+.02)*smoothstep(0.,200.,min(e.x,e.y));
+          vec3 c=tint*a;gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*.4);}`,
+    })));
+    deck.frustumCulled = false; deck.position.z = DECK_Z; deck.renderOrder = -2; onPlane.add(deck);
+    // Beyond the far edge. A phone's view ends at that edge, so what has not entered the field yet
+    // is shown here through a haze: it is seen arriving, not read early (the J contract).
+    const veilMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, vertexShader: plain,
+      fragmentShader: `varying vec2 vUv;
+        void main(){float side=smoothstep(0.,.14,vUv.x)*smoothstep(1.,.86,vUv.x);
+          float a=smoothstep(.03,.7,vUv.y)*.62*side;gl_FragColor=vec4(vec3(.01,.016,.035)*a,a);}`,
+    });
+    veilMaterial.blending = THREE.CustomBlending; veilMaterial.blendSrc = THREE.OneFactor; veilMaterial.blendDst = THREE.OneMinusSrcAlphaFactor;
+    veilMaterial.blendSrcAlpha = THREE.OneFactor; veilMaterial.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; veilMaterial.premultipliedAlpha = true;
+    const veil = new THREE.Mesh(quad, veilMaterial); veil.frustumCulled = false; veil.renderOrder = 7; onPlane.add(veil);
+    // Soft blobs on the deck under every hull.
+    const shadows = spriteBatch(world, quad, new THREE.MeshBasicMaterial({ map: glowMap, color: 0x000000, transparent: true, depthWrite: false, opacity: .62 }), -1);
+    // A beam is two crossed sheets, so it has a height when seen at a pitch.
+    const fin = source => { const m = new THREE.Mesh(quad, source.material); m.visible = false; m.frustumCulled = false; m.renderOrder = 4; m.rotation.y = Math.PI / 2; world.add(m); return m; };
+    const beamFin = fin(beam), wingFin = fin(wingBeam);
+    // Debris tumbling past above and below the play plane. Above it, only outside the lane.
+    const DEBRIS = 60, rock = new THREE.InstancedMesh(rockShapes[4], new THREE.MeshStandardMaterial({ map: regolith, vertexColors: true, flatShading: true, roughness: .95, metalness: .05 }), DEBRIS);
+    rock.frustumCulled = false; rock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scenery.add(rock);
+    const shade = new THREE.Color(), bits = [];
+    for (let i = 0; i < DEBRIS; i++) {
+      const above = i % 4 === 0, k = above ? .3 + random() * .22 : .16 + random() * .3;
+      bits.push({ above, z: above ? 70 + random() * 230 : -110 - random() * 470, x: random(), side: random() < .5 ? -1 : 1, y: random(), speed: (above ? .08 : .028) + random() * .05,
+        size: above ? 6 + random() * 12 : 9 + random() ** 2 * 30, axis: new THREE.Vector3(random() - .5, random() - .5, random() - .5).normalize(), angle: random() * 6.283, spin: .15 + random() * .7 });
+      rock.setColorAt(i, shade.setRGB(k * 1.06, k, k * .9));
+    }
+    // Far traffic: convoys of running lights on lanes well below, to either side.
+    const PER = 6, convoys = [];
+    const lights = new THREE.InstancedMesh(quad, additive(new THREE.MeshBasicMaterial({ map: boltMap })), PER * 6);
+    lights.frustumCulled = false; lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scenery.add(lights);
+    for (let c = 0; c < 6; c++) {
+      const color = [0x8fd8ff, 0xffc27a, 0xff7a5a, 0xbfffe0][c % 4];
+      convoys.push({ side: c % 2 ? 1 : -1, x: random(), z: -300 - random() * 420, speed: (random() < .5 ? -1 : 1) * (.03 + random() * .04), phase: random(), gap: .014 + random() * .012 });
+      for (let j = 0; j < PER; j++) lights.setColorAt(c * PER + j, shade.setHex(color).multiplyScalar(j ? .55 : 1));
+    }
+    const at = new THREE.Vector3(), turnQ = new THREE.Quaternion(), grow = new THREE.Vector3();
+    let drift = 0;
+    return {
+      shadows, beamFin, wingFin,
+      show(on) { onPlane.visible = scenery.visible = on; if (!on) beamFin.visible = wingFin.visible = false; },
+      update(dt, theme, calm, speed, thin) {
+        tint.value.copy(rimColor); size.value.set(PW, PH); flow.value = calm ? 0 : travel * 2.2;
+        frame.scale.set(PW + 160, PH + 160, 1);
+        deck.visible = !thin; deck.scale.set(PW, PH, 1);
+        veil.position.set(0, PH / 2 + 130, 9); veil.scale.set(PW + 260, 260, 1);
+        const pace = calm ? .12 : 1; drift += dt * pace;
+        const eye = camera.position.z, lane = PW / 2;
+        for (let i = 0; i < DEBRIS; i++) {
+          const b = bits[i], spanK = 1 - b.z / eye;
+          b.y = (b.y + b.speed * dt * speed * pace) % 1; b.angle += b.spin * dt * pace;
+          // Above the plane a rock stays clear of the lane, so it can never pass over a threat.
+          // Below it too: a rock under the lane would read as one of the field's own asteroids.
+          const x = b.side * (lane + 130 + b.size + b.x * Math.max(80, reach.x - lane - 160)) * (b.above ? 1 : spanK);
+          at.set(x, reach.midY + (1 - b.y * 2) * reach.y * spanK * 1.18, b.z);
+          stamp.compose(at, turnQ.setFromAxisAngle(b.axis, b.angle), grow.setScalar(b.size));
+          rock.setMatrixAt(i, stamp);
+        }
+        rock.count = thin ? 24 : DEBRIS; rock.instanceMatrix.needsUpdate = true;
+        for (let c = 0; c < convoys.length; c++) {
+          const v = convoys[c], spanK = 1 - v.z / eye, x = v.side * (lane + 190 + v.x * Math.max(60, reach.x - lane - 230)) * spanK;
+          for (let j = 0; j < PER; j++) {
+            const y = (((v.phase + drift * v.speed + j * v.gap * Math.sign(v.speed)) % 1) + 1) % 1;
+            at.set(x, reach.midY + (1 - y * 2) * reach.y * spanK * 1.2, v.z);
+            stamp.compose(at, turnQ.identity(), grow.set(j ? 12 : 16, j ? 46 : 84, 1));
+            lights.setMatrixAt(c * PER + j, stamp);
+          }
+        }
+        lights.visible = !thin; lights.instanceMatrix.needsUpdate = true;
+      },
+    };
+  }
+  const allBatches = dress ? [...shotBatches, dress.shadows] : shotBatches;
+  function shadow(cx, cy, w, h, lift = 0) {
+    if (!deep) return;
+    const drop = (lift - DECK_Z) * .5, soft = 1.5 + lift / 260;
+    dress.shadows.add(gx(cx) + drop * .62, gy(cy) - drop * .74, DECK_Z + 1, w * soft, h * soft);
+  }
+  // A blast lights the deck under it.
+  function deckFlash(x, y, size, color) {
+    if (!deep) return;
+    const mesh = blasts.take(); mesh.material.map = glowMap; mesh.material.color.set(color);
+    mesh.position.set(x, y, DECK_Z + 2); mesh.rotation.z = 0;
+    effects.push({ mesh, pool: blasts, life: 0, span: .5, update(t) { mesh.scale.setScalar(size * (1.6 + 2.4 * t)); mesh.material.opacity = .42 * (1 - t) ** 2; } });
+  }
 
   // ---------- state ----------
   let PW = 390, PH = 700, cssW = 0, cssH = 0, cssLeft = -1, cssTop = -1;
@@ -986,8 +1130,27 @@ function build(renderer, canvas, host) {
   const pilot = { x: 0, y: 0, bank: 0, pitch: 0, hp: null, seen: false };
   let bossState = null, showcaseShip = null;
 
+  // Where the scenery and the instrument clusters may stand: measured on the rest pose.
+  function measure(width, height) {
+    depthPose(camera, base, null, PW, PH, true);
+    const left = planePoint(camera, -1, 0, hit)?.x ?? -1200, right = planePoint(camera, 1, 0, hit)?.x ?? 1200;
+    const top = planePoint(camera, 0, 1, hit)?.y ?? 760, bottom = planePoint(camera, 0, -1, hit)?.y ?? -760;
+    reach.x = Math.max(PW / 2, (right - left) / 2); reach.y = Math.max(PH / 2, (top - bottom) / 2); reach.midY = (top + bottom) / 2;
+    // The lane's footprint on screen, with room for the camera's follow: the HUD keeps outside it.
+    const lane = laneBounds(camera, width, height, PW, PH, 58), body = document.body.style;
+    body.setProperty('--lane-l', Math.round(cssLeft + lane.left) + 'px');
+    body.setProperty('--lane-r', Math.round(cssLeft + lane.right) + 'px');
+  }
   function fitCamera(width, height) {
-    spread=running&&width>height?Math.min(2.75,width/height*1.55):1;
+    if (deep) {
+      // The field keeps its shape at every aspect; the world fills the rest of the window.
+      spread = 1;
+      Object.assign(base, fitDepth(camera, width, height, PW, PH));
+      measure(width, height);
+      return;
+    }
+    // A desktop window never stretches the field (J-6). Other landscape screens keep the wide layout.
+    spread=running&&width>height&&!desktop?.matches?Math.min(2.75,width/height*1.55):1;
     camera.aspect = width / height; camera.fov = FOV; camera.updateProjectionMatrix();
     const corner = new THREE.Vector3();
     const pose = (distance, targetY) => {
@@ -1035,6 +1198,27 @@ function build(renderer, canvas, host) {
     lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   }
+  // The depth camera: a slight follow of the ship, a small kick on a heavy hit, a pull-back while
+  // a boss is on the field. All of it is dropped under reduced motion; the pointer is mapped
+  // through whatever pose this leaves, so aiming is exact in every case.
+  const motion = { x: 0, y: 0, kick: 0, boss: 0, roll: 0, focus: null };
+  let kickSize = 1, kickSide = 1;
+  function poseDepth(dt, focus, state, calm, encounter) {
+    const ease = 1 - Math.exp(-dt * 3), slow = 1 - Math.exp(-dt * 1.3);
+    const sx = pilot.seen ? Math.max(-1, Math.min(1, (pilot.x - PW / 2) / (PW / 2))) : 0, sy = pilot.seen ? Math.max(-1, Math.min(1, (pilot.y - PH / 2) / (PH / 2))) : 0;
+    motion.x += (sx - motion.x) * ease; motion.y += (sy - motion.y) * ease;
+    shake = Math.max(0, shake - dt * 2.6); warp = Math.max(0, warp - dt * .9);
+    motion.kick = shake * shake * kickSize; motion.roll = kickSide * motion.kick * .012;
+    motion.boss += ((encounter ? 1 : 0) - motion.boss) * slow;
+    const mix = focus?.mix || 0;
+    if (mix) { motion.focus ??= { x: 0, y: 0, mix: 0 }; motion.focus.x = gx(focus.x); motion.focus.y = gy(focus.y); motion.focus.mix = mix; }
+    else if (motion.focus) motion.focus.mix = 0;
+    const fov = DEPTH.fov + (calm ? 0 : warp * 4);
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    depthPose(camera, base, motion, PW, PH, calm);
+    lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
+    particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  }
   // Reading geometry after the HUD is changed forces synchronous layout.
   // ResizeObserver also handles the dock changing size without a window resize.
   let dirty=true;
@@ -1042,32 +1226,51 @@ function build(renderer, canvas, host) {
   if(typeof ResizeObserver==='function')new ResizeObserver(invalidate).observe(host);
   window.addEventListener('resize',invalidate);
   window.visualViewport?.addEventListener('resize',invalidate);
+  // The depth view follows the desktop layout's own media query and the "Flight view" setting.
+  desktop?.addEventListener?.('change',invalidate);
+  onSettings(invalidate);
+  function chooseView() {
+    wantDeep = !!dress && running && flightView({ width: window.innerWidth, height: window.innerHeight, fine: !!finePointer?.matches, view: settings.view }) === 'depth';
+    return wantDeep !== deep;
+  }
+  function setView(on) {
+    deep = on;
+    document.body.classList.toggle('flight-depth', on);
+    dress?.show(on);
+    if (!on) { document.body.style.removeProperty('--lane-l'); document.body.style.removeProperty('--lane-r'); }
+    motion.x = motion.y = motion.kick = motion.boss = motion.roll = 0;
+  }
   function resize(width, height) {
     if(fittedDpr!==(window.devicePixelRatio||1))refit=true;
     if(running&&!dirty&&!refit&&cssW&&width===PW&&height===PH&&typeof ResizeObserver==='function')return true;
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
     dirty=false;
-    const changed = refit || rect.width !== cssW || rect.height !== cssH || width !== PW || height !== PH;
+    const viewChanged = chooseView();
+    const sized = refit || rect.width !== cssW || rect.height !== cssH || width !== PW || height !== PH;
+    const changed = sized || viewChanged;
     if (rect.left !== cssLeft || rect.top !== cssTop || changed) {
       cssLeft = rect.left; cssTop = rect.top;
       Object.assign(canvas.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
     }
     if (changed) {
-      const projectionChanged=rect.width!==cssW||rect.height!==cssH||width!==PW||height!==PH;
+      const projectionChanged=viewChanged||rect.width!==cssW||rect.height!==cssH||width!==PW||height!==PH;
       cssW = rect.width; cssH = rect.height; PW = width; PH = height;
-      fitBuffer();
+      if(viewChanged)setView(wantDeep);
+      // A change of view alone keeps the drawing buffer: nothing is reallocated and no frame is lost.
+      if(sized)fitBuffer();
       if(projectionChanged)fitCamera(rect.width, rect.height);
-      streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
+      // In the depth view the star streaks cover the whole window, not only the lane.
+      if(deep)streakMaterial.uniforms.extent.value.set(reach.x / 1.25, Math.max(PH / 2, reach.y / 1.2));
+      else streakMaterial.uniforms.extent.value.set(PW / 2, PH / 2);
     }
     return true;
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
+  // Pointer to play plane: unprojected through the camera exactly as it was posed for the last frame.
   function toWorld(clientX, clientY) {
     if (!cssW) return null;
-    ndc.set((clientX - cssLeft) / cssW * 2 - 1, 1 - (clientY - cssTop) / cssH * 2);
-    ray.setFromCamera(ndc, camera);
-    return ray.ray.intersectPlane(plane, hit);
+    return planePoint(camera, (clientX - cssLeft) / cssW * 2 - 1, 1 - (clientY - cssTop) / cssH * 2, hit);
   }
   function toGame(clientX, clientY) {
     if (!api.active || !running) return null;
@@ -1117,6 +1320,7 @@ function build(renderer, canvas, host) {
     record.hp = item.hp; record.flash = Math.max(0, record.flash - dt * 6);
     const mesh = record.mesh;
     mesh.position.set(gx(cx), gy(cy), 0);
+    shadow(cx, cy, item.width, item.height);
     if (record.kind === 'rock') {
       mesh.scale.setScalar(record.size * .56); mesh.rotateOnAxis(record.axis, record.turn * dt);
       mesh.material.emissive.setScalar(record.flash * .8);
@@ -1141,6 +1345,7 @@ function build(renderer, canvas, host) {
     if (silent || !inside(record)) return;
     const x = gx(record.cx), y = gy(record.cy), size = record.size;
     burst(x, y, size * 2.1, record.kind === 'lava' ? 0xffd0a0 : 0xffffff);
+    deckFlash(x, y, size, record.kind === 'ship' ? 0x9fd8ff : 0xffc27a);
     ring(x, y, size * .3, size * 1.5, record.kind === 'ship' ? 0x9fd8ff : 0xffc27a);
     spray(x, y, 16, 260, record.kind === 'ship' ? 0x9fd8ff : 0xffb65c, 8, .6);
     if (record.kind !== 'ship') shards(x, y, size, record.kind === 'lava' ? 0x3a1c12 : record.grey ? 0x9aa6b4 : 0xb07a52, size > 40 ? 7 : 4);
@@ -1165,7 +1370,7 @@ function build(renderer, canvas, host) {
     streakMaterial.uniforms.stretch.value = (reduced.matches ? .2 : mood.speed) * (1 + warp * 4);
     rimColor.set(mood.rim); rim.color.copy(rimColor);
     for (const rail of rails) {
-      rail.visible = running; rail.position.set(rail.userData.side * (PW / 2 + 3), 0, -2); rail.scale.set(7, PH, 1);
+      rail.visible = running && !deep; rail.position.set(rail.userData.side * (PW / 2 + 3), 0, -2); rail.scale.set(7, PH, 1);
       rail.material.uniforms.tint.value.copy(rimColor); rail.material.uniforms.travel.value = travel * 9;
     }
     // Shed layers with high overdraw before dropping the whole renderer.
@@ -1177,16 +1382,21 @@ function build(renderer, canvas, host) {
       if(!mesh.visible)continue;
       const u = mesh.userData; u.y = (u.y + u.speed * dt * mood.speed * (1 + warp * 4)) % 1;
       const wide = 1 - u.z / 900;
-      mesh.position.set(u.x * PW * .6 * wide, (1 - u.y * 2) * PH * .75 * wide, u.z); mesh.scale.setScalar(u.size); mesh.rotateOnAxis(u.axis, u.spin * dt);
+      mesh.position.set(u.x * (deep ? reach.x * .92 : PW * .6) * wide, (1 - u.y * 2) * PH * .75 * wide, u.z); mesh.scale.setScalar(u.size); mesh.rotateOnAxis(u.axis, u.spin * dt);
     }
     for (let i=0;i<dustSheets.length;i++) {
       const sheet=dustSheets[i];
       sheet.visible=!thin||(i===0&&scale>.51);
       if(!sheet.visible)continue;
       const u = sheet.userData, wide = 1 - u.z / 700;
-      sheet.position.set(0, 0, u.z); sheet.scale.set(PW * 1.9 * wide, PH * 1.9 * wide, 1);
+      // The depth view shows the whole window's width of each sheet; its grain keeps its scale.
+      const across = deep ? Math.max(PW * 1.9, reach.x * 2.3) : PW * 1.9;
+      sheet.position.set(0, deep ? reach.midY : 0, u.z); sheet.scale.set(across * wide, PH * 1.9 * wide, 1);
+      if (dress) sheet.material.map.repeat.x = sheet.material.map.repeat.y * across / (PW * 1.9);
       sheet.material.map.offset.y += u.speed * dt * mood.speed * (1 + warp * 5) * (reduced.matches ? .1 : 1);
       sheet.material.color.set(mood.streak);
+      // Spread over the whole window the sheets would wash the scene out: thinner there.
+      if (deep) sheet.material.color.multiplyScalar(.5);
     }
     for (let i=0;i<clouds.length;i++) {
       const mesh=clouds[i];
@@ -1194,7 +1404,7 @@ function build(renderer, canvas, host) {
       if(!mesh.visible)continue;
       const u = mesh.userData; u.y = (u.y + u.speed * dt * mood.speed * (1 + warp * 4)) % 1;
       const wide = 1 - u.z / 900;
-      mesh.position.set(u.x * PW * .7 * wide, (1 - u.y * 2) * PH * 1.1 * wide, u.z); mesh.scale.set(u.size, u.size * 1.5, 1);
+      mesh.position.set(u.x * (deep ? reach.x * .95 : PW * .7) * wide, (1 - u.y * 2) * PH * 1.1 * wide, u.z); mesh.scale.set(u.size, u.size * 1.5, 1);
       mesh.material.color.set(mood.rim); mesh.material.opacity = u.shade;
     }
     for (let i = effects.length - 1; i >= 0; i--) {
@@ -1207,7 +1417,14 @@ function build(renderer, canvas, host) {
   function frame(state) {
     if (!api.active) return;
     if (!resize(state.width, state.height)) return;
-    if (!running) { pad.visible = false; running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; renderer.setClearColor(0x05060b,1); document.body.classList.add('stage-3d'); last = 0; }
+    if (!running) {
+      pad.visible = false; running = true; flightClock = performance.now(); paceAt = 0; showcaseShip = null; launchAt = 0; depth.visible = true; canvas.style.zIndex = '1'; renderer.setClearColor(0x05060b,1); document.body.classList.add('stage-3d'); last = 0;
+      // The view is chosen now that a flight is on: the desktop depth camera, or the flat one.
+      dirty = true; resize(state.width, state.height);
+      // Normally done in the hub or behind the launch (prepare). This is the last moment before play.
+      if (!warmed) warm();
+    }
+    if (warmWanted) warm();
     show(); tick++; lastFrame = performance.now();
     const lvl = state.level || state.stage;
     if (state.stage !== stage || lvl !== level) {
@@ -1225,6 +1442,7 @@ function build(renderer, canvas, host) {
     if (wall && lastFrame - flightClock > (COARSE?800:400)) watchPace(wall);
     if(!api.active)return;
 
+    if (dress) dress.shadows.begin();
     // Player
     const p = state.player;
     if (p) {
@@ -1246,8 +1464,10 @@ function build(renderer, canvas, host) {
         playerShip.visible=state.teleport<.54;
       }
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
+      if (playerShip.visible) shadow(cx, cy, fit.bodyW, fit.bodyH, lift);
       if (Number.isFinite(p.hp) && pilot.hp !== null) {
-        if (p.hp < pilot.hp) { shake = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
+        // The depth camera's kick is full only for a heavy hit (8% of the hull or more).
+        if (p.hp < pilot.hp) { kickSize = pilot.hp - p.hp >= Math.max(2, (p.maxHP || 20) * .08) ? 1 : .4; kickSide = cx < PW / 2 ? 1 : -1; shake = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
         if (p.hp > pilot.hp) ring(gx(cx), gy(cy), 20, 110, 0x6fffae, .6);
       }
       const power = aura(shield, pilot, p.hp, state.immuneSeconds>0||state.buffs?.shield > 0, dt);
@@ -1295,6 +1515,7 @@ function build(renderer, canvas, host) {
       const lift=ally.extract?ally.extract.progress**3*40:0;
       wingShip.position.set(gx(acx),gy(acy),lift);
       wingShip.scale.set(fit.width,fit.height,fit.bodyW*.14);
+      shadow(acx,acy,fit.bodyW,fit.bodyH,lift);
       const power=aura(wingShield,wingAura,ally.hp,ally.immuneSeconds>0||ally.buffs?.shield>0,dt);
       aimShip(wingShip,record,wingTint,Math.max(ally.hurt?.45:0,Math.max(0,power-.9)*.6));
       wingShield.position.copy(wingShip.position);wingShield.scale.setScalar(ally.width*.78);
@@ -1307,9 +1528,10 @@ function build(renderer, canvas, host) {
         u.core.value.set(heat);u.tint.value.set(color);u.clock.value=clock;u.power.value=.75+.1*Math.sin(clock*50+2);
         wingBeam.position.set(gx(ally.beam.x),gy(from-height/2),2);wingBeam.scale.set(ally.beam.width*2.6,height,1);
       }
+      if(dress){const fin=dress.wingFin;fin.visible=deep&&wingBeam.visible;if(fin.visible){fin.position.copy(wingBeam.position);fin.scale.set(ally.beam.width*1.5,wingBeam.scale.y,1);}}
       wingTractor.visible=Boolean(ally.extract);
       if(ally.extract){wingTractor.position.set(gx(acx),gy(acy)+PH*.5,-2);wingTractor.scale.set(ally.width*(1.4-ally.extract.progress*.6),PH,1);}
-    }else{wingShield.visible=wingBeam.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;}
+    }else{wingShield.visible=wingBeam.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;if(dress)dress.wingFin.visible=false;}
 
     // Enemies, shots and pickups
     for(const batch of shotBatches)batch.begin();
@@ -1369,6 +1591,10 @@ function build(renderer, canvas, host) {
       beamGlow.material.color.set(color); beamGlow.position.set(gx(state.beam.x), gy(from), 3); beamGlow.scale.setScalar(state.beam.width * 4);
       for (const r of enemies.values()) if (Math.abs(r.cx - state.beam.x) < state.beam.width / 2 + r.size / 2 && r.cy < p.y && random() < .5) spark(gx(r.cx) + (random() - .5) * 10, gy(r.cy + r.size * .4), 4, (random() - .5) * 240, -random() * 160, 40, .3, 8, heat, 1);
     } else beam.visible = beamGlow.visible = false;
+    if (dress) {
+      const fin = dress.beamFin; fin.visible = deep && beam.visible;
+      if (fin.visible) { fin.position.copy(beam.position); fin.scale.set(state.beam.width * 1.5, beam.scale.y, 1); }
+    }
     // Loot shards
     // Shards glow and glint; a collected shard bursts into a cyan sparkle.
     sync(state.shards,loot,()=>({cx:0,cy:0,tint:0x50faff,spin:random()*6}), (r,c)=>{
@@ -1479,6 +1705,8 @@ function build(renderer, canvas, host) {
       const veiled = !!b.cloaked && !b.decoys;
       bossShip.visible = !collapsed && !veiled;
       bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
+      // Decoys get the same shadow as the hull: nothing tells the real one apart.
+      if (bossShip.visible) { shadow(cx, cy, b.width, b.height, 24); if (b.decoys) for (const d of b.decoys) shadow(d.x + d.width / 2, d.y + d.height / 2, d.width, d.height, 24); }
       if(!collapsed){
         const record=(state.encounter&&encounterHull(b.kind))||sprite('/Sprites/'+art,512);
         const fit = fitHull(record, b.width, b.height, false);
@@ -1513,6 +1741,7 @@ function build(renderer, canvas, host) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
       ring(x, y, 40, 520, 0xffd9a0, .9); spray(x, y, 80, 420, 0xffb65c, 10, 1); shards(x, y, 160, 0x4a5a4a, 12);
+      deckFlash(x, y, 240, 0xffd9a0);
       bossState = null; bossShip.visible = bossGlow.visible = bossBar.group.visible = false;
     }
     if(!b){
@@ -1522,12 +1751,14 @@ function build(renderer, canvas, host) {
         const fit=fitHull(record,intro.width,intro.height,false),near=1+intro.lift/520;
         bossShip.visible=bossGlow.visible=true;
         bossShip.position.set(gx(intro.x),gy(intro.y),intro.lift);bossShip.scale.set(fit.width*near,fit.height*near,24);
+        shadow(intro.x,intro.y,intro.width*near,intro.height*near,intro.lift);
         bossShip.rotation.set(-.22,calm?0:intro.bank*.55,Math.PI);
         aimShip(bossShip,record,rimColor,intro.flash*.5);
         bossGlow.material.color.set(intro.major?0xff61dc:0xff8a3a);bossGlow.position.set(gx(intro.x),gy(intro.y),intro.lift-14);bossGlow.scale.set(intro.width*2.2*near,intro.height*2.4*near,1);
       }else if(!bossState&&bossShip.visible)bossShip.visible=bossGlow.visible=false;
     }
     fx.frame(state,{clock,now:lastFrame,calm,intro});
+    if (dress) dress.shadows.finish();
 
     // Hazards
     const singular=b?.kind==='graviton';
@@ -1546,7 +1777,10 @@ function build(renderer, canvas, host) {
       burnWall.position.set(gx((state.burnX + PW) / 2), 0, -1); burnWall.scale.set(PW - state.burnX, PH, 1);
     } else burnWall.visible = false;
 
-    poseCamera(dt,state.focus,state);
+    if (deep) {
+      poseDepth(dt, state.focus, state, calm, !!(b && b.dying === undefined) || !!intro);
+      dress.update(dt, stage, calm, STAGES[Math.max(0, Math.min(6, stage))].speed, saver || reducedLayers || scale < .8);
+    } else poseCamera(dt,state.focus,state);
     approachGlobe(state.approach,gx,gy,reduced.matches);
     placeBackdrop(core);
     present(stage);
@@ -1561,6 +1795,8 @@ function build(renderer, canvas, host) {
       ring(x, y, 20, 320, 0xffb070, .8); spray(x, y, 60, 380, 0xff9a4a, 9, .9); shards(x, y, 90, 0x55606e, 9);
     }
     running = false;
+    wantDeep = false; if (deep) setView(false);
+    if (dress) dress.shadows.begin();
     if(!loop && api.active)loop=requestAnimationFrame(idleLoop);
     pilot.seen = false; pilot.hp = null; stage = 0; document.body.classList.remove('stage-3d'); renderer.setClearColor(0x000000,0);
     clear(enemies, enemyLeave); shots.clear();hostile.clear();for(const batch of shotBatches)batch.begin();
@@ -1593,6 +1829,7 @@ function build(renderer, canvas, host) {
       loop=requestAnimationFrame(idleLoop);return;
     }
     lastShowcase=now;
+    if(warmWanted)warm();
     const busy = effects.length > 0 || P.life.some(v => v > 0);
     if (!showcaseShip) { playerShip.visible = false; pad.visible = false; engines.forEach(m => { m.visible = false; }); }
     if (!showcaseShip && !busy) { canvas.style.display = 'none'; return; }
@@ -1661,48 +1898,122 @@ function build(renderer, canvas, host) {
     loop = requestAnimationFrame(idleLoop);
   }
   document.addEventListener('visibilitychange', () => { last = paceAt = 0; if (!document.hidden && !loop && (showcaseShip || effects.length)) loop = requestAnimationFrame(idleLoop); });
-  // Three r160 defers uniform and attribute discovery to first draw even
-  // after compile(). Finish linked desktop programs in bounded idle slices.
-  // Drivers with synchronous linking may block for a single program, so
-  // request just one per idle callback on those. Never gate launch on this.
-  function preparePrograms(programs){
-    if(!programs.length||typeof requestIdleCallback!=='function')return;
-    const until=performance.now()+3500;
-    const parallel=renderer.extensions.has('KHR_parallel_shader_compile');
-    const run=deadline=>{
-      if(!api.active||running||document.hidden||document.body.classList.contains('planet-active')||performance.now()>until)return;
-      const before=performance.now();
-      let count=programs.length;
-      while(count-->0&&programs.length&&deadline.timeRemaining()>2&&performance.now()-before<3){
-        const program=programs.shift();
-        if(!program.program||typeof program.isReady!=='function')continue;
-        try{
-          if(!program.isReady()){programs.push(program);continue;}
-          program.getUniforms?.();
-          program.getAttributes?.();
-          if(!parallel)break;
-        }catch{/* Leave unsupported variants to Three's normal draw path. */}
-      }
-      if(programs.length)requestIdleCallback(run);
-    };
-    requestIdleCallback(run);
+  // ---------- stage setup: nothing is built, compiled or uploaded once play starts ----------
+  // Three compiles a program, uploads a texture and builds a geometry's buffers the first time each
+  // is drawn. Left alone that is the first rock, the first pickup, the first stagger of a fight.
+  // So before play every pool is filled and every object is drawn once, hidden, in each form a frame
+  // uses: straight to the canvas, and (High and Ultra) into the optics pass's linear target with the
+  // environment probe lit, which are different programs. The frame gate watches counters() for anything
+  // that still slips through.
+  const POOL = { ships: 48, rocks: 40, lavas: 10, glows: 64, bolts: 24, rings: 40, waves: 20, blasts: 96, chips: 96 };
+  const pools = { ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips };
+  const warmMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let warmed = false, warmWanted = false, warmRun = null, warmTarget = null;
+  const warmWaiters = [];
+  // Every hostile hull a wave or a boss's drones can bring, from the rules' own stage table.
+  const HOSTILES = (() => {
+    const names = new Set(['enemyRed1.png', 'enemyRed2.png', 'enemyBlack1.png']);
+    try { for (let n = 1; n <= 28; n++) for (const [asset] of stageAt(n).pool || []) if (asset.startsWith('enemy')) names.add(asset); } catch { /* the three above still load */ }
+    return [...names];
+  })();
+  function preload(image) {
+    const list = [blast];
+    for (const kind of Object.keys(POWERUP_ART)) list.push(sprite(POWERUP_ART[kind], 128));
+    for (const asset of HOSTILES) list.push(sprite('/Sprites/' + asset, 256));
+    for (const n of [3, 4, 5]) list.push(stageStill(n));
+    for (const kind of Object.keys(SENTINELS)) encounterHull(kind);
+    if (image) list.push(sprite(image, 512));
+    return list;
   }
-  function warmShaders() {
-    if (!api.active || running) return;
-    // A desktop entering the adaptive warp tier needs a second backdrop
-    // program. Include it and the instanced variants before the first volley.
-    const floor=new THREE.Mesh(haze.geometry,haze.material);
-    world.add(floor);
-    if(!COARSE)for(const batch of shotBatches)batch.reserve();
-    const lent = [ships, rocks, lavas, glows, bolts, rings, waves, blasts, chips].map(p => [p, p.take()]);
-    const hidden = [];
-    scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
-    for (const o of hidden) o.visible = false;
-    for (const [p, m] of lent) p.give(m);
-    world.remove(floor);
-    if(!COARSE)preparePrograms(renderer.info.programs?.slice()||[]);
+  function stock() {
+    for (const key in POOL) pools[key].fill(POOL[key]);
+    for (const batch of allBatches) batch.reserve(COARSE ? 1 : 2);
   }
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(warmShaders, { timeout: 4000 }); else setTimeout(warmShaders, 1500);
+  function offscreen() { return warmTarget ??= new THREE.WebGLRenderTarget(64, 64, { type: optics.capable ? THREE.HalfFloatType : THREE.UnsignedByteType }); }
+  function everything(run) {
+    const hidden = [], culled = [], empty = [];
+    scene.traverse(o => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+      if (o.isInstancedMesh && !o.count) { empty.push(o); o.count = 1; }
+    });
+    try { run(); } finally {
+      for (const o of hidden) o.visible = false;
+      for (const o of culled) o.frustumCulled = true;
+      for (const o of empty) o.count = 0;
+    }
+  }
+  function forms(run) {
+    const environment = scene.environment, coated = enabled.value;
+    try {
+      if (lit()) { scene.environment = probe; enabled.value = 1; renderer.setRenderTarget(offscreen()); run(); }
+      // The direct form touches one pixel of the canvas; the frame that follows redraws all of it.
+      scene.environment = null; enabled.value = 0; renderer.setRenderTarget(null);
+      renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); run();
+    } finally {
+      renderer.setScissorTest(false); renderer.setRenderTarget(null);
+      scene.environment = environment; enabled.value = coated;
+    }
+  }
+  // Pictures that have arrived since the last pass: their textures and sculpted hulls go to the GPU
+  // off screen. After setup this runs for a late download only.
+  function warmRecords() {
+    let group = null;
+    for (const record of sprites.values()) {
+      if (!record.ready || record.warm) continue;
+      record.warm = true;
+      try { renderer.initTexture(record.texture); } catch { /* uploaded at first use instead */ }
+      if (record.hull) { group ??= new THREE.Group(); const mesh = new THREE.Mesh(record.hull, warmMaterial); mesh.frustumCulled = false; group.add(mesh); }
+    }
+    if (!group) return;
+    try { renderer.setRenderTarget(offscreen()); renderer.render(group, camera); } catch { /* built at first use instead */ }
+    finally { renderer.setRenderTarget(null); }
+  }
+  function warm() {
+    warmWanted = false;
+    if (api.active) try {
+      stock();
+      // Backdrops a later stage switches to.
+      bakeNebula();
+      if (!skyMap) { skyMap = new THREE.CanvasTexture(sky(3)); skyMap.colorSpace = THREE.SRGBColorSpace; skyLevel = 3; }
+      try { renderer.initTexture(skyMap); } catch { /* uploaded at first use instead */ }
+      warmRecords();
+      // One mesh for every geometry a pooled object can be handed later.
+      const shapes = new THREE.Group();
+      for (const geometry of [...rockShapes, lavaGeometry, quad, flatHull]) shapes.add(new THREE.Mesh(geometry, warmMaterial));
+      shapes.add(new THREE.Mesh(haze.geometry, haze.material), new THREE.Mesh(reliefPlane, backMaterial));
+      world.add(shapes);
+      try { everything(() => forms(() => renderer.render(scene, camera))); } finally { world.remove(shapes); }
+      warmed = true;
+    } catch (error) { warmed = true; console.warn('Stage warm-up incomplete', error); }
+    for (const done of warmWaiters.splice(0)) done();
+  }
+  async function fullWarm() {
+    if (!warmed) {
+      // Start every program compiling without waiting on any, then draw once they have linked:
+      // the draw then costs uploads, not a compile on the main thread while the hub is on screen.
+      try { stock(); everything(() => forms(() => renderer.compile(scene, camera))); } catch { /* the draw compiles them */ }
+      const until = performance.now() + 1500;
+      while (performance.now() < until && renderer.info.programs?.some(p => typeof p.isReady === 'function' && !p.isReady())) await sleep(40);
+    }
+    if (warmed && !warmWanted) return;
+    // The draw runs inside the next frame, so the canvas is never left showing the warm-up.
+    await new Promise(resolve => {
+      warmWaiters.push(resolve); warmWanted = true;
+      if (!running && !loop) loop = requestAnimationFrame(idleLoop);
+      setTimeout(resolve, 600);
+    });
+  }
+  // Called in the hub's idle time and again behind the launch, with the pilot's ship. Resolves when the
+  // stage can start without building anything (or after a bounded wait on a slow download).
+  async function prepare(image) {
+    if (!api.active) return;
+    const wanted = preload(image);
+    await Promise.race([Promise.all(wanted.map(record => record.done)), sleep(2500)]);
+    if (!api.active || (warmed && !warmWanted)) return;
+    await (warmRun ??= fullWarm().finally(() => { warmRun = null; }));
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { if (!running) void prepare(); }, { timeout: 4000 }); else setTimeout(() => { if (!running) void prepare(); }, 1500);
   return api;
 }

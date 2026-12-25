@@ -15,6 +15,7 @@
   <link rel="apple-touch-icon" href="/icons/abyss-180.png" />
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/src/instruments.css" />
+  <link rel="stylesheet" href="/src/flight-depth.css" />
   <link rel="stylesheet" href="/src/ship-reveal.css" />
   <link rel="stylesheet" href="/src/deck-kit.css" />
   <link rel="stylesheet" href="/src/ui-kit/fonts/fonts.css" />
@@ -129,7 +130,7 @@
       <canvas id="contacts" width="480" height="396" aria-label="Local hulls, hostiles and shards"></canvas>
       <div class="scan-data"><span>Eliminations</span><b id="hud-kills">0</b><span>Shots fired</span><b id="hud-shots">0</b></div>
     </aside>
-    <div id="helm-keys"><kbd>W A S D</kbd> Steer <kbd>Esc</kbd> Menu</div>
+    <div id="helm-keys"><kbd>W A S D</kbd> Steer <kbd>Esc</kbd> Menu <button type="button" id="flight-fullscreen" data-fullscreen aria-pressed="false" hidden><span data-icon="fullscreen" data-icon-size="14"></span><span data-fullscreen-label>Fullscreen</span></button></div>
     <div id="wing-panel" hidden><span id="wing-label" role="status"></span><button id="wing-join" hidden>Join queue</button><button id="wing-solo" hidden>Stay solo</button></div>
   </section>
   <div id="hud-toasts" aria-live="polite"></div>
@@ -243,7 +244,11 @@
       <div class="ak-field"><span class="ak-field__label" id="set-quality">Graphics</span><select class="ak-select" data-setting="quality" aria-labelledby="set-quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="saver">Battery saver</option></select>
         <p class="ak-field__note" id="quality-note">Applies to the hub, flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more power.</p></div>
       <div class="ak-field"><span class="ak-field__label" id="set-motion">Motion</span><select class="ak-select" data-setting="motion" aria-labelledby="set-motion"><option value="system">Follow system</option><option value="reduce">Reduced</option><option value="full">Full</option></select>
-        <p class="ak-field__note">Reduced holds the hub still and shortens menu transitions. Flight follows the system setting.</p></div>
+        <p class="ak-field__note">Reduced holds the hub still and shortens menu transitions. Flight follows the system setting; Reduced also holds the desktop flight camera still.</p></div>
+      <div class="ak-field" id="view-row" hidden><span class="ak-field__label" id="set-view">Flight view</span><select class="ak-select" data-setting="view" aria-labelledby="set-view"><option value="depth">Depth camera</option><option value="classic">Classic top-down</option></select>
+        <p class="ak-field__note">Desktop only. Depth camera tilts the view and fills the window with the scene around the lane; Classic top-down is the flat camera. The rules, the field and aiming are the same in both.</p></div>
+      <div class="ak-field" id="fullscreen-row" data-fullscreen-host hidden><span class="ak-field__label" id="set-fullscreen"><span data-icon="fullscreen" data-icon-size="20"></span>Fullscreen</span><button type="button" class="ak-btn ak-btn--sm" data-fullscreen aria-pressed="false" aria-labelledby="set-fullscreen"><span data-fullscreen-label>Fullscreen</span></button>
+        <p class="ak-field__note">F11 does the same in most browsers.</p></div>
       <div class="ak-field" id="account-row"><span class="ak-field__label"><span data-icon="sign-in" data-icon-size="20"></span>Account</span><span class="hub-account-actions"><a id="sp-bundles" class="ak-btn ak-btn--sm ak-btn--quiet" href="https://www.sheethole.net/pay.html">SP bundles ↗</a><button id="ship-logout" class="ak-btn ak-btn--sm" type="button" hidden>Sign out</button></span></div>
       <section id="home-screen" hidden aria-label="Home screen">
         <small id="install-note" class="ak-field__note"></small>

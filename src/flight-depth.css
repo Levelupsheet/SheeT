@@ -1,0 +1,60 @@
+/* Desktop depth view (directive J-1, J-6). Applies only while body.flight-depth is set, which
+   src/render3d.js does for a desktop-class window flying the 3D stage with the "Depth camera"
+   view. The lane's edges on screen arrive as --lane-l and --lane-r (CSS pixels from the left of
+   the window): the instrument clusters stand in the space to either side, never over the field.
+   Phones, tablets and the Classic view never get the class, so nothing here reaches them. */
+body.flight-depth{
+ --lane-gap:clamp(14px,1.7vw,34px);
+ --side-l:calc(var(--lane-l,30vw) - var(--lane-gap));
+ --side-r:calc(100vw - var(--lane-r,70vw) - var(--lane-gap));
+ --cluster-top:clamp(24px,calc(18vh - 76px),150px)
+}
+/* Left cluster: the ship's instruments, turned a little toward the lane like a cockpit panel. */
+body.flight-depth #hud{
+ left:auto;right:calc(100vw - var(--side-l));top:var(--cluster-top);
+ width:min(clamp(220px,19vw,304px),calc(var(--side-l) - 12px))
+}
+body.flight-depth #hud>:is(.hud-top,.hud-bars,.hud-row3,#wing-panel){transform:perspective(1100px) rotateY(7deg);transform-origin:100% 50%}
+body.flight-depth .hud-top,body.flight-depth .hud-bar,body.flight-depth #flight-scan{
+ background:var(--ak-glass,rgba(9,15,29,.86));border-color:var(--ak-hairline,#76d9f466);
+ box-shadow:inset 0 1px 0 #aee7ff24,inset 0 -1px 0 #0008,0 10px 30px #0007
+}
+body.flight-depth .console-heading{font-family:var(--ak-font-ui,system-ui);color:var(--ak-ice,#bdebf0)}
+body.flight-depth .hud-cell strong,body.flight-depth .hud-timer strong,body.flight-depth .hud-bar strong,body.flight-depth .scan-data b{font-family:var(--ak-font-display,system-ui)}
+/* Right cluster: the scanner. */
+body.flight-depth #flight-scan{
+ right:auto;left:calc(100vw - var(--side-r));top:var(--cluster-top);
+ width:min(clamp(200px,17vw,264px),calc(var(--side-r) - 12px));
+ transform:perspective(1100px) rotateY(-7deg);transform-origin:0 50%
+}
+/* The objective and boss bar sit in the band the camera keeps clear above the field's far edge. */
+body.flight-depth .hud-quota{top:10px;width:min(calc(var(--lane-r,70vw) - var(--lane-l,30vw) - 24px),560px);padding:9px 22px;gap:7px 14px}
+body.flight-depth .boss-plate{top:104px}
+/* Everything else that used to float over the middle moves to a side. */
+body.flight-depth #helm-keys{left:auto;right:calc(100vw - var(--side-l));bottom:22px}
+body.flight-depth #dock{right:auto;left:calc(100vw - var(--side-r));bottom:16px;width:min(clamp(208px,19vw,300px),calc(var(--side-r) - 12px))}
+body.flight-depth #cache-controls{right:auto;left:0}
+body.flight-depth #hud-toasts{left:calc(100vw - var(--side-r));transform:none;top:auto;bottom:186px;justify-items:start;width:min(300px,calc(var(--side-r) - 12px))}
+body.flight-depth #hud-toasts .hud-toast{justify-items:start}
+body.flight-depth #hud-extract{left:auto;right:calc(100vw - var(--side-l) + 24px);bottom:74px;transform:none}
+body.flight-depth .flight-tip{left:auto;right:calc(100vw - var(--side-l));top:auto;bottom:226px;transform:none;max-width:min(300px,calc(var(--side-l) - 12px))}
+body.flight-depth #hud-banner[data-tone=reward]:not([hidden]){left:auto;right:calc(100vw - var(--side-l));top:auto;bottom:108px;width:min(300px,calc(var(--side-l) - 12px));max-width:none}
+/* The wormhole's label stands beside the lane on the portal's side (--side is 28% or 72%). */
+body.flight-depth .race-gate:not(.danger):not([hidden]){top:auto;bottom:calc(152px + 150px);transform:none;max-width:min(236px,calc(var(--side-r) - 12px))}
+body.flight-depth .race-gate:not(.danger):not([hidden])[style*="28%"]{left:auto;right:calc(100vw - var(--side-l));bottom:calc(74px + 150px)}
+body.flight-depth .race-gate:not(.danger):not([hidden])[style*="72%"]{left:calc(100vw - var(--side-r))}
+/* The landing prompt keeps to the left of the lane. */
+@media(min-aspect-ratio:1/1){
+ body.flight-depth .planet-route:not(.orbit-only){left:auto;right:calc(100vw - var(--side-l));top:auto;bottom:210px;transform:none;width:min(360px,calc(var(--side-l) - 12px))}
+}
+/* Fullscreen: a small button beside the key hints. */
+#flight-fullscreen{display:none}
+@media(min-width:960px) and (min-height:555px) and (pointer:fine){
+ #flight-fullscreen:not([hidden]){
+  display:inline-flex;align-items:center;gap:7px;margin-left:8px;padding:5px 9px;pointer-events:auto;cursor:pointer;
+  background:#050e19bf;border:1px solid #c9f4ff52;border-radius:4px;color:#d5efff;font:650 10px/1 system-ui;letter-spacing:.11em;text-transform:uppercase
+ }
+ #flight-fullscreen:hover{background:#1e4661}
+ #flight-fullscreen:focus-visible{outline:2px solid #fff;outline-offset:2px}
+ #flight-fullscreen svg{width:14px;height:14px}
+}

@@ -9,6 +9,7 @@ import {loadShipImage} from './ship-image.js';
 import {startFlight,flightActive} from './flight.js';
 import * as audio from './audio.js';
 import {updateBackground} from './levels.js';
+import {stage3d} from './render3d.js';
 
 const startButton=document.getElementById('startButton');
 const status=()=>document.getElementById('ship-account-status');
@@ -21,7 +22,11 @@ startButton.addEventListener('click',async()=>{
   if(!getGuestShip()&&!authorityPreviewAllowed()){status().textContent='Live flights unavailable. Refresh and sign in again.';return;}
   const ship=getSelectedShip();
   if(!ship){status().textContent='Confirm a ship first.';return;}
+  // Behind the hub, before the cut: the stage finishes loading and drawing what the flight will
+  // use (pools, hulls, pickups, shaders), so none of it is first built during play.
+  const staged=stage3d.prepare(ship.image).catch(()=>{});
   await loadShipImage(new Image(),ship.image);
+  await staged;
   const recovered=(!getGuestShip()||cloudGuest())?(await recoverRace()??await recoverVisit(startButton.dataset.fresh==='true')):null;
   if(!document.hidden)await startFlight(startButton.dataset.fresh==='true',recovered);
  }catch(error){

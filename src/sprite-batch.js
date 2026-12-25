@@ -30,5 +30,6 @@ export function spriteBatch(parent,quad,material,order,capacity=128){
    }
   }
  }
- return {begin,add,finish,reserve(){if(!pages.length)allocate();}};
+ // reserve(n): build n pages ahead of play. size(): pages built so far (a rise in play is a new buffer).
+ return {begin,add,finish,reserve(n=1){while(pages.length<n)allocate();},size:()=>pages.length,pages};
 }

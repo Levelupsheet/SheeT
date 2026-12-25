@@ -6,6 +6,8 @@ import {stage3d} from './render3d.js';
 import {hubStage} from './hub-scene.js';
 import {playClick} from './audio.js';
 import {hydrate} from './ui-kit/kit.js';
+import {DESKTOP_QUERY} from './flight-view.js';
+import {fullscreenButtons} from './fullscreen.js';
 
 const $=id=>document.getElementById(id);
 export function openSheet(id){
@@ -31,13 +33,18 @@ function hapticSupport(){
  toggle.closest('.ak-field').hidden=!available;
 }
 const controls=[...document.querySelectorAll('[data-setting]')];
+// The flight view is a desktop choice: the row is shown where the desktop layout is.
+const desktopLayout=matchMedia(DESKTOP_QUERY);
 function paint(){
  for(const input of controls){const key=input.dataset.setting;if(input.type==='checkbox')input.checked=Boolean(settings[key]);else input.value=String(settings[key]);}
+ const view=$('view-row');if(view)view.hidden=!desktopLayout.matches||!stage3d.active;
+ const full=$('fullscreen-row');if(full&&!desktopLayout.matches)full.hidden=true;
  hydrate($('settingsSheet'));
 }
 for(const input of controls)input.addEventListener(input.type==='range'?'input':'change',()=>{
  const key=input.dataset.setting;updateSettings({[key]:input.type==='checkbox'?input.checked:input.type==='range'?Number(input.value):input.value});playClick();if(key==='haptics'&&input.checked)haptic([35,45,65]);
 });
+fullscreenButtons();
 paint();
 // On an iPhone or iPad the ring switch also silences the page; say so where the volume is.
 {const note=$('silent-note');if(note)note.hidden=!/iPad|iPhone|iPod/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}

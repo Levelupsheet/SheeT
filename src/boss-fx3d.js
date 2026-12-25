@@ -228,7 +228,8 @@ export function bossFx3d(THREE,world,quad,env){
   // --- the eclipse: the field dims, a lit circle stays on the ship, and marks draw over it
   if(night&&state.player){
    const p=state.player,k=clamp(Math.min((tick-night.from)/16,(night.until-tick)/16),0,1);
-   const fw=WIDTH*s*3,fh=HEIGHT*2.4;
+   // The desktop depth view shows more than the field: the dimming covers all of it.
+   const seen=env.cover?.(),fw=Math.max(WIDTH*s*3,seen?.[0]||0),fh=Math.max(HEIGHT*2.4,seen?.[1]||0);
    dark.visible=true;dark.position.set(0,0,12);dark.scale.set(fw,fh,1);
    const u=dark.material.uniforms;
    u.centre.value.set(.5+gx(p.x+p.width/2)/fw,.5+gy(p.y+p.height/2)/fh);

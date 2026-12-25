@@ -13,7 +13,7 @@ const TOUCH_LIFT=120;
 
 export function createControls({canvas,fireButton,extractButton,onExtractHold,onPause,onDisconnect,blocked=()=>false}){
  const keys=new Set(),off=[followViewport(stage3d.refitViewport)];
- let mouse=null,target=null,pointer=null,fire=false,assistTimer=0,extract=false,owner=null,holdStart=0,holdTimer=0,holdFrame=0;
+ let mouse=null,rest=null,target=null,pointer=null,fire=false,assistTimer=0,extract=false,owner=null,holdStart=0,holdTimer=0,holdFrame=0;
  const triggers=new Set();
  const controller=()=>{
   try{return Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected!==false);}
@@ -31,6 +31,9 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
  function aim(event){
   const p=toWorld(event),lift=event.pointerType==='touch'||event.pointerType==='pen'?TOUCH_LIFT:0;
   target={x:Math.max(0,Math.min(WIDTH,p.x)),y:Math.max(0,Math.min(HEIGHT,p.y-lift))};
+  // The desktop depth camera follows the ship, so a cursor at rest is mapped again at each
+  // input sample: the ship settles under the cursor, not where the cursor pointed a moment ago.
+  rest=event.pointerType==='mouse'&&stage3d.view()==='depth'?{clientX:event.clientX,clientY:event.clientY,pointerType:'mouse'}:null;
  }
  function swallow(e){e.preventDefault();e.stopImmediatePropagation();}
  listen(window,'keydown',e=>{
@@ -112,6 +115,7 @@ export function createControls({canvas,fireButton,extractButton,onExtractHold,on
    if(inactive())return {dx:0,dy:0,fire:false};
    // Project only the latest high-frequency mouse event at each input sample.
    if(mouse){aim(mouse);mouse=null;}
+   else if(rest&&target)aim(rest);
    let dx=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
    let dy=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW'));
    let aimAt=target;
