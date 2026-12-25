@@ -34,6 +34,10 @@ const login=document.getElementById('ship-login');
 const logout=document.getElementById('ship-logout');
 let guest=false,guestShip=null;
 export const getGuestShip=()=>guest&&!signedIn?guestShip:null;
+// The hub reads one description of the account and the ship in hand (hubFacts) and is told when it
+// may have changed. Presentation only: nothing below is sent anywhere or decides an outcome.
+let factionBoard=null,factionMine=null,profileLoaded=false;
+const tell=()=>{try{document.dispatchEvent?.(new Event('abyss:hub'));}catch{}};
 let encounters=false,signedIn=false,bank=0,warps=null,warpPrice=30,chargers=null,chargerPrice=15;
 export const WARP_CAP=3;
 const repairButton=document.getElementById('repair');
@@ -155,7 +159,8 @@ function paintHull(){
   quick.textContent=bank<h.cost?'Repair · '+h.cost+' ◆ · need '+(h.cost-bank)+' more':'Repair hull · '+h.cost+' ◆';
  }
  const state=h.destroyed?'Destroyed':h.chrono?'Time dilation active':h.disabled?'Disabled':damage?'Damaged':'Ready';
- const chip=document.getElementById('holo-chip');if(chip)chip.textContent=claimedShip.rarity+' · Hull #'+claimedShip.shipNum+' · '+state;
+ // The rarity and the hull number are on the nameplate; this chip only says what needs attention.
+ const chip=document.getElementById('holo-chip');if(chip)chip.textContent=state==='Ready'?'':state;
  document.getElementById('condition').textContent='#'+claimedShip.shipNum+' · '+claimedShip.rarity+' · Lv '+h.level+' · '+bank.toLocaleString()+' ◆';
  document.getElementById('repair-info').textContent='Hull '+armor+'/'+maxArmor+' · '+(h.repairs||0)+' previous repairs. '+(damage?(bank<h.cost?'Need '+(h.cost-bank)+' more shards.':'Repair restores this hull only. Each repair increases its next price.'):'Hull fully restored.');
  repairButton.hidden=!damage;
@@ -221,16 +226,10 @@ function retryRollSoon(){
   rollRetries++;void respinShip();
  },ROLL_RETRY[rollRetries]);
 }
-function odds(){
- const eligible=rarities.filter(r=>ownedShips.filter(s=>s.color===r.color).length<3);
- const boost={red:4,green:4,blue:6,orange:4,purple:3};
- const chance=fn=>{
-  const total=eligible.reduce((n,r)=>n+fn(r),0);
-  const rare=eligible.reduce((n,r)=>n+(['blue','orange','purple'].includes(r.color)?fn(r):0),0);
-  return total?(100*rare/total).toFixed(1)+'%':'0%';
- };
- return 'Rare or better · Free '+chance(r=>r.weight)+' / Boosted '+chance(r=>boost[r.color])+'.';
-}
+// No percentages on the way into a roll: the one Drop rates card is in the field guide.
+const odds=()=>'Drop rates are in the field guide.';
+// The weights the server draws with, for that card.
+export const rollWeights=()=>({free:{...FREE_ROLL},boosted:{...BOOSTED_ROLL}});
 function manageShip(){
  if(!claimedShip||saving||fleet.open)return;
  const roll=document.getElementById('fleet-roll');
@@ -241,7 +240,8 @@ function manageShip(){
   const reason=respinRequest?rollWaiting():
    !rerollsEnabled?'Boosted rolls unavailable. '+rollWhy():ownedCount>3?'Legacy hangar exceeds the limit.':
    pointsBalance!==null&&pointsBalance<50?'Earn '+(50-pointsBalance)+' more SP for a boosted roll.':'';
-  note.textContent=[balance,reason,odds()].filter(Boolean).join(' · ');
+  // No odds here: the one Drop rates card is in the field guide.
+  note.textContent=[balance,reason].filter(Boolean).join(' · ');
   roll.setAttribute('aria-describedby','roll-odds');
  }
  // With one hull and a saved roll there is nothing to choose: say what is waiting.
@@ -332,9 +332,10 @@ function lockConfirmed(){
  if(pick){
   pick.hidden=!signedIn;
   const name=pick.querySelector?.('b');
-  if(name)name.textContent=ownedCount>1?'Choose ship · '+ownedCount+' owned':'Manage ship';
+  if(name)name.textContent=ownedCount>1?ownedCount+' owned':'Manage';
  }
  claimButton.style.display='none';startButton.style.display=wreck?'none':'inline-block';
+ tell();
 }
 const findShip=ship=>ships.find(s=>s.shipNum===ship?.shipNum&&s.color===ship?.color);
 async function shipAction(action,ship,requestId){
@@ -399,6 +400,7 @@ function determineResult(finalShip) {
   claimButton.style.display = 'inline-block';
   selectedShip = finalShip;
   slot.innerHTML = `<img src="${finalShip.image}" style="width:80px;height:auto;">`;
+  tell();
 }
 
 function queueAccess(available,signedIn){
@@ -426,7 +428,7 @@ function guestHangar(data={}){
  login.hidden=false;logout.hidden=true;
  for(const id of ['progression','sheet-points','previousClaimsBox','warp-shop','roll-availability'])document.getElementById(id).hidden=true;
  document.getElementById('guest-note').hidden=false;
- document.getElementById('holo-chip').textContent='Guest · Solo flight';
+ document.getElementById('holo-chip').textContent='';
  accountStatus.textContent='Sign in to save progress.';
  spinButton.hidden=false;spinButton.disabled=false;spinButton.style.opacity=1;
  spinButton.textContent='Roll a guest ship';spinButton.title='Free guest roll';
@@ -437,6 +439,7 @@ function guestHangar(data={}){
  const ship=findShip(guestData.ship);
  if(ship)showGuest(ship);
  else paintRolls();
+ tell();
 }
 function paintRolls(){
  const left=3-guestData.rolls;
@@ -475,9 +478,10 @@ function showGuest(ship){
  slot.replaceChildren(image);
  result.textContent='#'+ship.shipNum+' · '+ship.rarity+' · Armor '+stats.armor+' · Ammo '+stats.ammo;
  document.body.dataset.tier=ship.color;
- document.getElementById('holo-chip').textContent=ship.rarity+' · Guest hull #'+ship.shipNum;
+ document.getElementById('holo-chip').textContent='';
  paintRolls();
  startButton.textContent='Play as guest';startButton.disabled=false;startButton.style.display='inline-block';
+ tell();
 }
 async function spinSlotMachine() {
   await profileReady;
@@ -638,11 +642,11 @@ async function loadProfile(){
       removeShip=data.pendingRespin.removeShip||null;
     }else if(signedIn){respinRequest=removeShip=null;}
     encounters=data.encounters===true;
-    const rule=document.getElementById('death-rule');
-    const sectorRule=document.getElementById('sector-rule');
     if(!signedIn)encounters=import.meta.env?.VITE_ABYSS_ENCOUNTERS==='1';
-    if(encounters&&sectorRule)sectorRule.textContent='Defeat a guardian each stage and a major boss every fourth stage. Keep your distance from the Graviton Warden to protect your clock.';
-    if(rule&&encounters)rule.textContent=signedIn?'Death costs unbanked shards and disables the hull. Repair it in the inventory station or fly a free loaner.':'Guests can retry with their last ship. Sign in to keep banked progress.';
+    // Factions are drawn only when the server sends its board: two known sides and their standings.
+    const board=data.factions;
+    factionBoard=Array.isArray(board?.factions)&&board.factions.length===2&&Array.isArray(board.standings)?board:null;
+    factionMine=signedIn&&data.faction?.id?data.faction:null;
     displayName=typeof data.displayName==='string'&&data.displayName.trim()?data.displayName.trim().slice(0,100):'Player';
     login.hidden=signedIn;logout.hidden=!signedIn;
     if(!signedIn){
@@ -676,7 +680,7 @@ async function loadProfile(){
     }else if(!saved&&data.pendingShip){const pending=findShip(data.pendingShip);if(pending){determineResult(pending);spinButton.disabled=true;}}
   }catch{rewardFlights=false;startButton.disabled=true;accountStatus.textContent='Account unavailable. Reload to reconnect.';serverState('Server offline');
     if(!signedIn){guestHangar();accountStatus.textContent='Account offline · Guest only';}
-  }
+  }finally{profileLoaded=true;tell();}
 }
 logout.addEventListener('click',async()=>{
   try{
@@ -760,8 +764,28 @@ export function displayUserClaims(claims) {
   }
 }
 
-document.getElementById('legend').open=false;
-for(const id of ['legend','previousClaimsBox']){
- const panel=document.getElementById(id);
- panel.addEventListener('toggle',()=>{if(panel.open)document.getElementById(id==='legend'?'previousClaimsBox':'legend').open=false;});
+// Read-only state for the hub's nameplate, chips and first-flight steps.
+export function hubFacts(){
+ const isGuest=guest&&!signedIn;
+ const ship=isGuest?guestShip:claimedShip||selectedShip||null;
+ const pending=!isGuest&&!claimedShip&&!!selectedShip;
+ const h=!isGuest&&claimedShip?progress.get(key(claimedShip)):null;
+ const facts={loaded:profileLoaded,mode:isGuest?'guest':signedIn?'member':'loading',name:signedIn?displayName:'',
+  ship:ship?{shipNum:ship.shipNum,color:ship.color,rarity:ship.rarity,image:ship.image}:null,
+  state:!ship?'none':pending?'pending':'ready',level:1,stage:1,
+  rollsLeft:isGuest?Math.max(0,3-(guestData.rolls||0)):null,cloudGuest:cloudGuest(),
+  shards:isGuest?Number(guestData.bank)||0:bank,owned:ownedCount,
+  factions:factionBoard?factionBoard.factions.map(f=>({id:f.id,name:f.name,creed:f.creed||''})):null,
+  faction:factionMine?.id||null,busy:saving,encounters};
+ if(ship){
+  const base=shipLoadout(ship.color),level=h?.level||1,gear=h?.gear??0;
+  const stats=buildStats(ship.color,level,gear),best=buildStats('purple',level,gear),top=shipLoadout('purple');
+  const maxArmor=base.armor+level-1+stats.armorBonus;
+  const damage=h?(h.disabled?maxArmor:h.damage||0):0;
+  Object.assign(facts,{level,stage:h?.saved&&!h.disabled?h.stage:1,
+   armor:Math.max(0,maxArmor-damage),maxArmor,bestArmor:top.armor+level-1+best.armorBonus,
+   ammo:base.ammo+25*(level-1),bestAmmo:top.ammo+25*(level-1),attack:stats.attack,bestAttack:best.attack});
+  if(h)facts.state=h.destroyed?'wreck':h.disabled?'disabled':damage?'damaged':'ready';
+ }
+ return facts;
 }

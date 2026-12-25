@@ -17,81 +17,94 @@
   <link rel="stylesheet" href="/src/instruments.css" />
   <link rel="stylesheet" href="/src/ship-reveal.css" />
   <link rel="stylesheet" href="/src/deck-kit.css" />
+  <link rel="stylesheet" href="/src/ui-kit/fonts/fonts.css" />
+  <link rel="stylesheet" href="/src/ui-kit/tokens.css" />
+  <link rel="stylesheet" href="/src/ui-kit/kit.css" />
+  <link rel="stylesheet" href="/src/hub.css" />
 </head>
 <body>
   <div id="levelBackdrop" aria-hidden="true"><video id="levelVideo" muted playsinline loop preload="none" tabindex="-1"></video></div>
-  <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span aria-hidden="true">↵</span> <span>Return to Universe</span></a>
-  <div id="startScreen">
-  <h1>SheeTy Abyss</h1><small id="build-tag" data-server="Connecting">LIVE · V15</small>
-  <p class="hangar-sub">Hangar deck // Hull dispatch</p>
-  <p id="play-mode">Live flights</p>
-  <div class="ship-account" aria-label="Ship profile">
-    <p id="ship-account-status" role="status">Sign in to save progress.</p>
-    <a id="ship-login" href="/api/sheet/login?select_account=1">Sign in with Google</a>
-    <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong><a style="font-size:.8em;color:inherit" href="https://www.sheethole.net/pay.html">SP bundles ↗</a></div>
-    <button id="ship-logout" type="button" hidden>Sign out</button>
-  </div>
-  <p id="hangar-notice" role="status" aria-live="polite" hidden></p>
-  <div id="userInfo"></div>
+  <a id="universe-return" href="https://www.sheethole.net/#return" aria-label="Return to SheeTy Universe"><span data-icon="back" data-icon-size="20"></span> <span>Return to Universe</span></a>
+  <div id="startScreen" class="hub ak-root" data-ship="none" data-account="loading">
+    <header class="hub-top">
+      <h1 class="hub-mark"><img src="/Sprites/sheet-icon.svg" width="26" height="26" alt=""><span><span class="hub-mark__first">SheeTy </span>Abyss</span></h1>
+      <small id="build-tag" data-server="Connecting">LIVE · V15</small>
+      <p id="play-mode">Live flights</p>
+      <div class="ship-account hub-account" aria-label="Ship profile">
+        <p id="ship-account-status" role="status">Sign in to save progress.</p>
+        <div id="sheet-points" hidden><span>SheeT Points</span><strong id="sheet-points-value">— SP</strong></div>
+        <a id="ship-login" class="ak-btn ak-btn--sm" href="/api/sheet/login?select_account=1" aria-label="Sign in with Google"><span data-icon="sign-in" data-icon-size="18"></span>Sign in</a>
+      </div>
+      <button type="button" id="open-codex" class="ak-btn ak-btn--icon ak-btn--quiet" aria-label="Field guide" aria-haspopup="dialog"><span data-icon="guide"></span></button>
+      <button type="button" id="open-settings" class="ak-btn ak-btn--icon ak-btn--quiet" aria-label="Settings" aria-haspopup="dialog"><span data-icon="settings"></span></button>
+    </header>
+    <p id="hangar-notice" role="status" aria-live="polite" hidden></p>
 
-  <section id="holo-bay" aria-label="Selected ship">
-    <span id="holo-chip" aria-live="polite"></span>
-    <button type="button" class="holo-rot" data-rot="-1" aria-label="Rotate ship left">⟲</button>
-    <button type="button" class="holo-rot" data-rot="1" aria-label="Rotate ship right">⟳</button>
-    <div id="slot" role="button" tabindex="0" aria-label="Manage ship" aria-haspopup="dialog"></div>
-    <button id="spin-button" aria-describedby="roll-availability" hidden>Spin for Ship</button>
-    <button id="claim-button" style="display:none;">Use Ship</button>
-  </section>
-  <p id="roll-availability" role="status" hidden></p>
-  <p id="guest-note" hidden>Guest flights are solo. Three rolls per guest pilot.</p>
-  <div id="result"></div>
-  <div id="loadout-row" class="loadout-row">
-    <button type="button" id="choose-ship" hidden aria-haspopup="dialog"><small>Ship</small><b>Choose ship</b></button>
-    <button type="button" id="choose-pilot" aria-haspopup="dialog"><i aria-hidden="true"></i><small>Pilot</small><b>Vanguard</b></button>
-  </div>
+    <section id="holo-bay" class="hub-stage" aria-label="Selected ship">
+      <div id="slot" role="button" tabindex="0" aria-label="Manage ship" aria-haspopup="dialog"></div>
+      <span id="holo-chip" class="ak-chip ak-chip--warning" aria-live="polite"></span>
+    </section>
 
-  <section id="progression" hidden aria-label="Hull progress">
-    <span id="hull-progress"></span><progress id="hull-xp" aria-label="Ship level progress"></progress><strong id="bank"></strong>
-    <button id="wing-mode" disabled type="button" aria-pressed="false">Join co-op queue</button>
-    <div id="hull-condition"><span id="hull-hp-text"></span><progress id="hull-hp" aria-label="Hull integrity"></progress></div>
-    <button id="quick-repair" type="button" hidden>Repair hull</button>
-    <button id="station" type="button">Inventory station</button>
-  </section>
-  <section id="faction-strip" hidden aria-label="Faction" data-faction="none">
-    <button type="button" id="faction-open" aria-haspopup="dialog">
-      <i class="faction-crest" id="faction-crest" aria-hidden="true"></i>
-      <span class="faction-copy"><b id="faction-name">Choose your faction</b><small id="faction-line"></small></span>
-      <progress id="faction-bar" max="1" value="0" hidden aria-label="Faction level progress"></progress>
-      <span class="faction-more" aria-hidden="true">›</span>
-    </button>
-    <button type="button" id="faction-deposit" hidden>Deposit boss loot</button>
-    <p id="faction-status" role="status"></p>
-  </section>
-  <button id="salvage-hull" type="button" hidden>Change ship or roll free</button>
-  <button id="startButton" style="display:none;">Start Game</button>
-  <div class="hangar-tools">
-    <button type="button" id="open-codex" class="ghost-button">Flight manual</button>
-    <button type="button" id="open-settings" class="ghost-button" aria-label="Settings">⚙ Settings</button>
-  </div>
-  <p id="device-records" class="device-records" hidden></p>
+    <section class="hub-panel ak-panel" aria-label="Ship and launch">
+      <div class="hub-plate" id="hub-plate" aria-hidden="true">
+        <div class="hub-plate__head">
+          <span class="hub-plate__name ak-display" id="hub-ship-name"></span>
+          <span class="ak-rarity-mark" id="hub-ship-rarity"></span>
+        </div>
+        <p class="hub-plate__sub" id="hub-ship-sub"></p>
+        <div class="hub-plate__stats" id="hub-ship-stats">
+          <div class="ak-readout"><span class="ak-label">Armor</span><span class="ak-meter ak-meter--hull" id="hub-armor"><span class="ak-meter__fill"></span></span><span class="ak-readout__value" id="hub-armor-value"></span></div>
+          <div class="ak-readout"><span class="ak-label">Attack</span><span class="ak-meter ak-meter--objective" id="hub-attack"><span class="ak-meter__fill"></span></span><span class="ak-readout__value" id="hub-attack-value"></span></div>
+        </div>
+      </div>
+      <div id="result" class="ak-sr"></div>
+      <section id="progression" hidden aria-label="Hull progress">
+        <span id="hull-progress"></span><progress id="hull-xp" aria-label="Ship level progress"></progress><strong id="bank"></strong>
+        <div id="hull-condition"><span id="hull-hp-text"></span><progress id="hull-hp" aria-label="Hull integrity"></progress></div>
+        <button id="quick-repair" class="ak-btn ak-btn--sm" type="button" hidden>Repair hull</button>
+      </section>
+      <div id="loadout-row" class="hub-chips">
+        <button type="button" id="faction-open" class="hub-chip" aria-haspopup="dialog">
+          <i class="faction-crest" id="faction-crest" aria-hidden="true"></i>
+          <span class="hub-chip__text"><small>Faction</small><b id="faction-name">Choose</b></span>
+          <small id="faction-line" class="ak-sr"></small>
+          <progress id="faction-bar" max="1" value="0" hidden aria-label="Faction level progress"></progress>
+        </button>
+        <button type="button" id="hub-faction" class="hub-chip" hidden><i class="faction-crest" aria-hidden="true"></i><span class="hub-chip__text"><small>Faction</small><b>Choose side</b></span></button>
+        <button type="button" id="choose-pilot" class="hub-chip"><i aria-hidden="true"></i><span class="hub-chip__text"><small>Pilot</small><b>Vanguard</b></span></button>
+        <button type="button" id="choose-ship" class="hub-chip" hidden aria-haspopup="dialog"><i class="hub-chip__ship" aria-hidden="true"></i><span class="hub-chip__text"><small>Ship</small><b>Manage</b></span></button>
+      </div>
+      <section id="faction-strip" hidden aria-label="Faction" data-faction="none"><p id="faction-status" role="status"></p></section>
+      <div class="hub-actions">
+        <button id="startButton" class="ak-btn ak-btn--primary hub-launch" style="display:none;">Start Game</button>
+        <button id="claim-button" class="ak-btn ak-btn--primary hub-launch" style="display:none;">Use Ship</button>
+        <button id="salvage-hull" class="ak-btn ak-btn--primary hub-launch" type="button" hidden>Change ship or roll free</button>
+        <button id="spin-button" class="ak-btn hub-roll" aria-describedby="roll-availability" hidden>Spin for Ship</button>
+        <button id="station" class="ak-btn hub-service" type="button">Station</button>
+        <button id="wing-mode" class="ak-btn hub-service" disabled type="button" aria-pressed="false">Join co-op queue</button>
+        <button type="button" id="faction-deposit" class="ak-btn hub-service hub-service--wide" hidden>Deposit boss loot</button>
+      </div>
+      <p id="roll-availability" class="hub-note" role="status" hidden></p>
+      <p id="guest-note" class="hub-note" hidden>Guest flights are solo. Three rolls per guest pilot.</p>
+    </section>
+
+    <section id="hub-step" class="hub-step" hidden aria-labelledby="step-title">
+      <header class="hub-step__head">
+        <p class="ak-label ak-label--accent" id="step-count"></p>
+        <h2 class="ak-title" id="step-title"></h2>
+        <p class="ak-body ak-body--sm" id="step-lead"></p>
+      </header>
+      <div class="hub-step__view" id="step-view" aria-hidden="true"></div>
+      <div class="hub-step__panel ak-panel">
+        <div id="step-body" class="hub-step__body"></div>
+        <div class="hub-step__actions">
+          <button type="button" id="step-back" class="ak-btn ak-btn--quiet" hidden>Back</button>
+          <button type="button" id="step-confirm" class="ak-btn ak-btn--primary">Confirm</button>
+        </div>
+      </div>
+    </section>
 
     <details id="previousClaimsBox" hidden><summary>My ships <span id="ownedShipCount"></span><span id="ownedShipThumbs" aria-hidden="true"></span></summary><div id="previousClaimsList"></div></details>
-    <details id="legend" open>
-      <summary>Mission briefing</summary>
-      <div id="mission-intel" aria-live="polite"></div>
-      <ol class="briefing">
-        <li><b>Fly</b> by dragging anywhere. Your ship rides just above your finger. Keys: arrows or WASD.</li>
-        <li><b>Fire</b> by holding the Fire button, Space, or the mouse.</li>
-        <li><b>Loot</b> · Collect blue crystals. Dodge red laser bolts.</li>
-        <li><b>Extract</b> · With 20 shards, hold Extract or E during a wave or after a boss. Survive the 3-second teleport to bank your haul. <span id="death-rule">Death costs unbanked shards and disables the hull. Repair in the inventory station or fly a free loaner.</span></li>
-        <li><b>Survive</b> · Avoid damage for 6 seconds to recharge HP. Hull wear persists. Activate a shield with Q or the Shield button to block two hits.</li>
-        <li><b>Wormhole</b> · Fly through the falling vortex to race, or dodge it to keep fighting. Hold Gas and steer. Double tap Gas for boost. Finish higher to skip more of the wave.</li>
-        <li><b>Pause</b> · A solo flight freezes when you pause or switch apps, up to three times and 90 seconds each. The pause menu shows how many are left. After that, leaving the game ends the flight. Co-op flights keep running.</li>
-        <li id="sector-rule">Bosses guard stages 4, 7, 10, 12 and 14 of each sector.</li>
-      </ol>
-      <div id="briefing-powerups" class="briefing-powerups"></div>
-    </details>
-    <footer class="abyss-copyright">© 2026 SheeTy Universe. All rights reserved.</footer>
   </div>
 
   <section id="hud" aria-label="Flight instruments" hidden>
@@ -188,56 +201,56 @@
     <button type="button" data-pause="resume" class="primary">Resume</button>
     <button type="button" id="pause-queue" data-pause="queue">Join co-op queue</button>
     <button type="button" data-pause="settings">Settings</button>
-    <button type="button" data-pause="codex">Flight manual</button>
+    <button type="button" data-pause="codex">Field guide</button>
     <button type="button" data-pause="abandon" class="danger">Abandon flight</button>
     <button type="button" data-pause="universe">Return to Universe</button>
   </dialog>
-  <dialog id="settingsSheet" class="abyss-sheet" aria-labelledby="settings-title">
-    <p class="sheet-kicker">This device</p>
-    <h2 id="settings-title">Settings</h2>
-    <label class="setting"><span>Sound effects</span><input type="checkbox" data-setting="sound" /></label>
-    <label class="setting"><span>Volume</span><input type="range" min="0" max="1" step="0.05" data-setting="volume" /></label>
-    <label class="setting"><span>Vibration</span><input type="checkbox" data-setting="haptics" /></label>
-    <label class="setting"><span>Graphics</span><select data-setting="quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="saver">Low / saver</option></select></label>
-    <small id="quality-note">Applies to flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more power.</small>
-    <section id="home-screen" hidden aria-label="Home screen">
-      <small id="install-note"></small>
-      <button id="install-app" type="button" hidden>Install Abyss</button>
-      <button id="update-app" type="button" hidden>Update and reload</button>
-    </section>
-    <button type="button" data-close class="primary">Done</button>
+  <dialog id="settingsSheet" class="hub-sheet ak-root" aria-labelledby="settings-title">
+    <header class="hub-sheet__head">
+      <span data-icon="settings"></span>
+      <h2 id="settings-title" class="ak-panel__title"><span class="ak-panel__kicker">This device</span>Settings</h2>
+    </header>
+    <div class="hub-sheet__body">
+      <div class="ak-field"><span class="ak-field__label" id="set-sound"><span data-icon="sound-on" data-icon-size="20"></span>Sound</span><label class="ak-toggle"><input class="ak-toggle__input" type="checkbox" role="switch" data-setting="sound" aria-labelledby="set-sound" /><span class="ak-toggle__track"></span></label></div>
+      <div class="ak-field"><span class="ak-field__label" id="set-volume">Volume</span><input class="ak-slider" type="range" min="0" max="1" step="0.05" data-setting="volume" aria-labelledby="set-volume" />
+        <p class="ak-field__note" id="silent-note" hidden>On an iPhone or iPad the silent switch also mutes the game.</p></div>
+      <div class="ak-field"><span class="ak-field__label" id="set-haptics"><span data-icon="vibration" data-icon-size="20"></span>Vibration</span><label class="ak-toggle"><input class="ak-toggle__input" type="checkbox" role="switch" data-setting="haptics" aria-labelledby="set-haptics" /><span class="ak-toggle__track"></span></label></div>
+      <div class="ak-field"><span class="ak-field__label" id="set-quality">Graphics</span><select class="ak-select" data-setting="quality" aria-labelledby="set-quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="saver">Battery saver</option></select>
+        <p class="ak-field__note" id="quality-note">Applies to the hub, flight, planets and races. Auto adapts to frame rate. Ultra favors detail and uses more power.</p></div>
+      <div class="ak-field"><span class="ak-field__label" id="set-motion">Motion</span><select class="ak-select" data-setting="motion" aria-labelledby="set-motion"><option value="system">Follow system</option><option value="reduce">Reduced</option><option value="full">Full</option></select>
+        <p class="ak-field__note">Reduced holds the hub still and shortens menu transitions. Flight follows the system setting.</p></div>
+      <div class="ak-field" id="account-row"><span class="ak-field__label"><span data-icon="sign-in" data-icon-size="20"></span>Account</span><span class="hub-account-actions"><a id="sp-bundles" class="ak-btn ak-btn--sm ak-btn--quiet" href="https://www.sheethole.net/pay.html">SP bundles ↗</a><button id="ship-logout" class="ak-btn ak-btn--sm" type="button" hidden>Sign out</button></span></div>
+      <section id="home-screen" hidden aria-label="Home screen">
+        <small id="install-note" class="ak-field__note"></small>
+        <button id="install-app" class="ak-btn ak-btn--sm" type="button" hidden>Install Abyss</button>
+        <button id="update-app" class="ak-btn ak-btn--sm" type="button" hidden>Update and reload</button>
+      </section>
+      <p id="device-records" class="ak-field__note device-records" hidden></p>
+      <p class="ak-field__note abyss-copyright">© 2026 SheeTy Universe. All rights reserved.</p>
+    </div>
+    <footer class="hub-sheet__foot"><button type="button" data-close class="ak-btn ak-btn--primary ak-btn--block">Done</button></footer>
   </dialog>
-  <dialog id="codexSheet" class="abyss-sheet wide" aria-labelledby="codex-title">
-    <p class="sheet-kicker">Flight manual</p>
-    <h2 id="codex-title">Ship power</h2>
-    <p id="installed"></p>
-    <p>Power combines hull level, rarity and installed gear. Deep into a sector, weaker ships deal less damage to bosses and take more damage. Extract with 20 shards and replay earlier stages to build power.</p>
-    <p>Extract after a boss kill to install one permanent module per victory on your own ship. Loaners collect shards only.</p>
-    <ol><li>Pulse amplifier · +15 attack</li><li>Reactive plating · +5 armor</li><li>Flux injector · faster fire</li><li>Core breaker · +25 attack against bosses</li></ol>
-    <h2>Two-player co-op</h2>
-    <p>Sign in and join the queue before launch or from Pause. Collect 20 shards each. The first pilot to clear a stage can wait up to two minutes for the other. Once both are ready, extraction starts in five seconds unless you choose Stay solo. Survive extraction to bank your haul. The next flight starts at the lower of your two extraction stages and counts as a new daily flight.</p>
-    <p>Share stage progress and boss battles. With two owned ships, land together or have either pilot cancel. On the surface, protect both suits. Either pilot can board to secure salvage for both. To race together, intercept the falling wormhole at the same time. Your better finish advances the team. Your HP, hull wear, loot and score stay yours. Extract separately or keep flying if your wingmate leaves. If destroyed, spectate your wingmate or return to the hangar.</p>
-    <h2>Wormhole racing</h2>
-    <p>After takeoff or a canceled landing, a wormhole streaks down the screen over six seconds. Steer through its bright center to race. Fly past it to stay in combat. Hold Gas to accelerate and double tap to boost. Dodge meteors, pulsar beams and gravity wells. First place clears 90% of the wave. Each place lower clears 15 percentage points less, down to 15% for sixth. Leaving early earns no solo shortcut.</p>
-    <p>Collect one charge and tap Fire when ready. Amber triggers Hyperdrive, cyan shields and repairs, and pink delivers an EMP to slow nearby rivals.</p>
-    <h2>Planet salvage</h2>
-    <p>Your suit recharges when you clear the last wave before the boss. Tap Dodge without steering to evade a marked boss attack, or steer to choose your direction. Look beyond the main route for a sealed cache. Collect the boss shard and board your ship to secure your parts. In the hangar, open Inventory station to upgrade your suit, strike rifle, pulse or ship blaster with parts and shards.</p>
-    <h2>Factions</h2>
-    <p>Signed-in pilots pledge once to The Concord or The Dominion from the hangar. The choice is permanent. Boss crystals you carry out wait in your vault: the shard a planet boss drops once you board, and the shards space bosses drop if you extract with them. Deposit them from the hangar to raise your faction. Deeper stages are worth more. Depositing never spends your Sheet Shards, and loaners do not stow loot.</p>
-    <h2>Gravity warning</h2>
-    <p>When a black hole crosses the flight path, keep steering away from the center. The closer you get, the faster time runs out. Touching the event horizon destroys even a shielded ship. Escape the gravity pulses through the unmarked gaps.</p>
-    <h2>Power-ups</h2>
-    <div id="codex-grid" class="codex-grid"></div>
-    <h3>Boss caches</h3>
-    <p>Each victory grants one random reward. Tap Aegis for 8 seconds of immunity, or Warp to extract instantly during a wave or after a boss, even below 20 shards. Unused purchased charges return if you survive. A bonus cache grants 75 hull XP.</p>
-    <h3>Threats</h3>
-    <ul class="codex-threats">
-      <li><b>Scouts</b> cross your flank. <b>Shooters</b> strafe and hold range. <b>Divers</b> pause to aim, then commit to a straight dive.</li>
-      <li><b>Interceptors</b> fire twin shots. <b>Gunships</b> park and fire spreads. Take them out for big loot.</li>
-      <li><b>Gravity cores</b> pull you in and burn. <b>Solar flares</b> burn the right edge.</li>
-      <li><b>Bosses</b>: The Warden (stage 4), Hive Carrier (stage 7), The Dreadnought (10), The Prism (12) and Eclipse Engine (14).</li>
-    </ul>
-    <button type="button" data-close class="primary">Close</button>
+  <dialog id="codexSheet" class="hub-sheet hub-sheet--wide ak-root" aria-labelledby="codex-title">
+    <header class="hub-sheet__head">
+      <span data-icon="guide"></span>
+      <h2 id="codex-title" class="ak-panel__title"><span class="ak-panel__kicker">SheeTy Abyss</span>Field guide</h2>
+      <button type="button" data-close class="ak-btn ak-btn--icon ak-btn--quiet" aria-label="Close field guide"><span data-icon="close"></span></button>
+    </header>
+    <div id="guide-tabs" class="ak-tabs" role="tablist" aria-label="Field guide sections"></div>
+    <div id="guide-panels" class="hub-sheet__body"></div>
+    <p id="mission-intel" class="ak-sr" aria-live="polite"></p>
+    <p id="installed" class="ak-sr"></p>
+  </dialog>
+  <dialog id="briefing" class="hub-sheet ak-root" aria-labelledby="briefing-title">
+    <header class="hub-sheet__head">
+      <span data-icon="objective"></span>
+      <h2 id="briefing-title" class="ak-panel__title"><span class="ak-panel__kicker" id="briefing-count">First flight · 1 of 3</span><span id="briefing-heading"></span></h2>
+    </header>
+    <div class="hub-sheet__body"><div id="briefing-art" class="hub-brief__art" aria-hidden="true"></div><p id="briefing-text" class="ak-body"></p></div>
+    <footer class="hub-sheet__foot hub-brief__foot">
+      <button type="button" id="briefing-skip" class="ak-btn ak-btn--quiet">Skip</button>
+      <button type="button" id="briefing-next" class="ak-btn ak-btn--primary">Next</button>
+    </footer>
   </dialog>
   <div id="abyss-intro" aria-hidden="true" hidden><canvas></canvas><div class="intro-mark"><img src="/Sprites/sheet-icon.svg" width="64" height="64" alt=""><p class="intro-word"><span class="sheety">SheeTy</span> <span class="abyss">Abyss</span></p><i class="intro-rule"></i><p class="intro-stage">Launching</p></div></div>
 
@@ -247,6 +260,7 @@
   <script type="module" src="/src/hangar3d.js"></script>
   <script type="module" src="/src/loadout-row.js"></script>
   <script type="module" src="/src/menus.js"></script>
+  <script type="module" src="/src/hub.js"></script>
   <script type="module" src="/src/intro.js"></script>
   <script type="module" src="/src/deck.js"></script>
   </body>

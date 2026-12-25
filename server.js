@@ -11,7 +11,7 @@ const identity=abyssIdentity();
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'dist-guest');
 await stat(join(root, 'SheeTyGame.html'));
-const types = { '.mp3':'audio/mpeg', '.webp':'image/webp', '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
+const types = { '.mp3':'audio/mpeg', '.woff2':'font/woff2', '.webp':'image/webp', '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.ogg':'audio/ogg', '.mp4':'video/mp4', '.webmanifest':'application/manifest+json' };
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   res.setHeader('X-Content-Type-Options', 'nosniff');

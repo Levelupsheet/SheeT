@@ -5,7 +5,8 @@ import {playHullScan,playHullArrival,playClick} from './audio.js';
 let stage3d={active:false,shown:()=>false,showcase(){}};
 export function bindStage(stage){stage3d=stage;}
 
-const accents={red:'#a9eaff',green:'#73ffbf',blue:'#62c6ff',orange:'#ffb76a',purple:'#d792ff'};
+// The UI kit's rarity colours (ui-kit/tokens.css), keyed by the catalogue's paint.
+const accents={red:'#e8edf2',green:'#5fe08a',blue:'#6ab4ff',orange:'#c08fff',purple:'#ffc94a'};
 const rank=['red','green','blue','orange','purple'];
 
 const tierNames={red:'Common',green:'Uncommon',blue:'Rare',orange:'Epic',purple:'SHEET'};

@@ -1,6 +1,7 @@
 // Device-only preferences. Nothing here is sent to a server.
 const KEY='abyss.settings.v1';
-const DEFAULTS=Object.freeze({sound:true,volume:.8,haptics:true,quality:'auto'});
+// motion: 'system' follows the device's reduced-motion preference; 'reduce' and 'full' override it for the hub.
+const DEFAULTS=Object.freeze({sound:true,volume:.8,haptics:true,quality:'auto',motion:'system'});
 // A phone or tablet: the finger is the main pointer. Ultra is not offered there, and a stored
 // 'ultra' reads as High (owner, 24 December: "mobile does not play ultra settings properly").
 export const touchPrimary=Boolean(globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches);
@@ -11,7 +12,7 @@ function load(){
   const saved=JSON.parse(globalThis.localStorage?.getItem(KEY)||'{}');
   if(saved?.suit==='scout'||saved?.suit==='warden')oldSuit=saved.suit;
   const next=Object.fromEntries(Object.entries(DEFAULTS).map(([k,v])=>[k,saved?.[k]??v]));
-  next.quality=tierFor(next.quality);return next;
+  next.quality=tierFor(next.quality);if(!['system','reduce','full'].includes(next.motion))next.motion='system';return next;
  }catch{return {...DEFAULTS};}
 }
 export const settings=load();

@@ -63,7 +63,7 @@ function paint(){
   if(deposit.dataset){if(vault.crystals)delete deposit.dataset.done;else deposit.dataset.done='';}
   openButton.setAttribute('aria-label',mine.name+', faction standings');
  }else{
-  name.textContent='Choose your faction';
+  name.textContent='Choose';
   line.textContent=waiting?waiting.replace(' · ',' waiting · '):'Pledge to The Concord or The Dominion';
   if(mark)mark.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2 3 7v10l9 5 9-5V7Zm0 2.3 6.9 3.8L12 11.9 5.1 8.1Z"/></svg>';
   if(bar)bar.hidden=true;
@@ -159,6 +159,13 @@ async function join(faction){
  }catch(e){if(status)status.textContent=e.message||'Could not join. Try again.';}
  paint();paintSheet();
  state?.changed?.();
+}
+// The hub offers the side a new pilot picked in the bay. Same rule and the same permanent-choice
+// confirm as the sheet's button; false when a pledge is not possible right now.
+export function pledgeTo(id){
+ const faction=state?.board?.factions?.find(f=>f.id===id);
+ if(!faction||state.mine||!state.hasShip||state.busy())return false;
+ void join(faction);return true;
 }
 export async function depositLoot(){
  if(!state?.mine||!state.vault.crystals||state.busy())return null;

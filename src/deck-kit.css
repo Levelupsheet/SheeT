@@ -17,49 +17,45 @@ img,svg,canvas,video{-webkit-user-drag:none}
 .deck-panel::after{inset:1.5px;background:var(--panel-fill,linear-gradient(180deg,#0c1a2cf2,#060c18f2))}
 
 /* Hull condition and repair, in the hangar itself */
-html body #startScreen #progression #hull-condition{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;color:#cfe3f5;font:700 12px/1 system-ui}
-html body #startScreen #progression:has(#quick-repair:not([hidden])) #hull-condition{grid-column:1}
-html body #startScreen #progression #hull-hp{width:100%;height:6px;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;overflow:hidden;background:#0b1626;box-shadow:inset 0 0 0 1px #5fe3f222}
-#hull-hp::-webkit-progress-bar{background:#0b1626}
-#hull-hp::-webkit-progress-value{background:linear-gradient(90deg,#43ff9a,#9dffc8);transition:width .4s}
-#hull-hp::-moz-progress-bar{background:#43ff9a}
-#hull-hp[data-state=low]::-webkit-progress-value{background:linear-gradient(90deg,#ff9a3a,#ffcf6a)}
-#hull-hp[data-state=low]::-moz-progress-bar{background:#ffb04a}
-#hull-hp:is([data-state=down],[data-state=lost])::-webkit-progress-bar{background:#3a1210}
-html body #startScreen #progression #quick-repair{grid-column:2;grid-row:3;min-height:36px!important;margin:0!important;padding:6px 8px!important;border:1px solid #ffb04a!important;border-radius:8px!important;
- background:linear-gradient(180deg,#3a2208,#241406)!important;color:#ffd79a!important;font:800 12px/1.15 system-ui!important;letter-spacing:.02em;box-shadow:0 0 12px #ff9a3a33!important}
-html body #startScreen #progression #quick-repair:disabled{opacity:.6;box-shadow:none!important}
-html body #startScreen #progression #station{grid-row:4}
-html body #startScreen #progression #warp-shop{grid-row:5}
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Faction strip */
-#faction-strip,.faction-card,#faction-top li{--side:#ffc27a;--side-ink:#1d0d05}
-#faction-strip{width:min(100%,400px);box-sizing:border-box;display:grid;gap:6px}
-#faction-strip[hidden]{display:none}
+.faction-card,#faction-top li{--side:#ffc27a;--side-ink:#1d0d05}
+
+
 :is(#faction-strip,.faction-card,#faction-top li)[data-faction=concord]{--side:#5fe3f2;--side-ink:#04222b}
 :is(#faction-strip,.faction-card,#faction-top li)[data-faction=dominion]{--side:#b48cff;--side-ink:#160a33}
-html body #startScreen #faction-open{position:relative;isolation:isolate;width:100%;min-height:46px;margin:0!important;padding:7px 12px 9px!important;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;text-align:left;
- border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:#e9f6ff!important;cursor:pointer}
-#faction-open::before,#faction-open::after{content:"";position:absolute;z-index:-1;pointer-events:none;
- clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px)}
-#faction-open::before{inset:0;background:linear-gradient(135deg,var(--side),color-mix(in srgb,var(--side) 30%,transparent) 40%,color-mix(in srgb,var(--side) 30%,transparent) 70%,var(--side))}
-#faction-open::after{inset:1.5px;background:linear-gradient(90deg,color-mix(in srgb,var(--side) 16%,#07101c),#07101cf5 60%)}
+
+
+
+
 .faction-crest{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--side);background:color-mix(in srgb,var(--side) 14%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--side) 55%,transparent),0 0 14px color-mix(in srgb,var(--side) 35%,transparent)}
-.faction-copy{display:grid;gap:3px;min-width:0}
-.faction-copy b{font:800 14px/1.1 system-ui;color:#fff}
-.faction-copy small{font:600 11px/1.2 system-ui;color:#b9cde0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.faction-more{font:400 22px/1 system-ui;color:var(--side)}
-html body #startScreen #faction-bar{position:absolute;left:12px;right:12px;bottom:3px;width:auto;height:3px;appearance:none;-webkit-appearance:none;border:0;border-radius:2px;overflow:hidden;background:#0b1626}
-#faction-bar::-webkit-progress-bar{background:#0b1626}
-#faction-bar::-webkit-progress-value{background:var(--side)}
-#faction-bar::-moz-progress-bar{background:var(--side)}
-html body #startScreen #faction-deposit{width:100%;min-height:42px!important;margin:0!important;padding:8px 12px!important;border:1px solid #ffe3a8!important;border-radius:10px!important;
- background:linear-gradient(180deg,#ffd27a,#f0941f)!important;color:#241103!important;font:800 13px/1.15 system-ui!important;box-shadow:0 0 18px #ffb84a55!important;animation:lootPulse 2.4s ease-in-out infinite}
-html body #startScreen #faction-deposit:disabled{opacity:.6;animation:none}
+
+
+
+
+
+
+
+
+
+
 @keyframes lootPulse{50%{box-shadow:0 0 26px #ffc86aaa}}
-#faction-status{margin:0;min-height:0;text-align:center;font:700 12px/1.3 system-ui;color:#b9cde0}
-#faction-status:empty{display:none}
-#faction-status[data-tone=win]{color:#ffe08a}
+
+
+
 
 /* Faction sheet */
 #faction-war{position:relative;display:flex;justify-content:space-between;align-items:center;height:26px;margin:0 0 12px;padding:0 10px;border-radius:13px;overflow:hidden;background:linear-gradient(90deg,#3a2470,#5a3bb0);font:800 11px/1 system-ui;letter-spacing:.04em;color:#fff;box-shadow:inset 0 0 0 1px #ffffff22}
@@ -108,9 +104,9 @@ html body .abyss-sheet .faction-card button.primary{border-color:var(--side)!imp
 .run-next button.gold{border-color:#ffe2a3;background:linear-gradient(180deg,#ffd77a,#e0a02a);color:#231503}
 .run-next button:disabled{opacity:.55;cursor:wait}
 .run-next+.run-actions{margin-top:8px}
-#quick-repair.nudge{animation:repairNudge .6s ease-in-out 4}
+
 @keyframes repairNudge{50%{transform:scale(1.04);box-shadow:0 0 0 3px #ffb45a88}}
-@media(prefers-reduced-motion:reduce){#quick-repair.nudge{animation:none;box-shadow:0 0 0 3px #ffb45a88}}
+
 .run-extra p[data-tone=faction]{border-color:#b9a8ff66;background:linear-gradient(90deg,#221a4a99,#0f1230aa);color:#e3dcff}
 .run-extra p[data-tone=hull]{border-color:#ff9a3a66;color:#ffd79a}
 .run-extra p small{display:block;margin-top:2px;font:600 11px/1.3 system-ui;color:#c9c0a8}
@@ -120,29 +116,29 @@ html body .abyss-sheet .faction-card button.primary{border-color:var(--side)!imp
 
 /* Flight HUD: the wormhole invitation sits below the co-op chip instead of under it */
 @media(min-height:491px){body:has(#wing-panel:not([hidden])) .race-gate:not(.danger):not([hidden]){top:clamp(168px,28dvh,260px)}}
-@media(prefers-reduced-motion:reduce){html body #startScreen #faction-deposit{animation:none}#faction-war i,#hull-hp::-webkit-progress-value{transition:none}}
+@media(prefers-reduced-motion:reduce){#faction-war i{transition:none}}
 
 /* Hangar: what the deck says to a signed-in pilot floats over the page instead of moving it */
-#hangar-notice{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 50px));transform:translateX(-50%);z-index:60;width:max-content;max-width:min(92vw,420px);box-sizing:border-box;margin:0;padding:9px 14px;border-radius:12px;border:1px solid #ffd27a88;background:#141a2af2;box-shadow:0 10px 30px #000a;color:#ffe9b8;font:700 13px/1.35 system-ui;text-align:center;pointer-events:none;animation:noticeIn .25s ease-out}
-#hangar-notice[hidden]{display:none}
-body.playing #hangar-notice,body:has(dialog[open]) #hangar-notice{display:none}
+
+
+
 @keyframes noticeIn{from{opacity:0;transform:translate(-50%,-6px)}}
 /* The deposit button stays put after a deposit and says what it did */
-html body #startScreen #faction-deposit[data-done]{animation:none;opacity:1;border-color:#ffe3a855!important;background:#ffd77a1f!important;color:#ffe08a!important;box-shadow:none!important}
+
 /* Shards are named; a sound hull needs no second gauge */
-#bank::after{content:" shards";font:600 .72em/1 system-ui;letter-spacing:.02em;opacity:.75}
-#hull-condition[hidden]{display:none!important}
+
+
 /* My ships and Mission briefing open in place. Pinned to the bottom without a backdrop they
    covered Launch and hid the ship, which read as a broken hangar. */
-html body #startScreen :is(#legend,#previousClaimsBox)[open]{position:relative!important;inset:auto!important;margin:0!important;max-height:none!important;overflow:visible!important;z-index:10!important;box-shadow:none!important}
-html body #startScreen :is(#previousClaimsBox,#legend)[open] summary{position:static!important}
-html body:not(.playing):has(#previousClaimsBox[open],#legend[open]) #gameCanvas3d{visibility:visible}
+
+
+
 /* Level and shards sit apart */
-html body #startScreen #progression #hull-progress{justify-self:start;text-align:left}
+
 /* Focus rings are for keyboards: after a touch or a click, a closing dialog hands focus back
    to its opener and the ring would appear there (the oval round the ship). */
 html.pointer-input :focus-visible:not(input,textarea,select){outline:none!important}
-@media(prefers-reduced-motion:reduce){#hangar-notice{animation:none}}
+
 
 /* Flight screen. The wormhole label says what it is worth and how long it is open, and wraps
    instead of running off a phone. Nothing else speaks over the landing prompt. */

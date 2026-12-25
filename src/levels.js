@@ -12,7 +12,7 @@ function stopVideo() {
 function syncPlayback() {
   if ((document.body.classList.contains('planet-active') || document.body.classList.contains('abyss-strained') ||
        document.body.classList.contains('flight-paused') || (stage===2&&document.body.classList.contains('stage-3d'))) ||
-      procedural || document.hidden || reducedMotion.matches || navigator.connection?.saveData) {
+      document.body.classList.contains('hub-3d') || procedural || document.hidden || reducedMotion.matches || navigator.connection?.saveData) {
     stopVideo();
     return;
   }

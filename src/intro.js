@@ -4,7 +4,7 @@
 import {pendingOfferStage} from './landing.js';
 import {askPilot} from './pilot-dialog.js';
 import {stageAt} from './abyss-simulation.js';
-import { stage3d } from './render3d.js';
+import { hubStage } from './hub-scene.js';
 import { prepareSoundEffects } from './audio.js';
 import {getSelectedShip,getGuestShip} from './shipSelector.js';
 import { authorityPreviewAllowed } from './authority-client.js';
@@ -75,7 +75,7 @@ if (button && overlay) {
   }
 
   function run() {
-    stage3d.launch();
+    hubStage.launch();
     letters.forEach(el => el.classList.remove('on'));
     overlay.classList.remove('ready', 'lit', 'burning');
     const timers = [], later = (fn, ms) => timers.push(setTimeout(fn, ms));

@@ -24,7 +24,10 @@ test('startup awaits image and never submits local scores; signed-in menu does n
  assert.match(menu,/id="sheet-points" hidden/);
  assert.match(menu,/— SP/);
  assert.match(selector,/Number.isSafeInteger\(data.pointsBalance\)/);
- assert.match(menu,/<details id="legend" open>/);
+ // One field guide replaces the hangar's Mission briefing and the Flight manual.
+ assert.doesNotMatch(menu,/id="legend"|Mission briefing|Flight manual/);
+ assert.match(menu,/<dialog id="codexSheet"[^>]*aria-labelledby="codex-title"/);
+ assert.match(menu,/id="open-codex"[^>]*aria-label="Field guide"/);
  assert.doesNotMatch(menu,/Wallet coming soon/);
  assert.match(selector,/accountStatus.textContent=displayName/);
 });
@@ -32,11 +35,12 @@ test('startup awaits image and never submits local scores; signed-in menu does n
 
 test('stage one reuses a playing video without hiding it and mobile hangar uses owned selection',async()=>{
  const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
- const levels=await read('src/levels.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js'),css=await read('style.css');
+ const levels=await read('src/levels.js'),menu=await read('SheeTyGame.html'),selector=await read('src/shipSelector.js'),css=await read('src/hub.css');
  assert.match(levels,/if\(video.getAttribute\('src'\)!==/);
  assert.match(levels,/video.play\(\).then\(reveal\)/);
  assert.match(menu,/<details id="previousClaimsBox" hidden>/);
  assert.match(selector,/shipAction\('select',\{shipNum:ship.shipNum,color:ship.color\}\)/);
  assert.match(selector,/data.ownedShips/);
- assert.match(css,/height:100dvh;overflow:hidden;justify-content:center/);
+ // The hub fits the viewport and never scrolls as a page.
+ assert.match(css,/\.hub\{[^}]*height:100dvh;overflow:hidden/);
 });

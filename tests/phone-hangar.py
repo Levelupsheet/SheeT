@@ -1,11 +1,17 @@
-"""Loopback only. Route a synthetic profile, never a real balance."""
+"""Loopback only. Route a synthetic profile, never a real balance.
+ABYSS_URL names another local guest build (default http://127.0.0.1:8049); CHROMIUM_ARGS replaces the browser flags."""
 from pathlib import Path
 import os
 from playwright.sync_api import expect, sync_playwright
 out=Path(os.getenv('CAPTURE_DIR','/tmp/hangar'))
 out.mkdir(exist_ok=True,parents=True)
+# The profile must name the rules this build flies, or the hangar reads it as live flights offline.
+import re
+rules=re.search(r"RULES_VERSION='([^']+)'",(Path(__file__).parent.parent/'src'/'abyss-simulation.js').read_text(encoding='utf-8')).group(1)
+base=os.getenv('ABYSS_URL','http://127.0.0.1:8049').rstrip('/')
+flags=os.getenv('CHROMIUM_ARGS','--enable-unsafe-swiftshader --use-angle=swiftshader').split()
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'),args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'),args=flags)
  p=b.new_page(viewport={'width':393,'height':762},is_mobile=True,has_touch=True,reduced_motion='no-preference')
  actions=[];errors=[];dialogs=[];rolls=[]
  p.on('pageerror',lambda e:errors.append(str(e)[:160]))
@@ -17,7 +23,7 @@ with sync_playwright() as pw:
   p.screenshot(path=out/(key+'.jpg'),quality=94)
  h=dict(level=12,cost=24,damage=2,xp=16900,next=19500,stage=3,gear=2,saved=True,chrono=True)
  pilot=dict(shipNum=1,color='blue',progress=h)
- profile=dict(signedIn=True,rewardsEnabled=True,encounters=True,rerollPrice=50,rerollsEnabled=True,rulesVersion='abyss-fixed-step-v12',shards=9343,warps=1,displayName='Test pilot',ship=pilot,ownedShips=[pilot],pointsBalance=89)
+ profile=dict(signedIn=True,rewardsEnabled=True,encounters=True,rerollPrice=50,rerollsEnabled=True,rulesVersion=rules,shards=9343,warps=1,displayName='Test pilot',ship=pilot,ownedShips=[pilot],pointsBalance=89)
  def serve(route):
   result=profile
   if route.request.method=='POST':
@@ -40,7 +46,7 @@ with sync_playwright() as pw:
    result=dict(ship=fresh)
   route.fulfill(json=result)
  p.route('**/api/sheet/profile',serve)
- p.goto('http://127.0.0.1:8049/SheeTyGame.html?render=2d')
+ p.goto(base+'/SheeTyGame.html?render='+os.getenv('ABYSS_RENDER','2d'))
  tap=lambda s:p.locator(s).tap()
  cancel=lambda:tap('.pilot-dialog button:not(.primary)')
  p.locator('#startButton').wait_for()

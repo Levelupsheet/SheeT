@@ -1,4 +1,5 @@
-"""Exercise a synthetic standard pad on a local guest build. No account calls."""
+"""Exercise a synthetic standard pad on a local guest build. No account calls.
+ABYSS_URL names another local guest build (default http://127.0.0.1:8049)."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
@@ -12,7 +13,7 @@ with sync_playwright() as pw:
     page.add_init_script("""window.pad={connected:true,mapping:'standard',index:0,axes:[0,0],
       buttons:Array.from({length:16},()=>({pressed:false}))}
       navigator.getGamepads=()=>[pad]""")
-    page.goto('http://127.0.0.1:8049/SheeTyGame.html?render=2d')
+    page.goto(os.getenv('ABYSS_URL','http://127.0.0.1:8049').rstrip('/')+'/SheeTyGame.html?render=2d')
     page.set_default_timeout(8000)
     def press(button):
         page.evaluate('n=>pad.buttons[n].pressed=true',button)
@@ -24,19 +25,26 @@ with sync_playwright() as pw:
             if page.locator(selector+'.pad-focus:focus').count():return
             press(13)
         raise AssertionError((selector,page.evaluate('document.activeElement.outerHTML.slice(0,180)')))
-    page.locator('#spin-button:enabled').wait_for()
+    # A new guest starts in the first-flight steps: pilot, then the roll.
+    page.locator('#step-confirm:enabled').wait_for()
     focus('#open-settings')
     press(0)
     page.locator('#settingsSheet[open]').wait_for()
     focus('[data-setting="quality"]')
     press(15)
-    assert page.locator('[data-setting="quality"]').input_value()=='high'
+    # One step right of Auto: Ultra on a desktop pointer (a touch device is not offered Ultra).
+    assert page.locator('[data-setting="quality"]').input_value()=='ultra'
     page.screenshot(path=out/'pad-settings.jpg',quality=86)
     press(1)
     assert not page.locator('dialog[open]').count()
-    focus('#spin-button');press(0)
+    focus('#step-confirm');press(0)
+    page.locator('#step-title:has-text("Roll your first ship")').wait_for()
+    focus('#step-confirm');press(0)
     page.locator('#startButton:visible').wait_for()
     focus('#startButton');press(0)
+    # The first launch shows the three-card briefing once; Skip goes straight to the flight.
+    page.locator('#briefing[open]').wait_for()
+    focus('#briefing-skip');press(0)
     page.wait_for_selector('body.playing')
     press(9)
     page.locator('#pauseMenu[open]').wait_for()

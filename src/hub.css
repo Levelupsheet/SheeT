@@ -1,0 +1,236 @@
+/* Station hub: the layout of the main screen over the hangar bay (src/hub-scene.js).
+   Built on the UI kit (src/ui-kit): colours, type, spacing and timings are its tokens, and
+   buttons, chips, meters, tabs and fields are its components. This file only places things. */
+
+/* ── The screen ── */
+.hub{position:fixed;inset:0;z-index:10;box-sizing:border-box;height:100dvh;overflow:hidden;
+ padding:var(--ak-edge-top) var(--ak-edge-right) var(--ak-edge-bottom) var(--ak-edge-left);
+ gap:var(--ak-space-3);grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+ background:radial-gradient(ellipse at 50% 46%,#17325a 0,#0a1222 46%,var(--ak-night) 100%);text-align:left}
+.hub:not([style*="display: none"]):not([style*="display:none"]){display:grid!important}
+body.hub-3d .hub{background:linear-gradient(180deg,rgba(5,7,12,.72) 0,rgba(5,7,12,0) 96px,rgba(5,7,12,0) 52%,rgba(5,7,12,.62) 100%)}
+body.hub-3d .hub[data-step]{background:linear-gradient(180deg,rgba(5,7,12,.9) 0,rgba(5,7,12,.62) 22%,rgba(5,7,12,0) 40%,rgba(5,7,12,0) 56%,rgba(5,7,12,.7) 100%)}
+.hub *,.hub-sheet *{box-sizing:border-box}
+/* The page's oldest rules style every button, h1 and h2 on it. None of that reaches the hub. */
+.hub button,.hub-sheet button{box-shadow:none;text-shadow:none;margin-top:0}
+.hub button:hover,.hub-sheet button:hover{transform:none}
+.hub button:active,.hub-sheet button:active{transform:scale(var(--ak-press-scale))}
+.hub :is(h1,h2),.hub-sheet :is(h1,h2){color:var(--ak-ink);text-shadow:none}
+.hub-sheet .ak-tab,.hub-sheet .ak-tab:hover{background:none}
+.hub-option:hover,.guide-icon:hover{background:var(--ak-well-strong)}
+.hub #previousClaimsBox{display:none!important}
+#hubCanvas{position:fixed;left:0;top:0;width:100vw;height:100dvh;z-index:3;display:none;pointer-events:none;background:var(--ak-night)}
+/* The reveal and the launch use the bay; the interface steps aside for them. */
+body.revealing-hull .hub>*{visibility:hidden}
+.hub[inert] .hub-panel,.hub[inert] .hub-top{opacity:.0;transition:opacity var(--ak-dur-panel) var(--ak-ease-in)}
+body.revealing-hull .hub[inert] .hub-panel{transition:none}
+
+/* ── Status row ── */
+.hub-top{position:relative;z-index:2;display:flex;align-items:center;gap:var(--ak-space-3);min-height:var(--ak-touch);padding-left:calc(var(--ak-touch) + var(--ak-space-3))}
+.hub-mark{display:flex;align-items:center;gap:var(--ak-space-3);margin:0;font-family:var(--ak-font-display);font-size:var(--ak-text-lg);font-weight:var(--ak-weight-bold);letter-spacing:.06em;line-height:1;color:var(--ak-ink);text-transform:uppercase;white-space:nowrap}
+.hub-mark img{display:block;width:26px;height:26px}
+#build-tag{font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);color:var(--ak-dim);white-space:nowrap}
+#build-tag::after{content:" · " attr(data-server)}
+#play-mode{display:none}
+.hub-account{display:flex;align-items:center;justify-content:flex-end;gap:var(--ak-space-3);flex:1;min-width:0;margin:0}
+#ship-account-status{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ak-text-sm);font-weight:var(--ak-weight-medium);color:var(--ak-subtle);text-shadow:0 1px 3px #000}
+#sheet-points{display:inline-flex;align-items:center;min-height:26px;padding:var(--ak-space-1) var(--ak-space-3);border:1px solid color-mix(in srgb,var(--ak-rarity-legendary) 55%,transparent);border-radius:var(--ak-radius-pill);background:var(--ak-glass);font-size:var(--ak-text-xs);white-space:nowrap}
+#sheet-points span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#sheet-points strong{font-family:var(--ak-font-display);font-weight:var(--ak-weight-bold);color:var(--ak-rarity-legendary);font-variant-numeric:tabular-nums}
+#ship-login{flex:none;border-color:var(--ak-accent);background:var(--ak-glass);color:var(--ak-ice);text-decoration:none}
+.hub-top .ak-btn--icon{background:var(--ak-glass);border-color:var(--ak-hairline)}
+#universe-return{position:fixed;z-index:12;left:var(--ak-edge-left);top:var(--ak-edge-top);display:inline-flex;align-items:center;justify-content:center;gap:var(--ak-space-2);
+ width:var(--ak-touch);height:var(--ak-touch);padding:0;border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-glass);
+ color:var(--ak-ice);font:var(--ak-weight-bold) var(--ak-text-md)/1 var(--ak-font-ui);text-decoration:none}
+#universe-return span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#universe-return:hover{border-color:var(--ak-hairline-strong)}
+#universe-return:focus-visible,.hub-chip:focus-visible,#slot:focus-visible,.hub-option:focus-visible{outline:2px solid var(--ak-ink);outline-offset:2px}
+body.playing #universe-return,body.planet-active #universe-return,body.revealing-hull #universe-return,body:has(#flightReport:not([hidden])) #universe-return{display:none!important}
+/* A line of news (a save, a failure) sits under the status row and never moves the layout. */
+#hangar-notice{position:absolute;z-index:4;left:50%;top:calc(var(--ak-edge-top) + var(--ak-touch) + var(--ak-space-3));transform:translateX(-50%);margin:0;max-width:calc(100% - var(--ak-space-6));
+ padding:var(--ak-space-3) var(--ak-space-4);border:1px solid var(--ak-hairline);border-left:3px solid var(--ak-accent);border-radius:var(--ak-radius-sm);background:var(--ak-glass-strong);
+ color:var(--ak-ink);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-medium);line-height:1.3;text-align:left;pointer-events:none}
+@media (max-width:699px){
+ .hub-mark__first,#build-tag{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #ship-account-status{position:absolute;right:0;top:calc(100% + var(--ak-space-2));max-width:70vw;font-size:var(--ak-text-xs);color:var(--ak-subtle);pointer-events:none}
+ /* The Sign in button is the prompt; the line under it is kept for news. */
+ .hub[data-status="prompt"] #ship-account-status{clip-path:inset(50%);width:1px;height:1px}
+}
+
+/* ── The stage: the bay shows through; this is the ship's touch region ── */
+.hub-stage{position:relative;min-width:0;min-height:0}
+#slot{position:absolute;inset:0;display:grid;place-items:center;border:0;border-radius:var(--ak-radius-lg);background:none;cursor:grab;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#slot:active{cursor:grabbing}
+#slot img{display:block;width:auto!important;height:auto!important;max-width:min(64%,420px);max-height:78%;object-fit:contain;filter:drop-shadow(0 18px 22px rgba(0,0,0,.6));pointer-events:none}
+body.hub-3d #slot img{position:absolute;width:1px!important;height:1px!important;opacity:0}
+body:not(.hub-3d) .hub-stage::after{content:"";position:absolute;left:18%;right:18%;bottom:12%;height:9%;border-radius:50%;background:radial-gradient(ellipse,color-mix(in srgb,var(--hub-rarity,var(--ak-accent)) 45%,transparent),transparent 70%);pointer-events:none}
+#holo-chip{position:absolute;left:50%;top:var(--ak-space-6);transform:translateX(-50%);background:var(--ak-glass-strong);pointer-events:none}
+#holo-chip:empty{display:none}
+
+/* ── The panel ── */
+.hub-panel{align-self:end;justify-self:center;width:min(100%,30rem);gap:var(--ak-space-3);padding:var(--ak-space-4)}
+.hub-plate{display:grid;gap:var(--ak-space-2);min-width:0}
+.hub-plate__head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--ak-space-4);min-height:26px}
+.hub-plate__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ak-text-xl);color:var(--ak-ink)}
+.hub-plate__sub{margin:0;min-height:1.3em;font-size:var(--ak-text-xs);font-weight:var(--ak-weight-medium);color:var(--ak-dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hub-plate__stats{display:grid;gap:var(--ak-space-2)}
+.hub-plate__stats .ak-readout{grid-template-columns:3.4rem minmax(0,1fr) 4.2rem;min-height:14px}
+.hub-plate__stats .ak-readout__value{text-align:right}
+.hub[data-ship="none"] .hub-plate__stats,.hub[data-ship="pending"] .hub-plate__stats,.hub[data-ship="wreck"] .hub-plate__stats{visibility:hidden}
+#progression{display:flex;align-items:center;flex-wrap:wrap;gap:var(--ak-space-2) var(--ak-space-4);min-width:0}
+#hull-progress{font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-dim);white-space:nowrap}
+#hull-xp{-webkit-appearance:none;appearance:none;flex:1;min-width:40px;height:5px;border:0;border-radius:var(--ak-radius-xs);overflow:hidden;background:var(--ak-well-strong);color:var(--ak-xp)}
+#hull-xp::-webkit-progress-bar{background:var(--ak-well-strong)}
+#hull-xp::-webkit-progress-value{background:var(--ak-xp)}
+#hull-xp::-moz-progress-bar{background:var(--ak-xp)}
+#bank{font-family:var(--ak-font-display);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-bold);color:var(--ak-ammo);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* The armour bar on the nameplate already says the hull's condition. */
+#hull-condition{display:none}
+#quick-repair{flex:1 1 100%;border-color:color-mix(in srgb,var(--ak-warning) 70%,transparent);color:var(--ak-warning)}
+#quick-repair.nudge{animation:hub-nudge 900ms var(--ak-ease-out) 2}
+@keyframes hub-nudge{50%{background:color-mix(in srgb,var(--ak-warning) 26%,transparent)}}
+
+.hub-chips{display:flex;gap:var(--ak-space-3)}
+.hub-chip{-webkit-appearance:none;appearance:none;flex:1 1 auto;display:flex;align-items:center;gap:var(--ak-space-3);min-width:0;min-height:var(--ak-touch);margin:0;padding:var(--ak-space-2) var(--ak-space-3);
+ border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);color:var(--ak-ink);font-family:var(--ak-font-ui);text-align:left;cursor:pointer;touch-action:manipulation;
+ transition:border-color var(--ak-dur-feedback) linear,background-color var(--ak-dur-feedback) linear}
+.hub-chip:hover{border-color:var(--ak-hairline-strong);background:var(--ak-well-strong)}
+.hub-chip>i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:var(--ak-ice);
+ background:conic-gradient(var(--a,transparent) 0 40%,var(--b,transparent) 40% 75%,var(--c,transparent) 75%)}
+.hub-chip>i svg{display:block;width:22px;height:22px}
+.hub-chip__ship{border-radius:var(--ak-radius-xs)!important;background:none!important;color:var(--hub-rarity,var(--ak-ice))!important}
+.hub-chip__text{display:grid;min-width:0}
+.hub-chip__text small{font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-dim);line-height:1.2}
+.hub-chip__text b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ak-text-sm);font-weight:var(--ak-weight-bold);line-height:1.25}
+.hub-chip[data-faction="concord"]>i{color:var(--ak-concord)}
+.hub-chip[data-faction="dominion"]>i{color:var(--ak-dominion)}
+#faction-strip{margin:0;min-width:0}
+#faction-status{margin:0;font-size:var(--ak-text-xs);color:var(--ak-dim)}
+#faction-status:empty{display:none}
+#faction-status[data-tone="win"]{color:var(--ak-success)}
+
+.hub-actions{display:flex;flex-wrap:wrap;gap:var(--ak-space-3)}
+.hub-launch,.hub-roll{flex:1 1 100%}
+.hub-service{flex:1 1 30%;font-size:var(--ak-text-sm);padding-left:var(--ak-space-3);padding-right:var(--ak-space-3)}
+.hub-service--wide{flex-basis:100%}
+.hub-actions .ak-btn[style*="inline-block"]{display:inline-flex!important}
+/* With no ship yet, the roll is the one thing to do. */
+.hub[data-ship="none"] .hub-roll:not(:disabled){border:0;border-radius:0 var(--ak-radius-md) var(--ak-radius-md) var(--ak-radius-md);background:linear-gradient(135deg,transparent 7px,var(--ak-accent) 7.5px);color:var(--ak-accent-ink);
+ font-family:var(--ak-font-display);font-size:var(--ak-text-lg);letter-spacing:.04em;min-height:var(--ak-touch-lg)}
+/* The station's label is written long for its own sheet; the hub says it short. */
+#station{font-size:0}
+#station::before{content:"Station";font-size:var(--ak-text-sm)}
+.hub[data-account="guest"] #wing-mode{display:none}
+.hub-note{margin:0;font-size:var(--ak-text-xs);line-height:1.35;color:var(--ak-dim);text-align:center}
+.hub-note:empty{display:none}
+
+/* ── First flight: one decision a screen, in the bay ── */
+.hub-step{grid-row:2/4;grid-column:1/-1;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;gap:var(--ak-space-3)}
+.hub-step__view{min-width:0;min-height:0}
+.hub-step[hidden]{display:none}
+.hub[data-step] .hub-stage,.hub[data-step] .hub-panel{display:none}
+.hub-step__head{display:grid;gap:var(--ak-space-2);justify-items:center;text-align:center;padding:var(--ak-space-3) var(--ak-space-4) 0;text-shadow:0 2px 10px #000,0 0 2px #000}
+.hub-step__head .ak-body{color:var(--ak-ink);max-width:30rem}
+.hub-step__panel{align-self:end;justify-self:center;width:min(100%,34rem);gap:var(--ak-space-4);padding:var(--ak-space-4)}
+.hub-step__body{display:grid;gap:var(--ak-space-3)}
+.hub-step__actions{display:flex;gap:var(--ak-space-3)}
+.hub-step__actions .ak-btn--primary{flex:1}
+.hub-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ak-space-3)}
+.hub-option{-webkit-appearance:none;appearance:none;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--ak-space-1) var(--ak-space-3);min-height:var(--ak-touch-lg);margin:0;padding:var(--ak-space-3);
+ border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);color:var(--ak-ink);font-family:var(--ak-font-ui);text-align:left;cursor:pointer;touch-action:manipulation}
+.hub-option[aria-pressed="true"]{border-color:var(--hub-option,var(--ak-accent));background:color-mix(in srgb,var(--hub-option,var(--ak-accent)) 16%,transparent);box-shadow:inset 0 0 0 1px var(--hub-option,var(--ak-accent))}
+.hub-option>i{grid-row:1/3;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--hub-option,var(--ak-ice));
+ background:conic-gradient(var(--a,transparent) 0 40%,var(--b,transparent) 40% 75%,var(--c,transparent) 75%)}
+.hub-option b{font-family:var(--ak-font-display);font-size:var(--ak-text-md);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-display);line-height:1.15}
+.hub-option small{font-size:var(--ak-text-xs);color:var(--ak-dim);line-height:1.25}
+.hub-option[data-faction="concord"]{--hub-option:var(--ak-concord)}
+.hub-option[data-faction="dominion"]{--hub-option:var(--ak-dominion)}
+.hub-options+.hub-step__detail{min-height:4.2em}
+.hub-step__detail{margin:0;font-size:var(--ak-text-sm);line-height:1.4;color:var(--ak-subtle)}
+
+/* ── Sheets: settings, the field guide, the first-flight briefing ── */
+dialog.hub-sheet{box-sizing:border-box;inset:auto 0 0 0;width:min(100vw,30rem);max-width:100vw;max-height:calc(100dvh - var(--ak-edge-top) - var(--ak-space-5));margin:0 auto;padding:0;
+ border:1px solid var(--ak-hairline);border-bottom:0;border-radius:var(--ak-radius-lg) var(--ak-radius-lg) 0 0;background:var(--ak-solid);color:var(--ak-ink);box-shadow:var(--ak-shadow);overflow:hidden}
+dialog.hub-sheet[open]{display:flex;flex-direction:column}
+dialog.hub-sheet--wide{width:min(100vw,46rem)}
+dialog.hub-sheet::backdrop{background:var(--ak-scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hub-sheet__head{flex:none;display:flex;align-items:center;gap:var(--ak-space-3);min-height:var(--ak-touch-lg);padding:var(--ak-space-3) var(--ak-space-3) var(--ak-space-3) var(--ak-space-5);border-bottom:1px solid var(--ak-hairline)}
+.hub-sheet__head>.ak-icon{color:var(--ak-accent);flex:none}
+.hub-sheet__body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--ak-space-3) var(--ak-space-5) var(--ak-space-5);-webkit-overflow-scrolling:touch}
+.hub-sheet__foot{flex:none;padding:var(--ak-space-3) var(--ak-space-5) max(var(--ak-space-4),var(--ak-safe-bottom));border-top:1px solid var(--ak-hairline)}
+.hub-sheet .ak-tabs{flex:none;padding:0 var(--ak-space-3)}
+.hub-sheet .ak-field>.ak-slider,.hub-sheet .ak-field>.ak-select{max-width:11.5rem}
+.hub-account-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--ak-space-3)}
+.hub-account-actions a{text-decoration:none}
+#home-screen{display:grid;gap:var(--ak-space-3);padding:var(--ak-space-3) 0;border-bottom:1px solid var(--ak-hairline)}
+#home-screen[hidden]{display:none}
+.hub-sheet .device-records,.hub-sheet .abyss-copyright{margin:var(--ak-space-4) 0 0}
+@media (min-width:720px){
+ dialog.hub-sheet{inset:0;margin:auto;height:fit-content;border-bottom:1px solid var(--ak-hairline);border-radius:var(--ak-radius-lg);max-height:calc(100dvh - var(--ak-space-8))}
+ dialog.hub-sheet--wide{height:min(46rem,calc(100dvh - var(--ak-space-8)))}
+}
+/* Field guide */
+.guide-panel{display:grid;gap:var(--ak-space-4);padding-top:var(--ak-space-3)}
+.guide-panel[hidden]{display:none}
+.guide-panel>h3{margin:var(--ak-space-3) 0 0;font-family:var(--ak-font-ui);font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-accent)}
+.guide-panel>p{margin:0;font-size:var(--ak-text-md);line-height:var(--ak-leading-body);color:var(--ak-subtle)}
+.guide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:var(--ak-space-3)}
+.guide-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--ak-space-2) var(--ak-space-4);padding:var(--ak-space-4);border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);min-width:0}
+.guide-card>img,.guide-card>.ak-icon,.guide-card>i{grid-row:1/3;width:36px;height:36px;color:var(--guide-tone,var(--ak-accent))}
+.guide-card>i{display:block;border-radius:50%;background:conic-gradient(var(--a) 0 40%,var(--b) 40% 75%,var(--c) 75%)}
+.guide-card b{font-family:var(--ak-font-display);font-size:var(--ak-text-md);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-display);color:var(--ak-ink);line-height:1.2}
+.guide-card p{grid-column:2;margin:0;font-size:var(--ak-text-sm);line-height:1.45;color:var(--ak-subtle)}
+.guide-card--plain{grid-template-columns:minmax(0,1fr)}
+.guide-card--plain p{grid-column:1}
+.guide-card--quiet{background:none;border-style:dashed}
+.guide-card--quiet b{font-family:var(--ak-font-ui);font-size:var(--ak-text-label);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-dim)}
+.guide-rates{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:var(--ak-space-2) var(--ak-space-4);margin:0;padding:0;list-style:none;font-size:var(--ak-text-xs);color:var(--ak-dim);font-variant-numeric:tabular-nums}
+.guide-rates li{display:grid;gap:var(--ak-space-1)}
+.guide-intel{white-space:pre-line}
+.guide-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ak-touch-lg),1fr));gap:var(--ak-space-3)}
+.guide-icon{-webkit-appearance:none;appearance:none;display:grid;place-items:center;min-height:var(--ak-touch-lg);margin:0;padding:var(--ak-space-2);border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);cursor:pointer;touch-action:manipulation}
+.guide-icon img{display:block;width:40px;height:40px}
+.guide-icon[aria-pressed="true"]{border-color:var(--ak-accent);background:color-mix(in srgb,var(--ak-accent) 14%,transparent)}
+.guide-icon:focus-visible{outline:2px solid var(--ak-ink);outline-offset:2px}
+/* Briefing */
+.hub-brief__art{display:grid;place-items:center;height:96px;margin-bottom:var(--ak-space-4);border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:radial-gradient(ellipse at 50% 120%,color-mix(in srgb,var(--ak-accent) 30%,transparent),transparent 70%),var(--ak-well);color:var(--ak-accent)}
+.hub-brief__art .ak-icon{width:52px;height:52px}
+.hub-brief__foot{display:flex;gap:var(--ak-space-3)}
+.hub-brief__foot .ak-btn--primary{flex:1}
+#briefing .ak-body{min-height:4.6em}
+
+/* ── Wider screens: the ship takes the bay, the panel sits to the side ── */
+@media (min-width:900px) and (min-aspect-ratio:5/4){
+ .hub{grid-template-columns:minmax(0,1fr) minmax(22rem,26rem);grid-template-rows:auto minmax(0,1fr);gap:var(--ak-space-4) var(--ak-space-6);
+  padding:max(var(--ak-space-5),var(--ak-safe-top)) max(var(--ak-space-6),var(--ak-safe-right)) max(var(--ak-space-6),var(--ak-safe-bottom)) max(var(--ak-space-6),var(--ak-safe-left))}
+ .hub-top{grid-column:1/-1}
+ .hub-stage{grid-row:2;grid-column:1}
+ .hub-panel{grid-row:2;grid-column:2;align-self:end;width:100%;padding:var(--ak-space-5);gap:var(--ak-space-4)}
+ .hub-plate__name{font-size:var(--ak-text-2xl)}
+ .hub-step{grid-row:2;grid-template-columns:minmax(0,1fr) minmax(22rem,30rem);grid-template-rows:auto minmax(0,1fr);gap:var(--ak-space-4) var(--ak-space-6)}
+ .hub-step__head{grid-column:1;justify-items:start;text-align:left;padding:var(--ak-space-4) 0 0}
+ .hub-step__view{grid-column:1;grid-row:2}
+ .hub-step__panel{grid-column:2;grid-row:1/3;width:100%}
+ #universe-return{left:max(var(--ak-space-6),var(--ak-safe-left));top:max(var(--ak-space-5),var(--ak-safe-top));width:auto;padding:0 var(--ak-space-4)}
+ #universe-return span:last-child{position:static;width:auto;height:auto;clip-path:none;font-size:var(--ak-text-sm)}
+ .hub-top{padding-left:12.5rem}
+ #hangar-notice{top:calc(max(var(--ak-space-5),var(--ak-safe-top)) + var(--ak-touch) + var(--ak-space-3))}
+}
+/* Short screens: the ship keeps its room. */
+@media (max-height:720px){
+ .hub-plate__sub{display:none}
+ .hub-panel{gap:var(--ak-space-2);padding:var(--ak-space-3) var(--ak-space-4)}
+ .hub .ak-btn--primary{min-height:var(--ak-touch)}
+ .hub-step__detail{min-height:0}
+}
+@media (max-height:520px) and (orientation:landscape){
+ .hub{grid-template-columns:minmax(0,1fr) minmax(18rem,22rem);grid-template-rows:auto minmax(0,1fr)}
+ .hub-top{grid-column:1/-1}
+ .hub-stage{grid-row:2;grid-column:1}
+ .hub-panel{grid-row:2;grid-column:2;overflow:auto;max-height:100%}
+ .hub-step{grid-row:2}
+}
+@media (prefers-reduced-motion:reduce){
+ #quick-repair.nudge{animation:none}
+ .hub[inert] .hub-panel,.hub[inert] .hub-top{transition:none}
+}

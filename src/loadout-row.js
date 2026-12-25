@@ -1,49 +1,23 @@
-// Hangar loadout row: two plain buttons, "Ship" and "Pilot", so choosing either is never hidden
-// behind a tap on the ship model. The ship button opens the existing ship manager; the pilot
-// button opens the pilot picker. The pilot is a device preference: its id is read by the planet
-// client and its suit loadout is the one the landing request sends.
+// Hub chips for the pilot and the ship. The pilot is a device preference: its id is read by the
+// planet client and its suit loadout is the one the landing request sends. Choosing a pilot is a
+// full-screen step in the bay (src/hub.js); this file paints the chip and keeps the stored value.
 import {PILOTS,PILOT_KEY,storedPilot,storePilot} from './pilots.js';
 import {legacySuit} from './settings.js';
 
 const shipButton=document.getElementById('choose-ship'),pilotButton=document.getElementById('choose-pilot');
-const LOADOUT={scout:'Scout suit · 120 HP · fast',warden:'Warden suit · 155 HP · heavy'};
-function paintSwatch(node,pilot){
+export const LOADOUT=Object.freeze({scout:'Scout suit · 120 HP · fast',warden:'Warden suit · 155 HP · heavy'});
+// One line per pilot kit, in words: the numbers live in the ground rules and are shown in the guide.
+export const KIT_LINE=Object.freeze({vanguard:'Marksman · balanced',bulwark:'Juggernaut · most armour',wraith:'Blade · fastest',ember:'Caster · area damage'});
+export function paintSwatch(node,pilot){
  node.style.setProperty('--a',pilot.swatch[0]);node.style.setProperty('--b',pilot.swatch[1]);node.style.setProperty('--c',pilot.swatch[2]);
 }
-function paintPilot(){
+export function paintPilot(){
  if(!pilotButton)return;
  const pilot=storedPilot();
  pilotButton.querySelector('b').textContent=pilot.name;
  paintSwatch(pilotButton.querySelector('i'),pilot);
  pilotButton.setAttribute('aria-label','Pilot: '+pilot.name+'. Choose pilot');
 }
-function choosePilot(){
- const sheet=document.createElement('dialog');
- sheet.className='abyss-sheet pilot-picker';sheet.setAttribute('aria-labelledby','pilot-picker-title');
- const heading=document.createElement('h2');heading.id='pilot-picker-title';heading.textContent='Choose your pilot';
- const note=document.createElement('p');note.textContent='Your pilot fights on the planet surface after each boss. The suit decides health, speed and strike power.';
- const list=document.createElement('div');list.className='pilot-list';
- const current=storedPilot();
- for(const pilot of PILOTS){
-  const option=document.createElement('button');option.type='button';option.className='pilot-option';
-  option.setAttribute('aria-pressed',String(pilot.id===current.id));
-  const swatch=document.createElement('i'),name=document.createElement('b'),suit=document.createElement('small'),text=document.createElement('span');
-  swatch.setAttribute('aria-hidden','true');paintSwatch(swatch,pilot);
-  name.textContent=pilot.name;suit.textContent=LOADOUT[pilot.loadout];text.textContent=pilot.summary;
-  option.append(swatch,name,suit,text);
-  option.onclick=()=>{
-   storePilot(pilot.id);
-   paintPilot();sheet.close();
-  };
-  list.append(option);
- }
- const keep=document.createElement('button');keep.type='button';keep.textContent='Keep '+current.name;keep.onclick=()=>sheet.close();
- sheet.append(heading,note,list,keep);
- sheet.onclose=()=>{sheet.remove();pilotButton.focus({preventScroll:true});};
- document.body.append(sheet);sheet.showModal();
- list.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-}
-pilotButton?.addEventListener('click',choosePilot);
 // The ship manager already lives on the ship pad; this is the labelled way in.
 shipButton?.addEventListener('click',()=>document.getElementById('slot')?.click());
 // A suit chosen in the old "Landing suit" setting, before pilots existed: start from the pilot
