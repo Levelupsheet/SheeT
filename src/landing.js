@@ -8,6 +8,7 @@ import {approach,LANDING_SECONDS,LANDING_MS} from './approach.js';
 import {settings} from './settings.js';
 import {storedPilot,pilotFor} from './pilots.js';
 import {pageMeter,adopt} from './frame-meter.js';
+import {calm as still,shotMs} from './seam.js';
 const handle='abyss-expedition-v1';
 const enabled=import.meta.env?.VITE_ABYSS_PLANET==='1';
 const remember=value=>{try{if(value)sessionStorage.setItem(handle,JSON.stringify(value));else sessionStorage.removeItem(handle);}catch{}};
@@ -115,18 +116,45 @@ export function prewarmPlanet(session,ship,stage,loadout){
 // glow spreads over the frame as the ship leaves, holds for as long as the planet needs, and
 // lifts off the planet's first frames. It is drawn and moved by the compositor only (opacity and
 // transform), so it keeps moving while the main thread is busy underneath it.
+// The terrain picture of the planet ahead, for the stage's warm-up behind the hub. Null when
+// landings are off or the page cannot be read in time; the approach then builds it as before.
+// The landing glow's first appearance costs the compositor a frame gap (117 ms measured at the
+// start of the dive: its gradients and masks are rastered for the first time). Shown once, all
+// but transparent, behind the launch, that cost is paid before the flight is on screen.
+let glowPrimed=false;
+function primeGlow(){
+ if(glowPrimed||!globalThis.document?.body)return;
+ glowPrimed=true;
+ const glow=document.createElement('div');
+ glow.className='planet-dive region-0 primer';glow.setAttribute('aria-hidden','true');glow.innerHTML='<i></i><i></i>';
+ document.body.append(glow);setTimeout(()=>glow.remove(),320);
+}
+export async function approachMap(){
+ if(!enabled)return null;
+ primeGlow();
+ try{
+  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),1500);
+  try{const r=await fetch('/orbit/planet.html',{signal:stop.signal});return r.ok&&!r.redirected?readApproach(await r.text()).terrain||null:null;}
+  finally{clearTimeout(timer);}
+ }catch{return null;}
+}
 function atmosphere(stage){
  const glow=document.createElement('div');
  glow.className='planet-dive region-'+((Math.max(1,stage)-1)%3);
  glow.setAttribute('aria-hidden','true');
  glow.innerHTML='<i></i><i></i>';
  document.body.append(glow);
- const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
- const rise=glow.animate([{opacity:0},{opacity:1}],{duration:calm?200:520,delay:calm?0:480,fill:'forwards',easing:'ease-in'});
+ // E-1 step 3: the glow spreads over the last third of the dive, after the camera has gone down
+ // with the ship. Reduced motion: a short cross-fade and nothing else.
+ const calm=still(),dive=shotMs('dive',calm);
+ if(calm)glow.classList.add('calm');
+ const rise=glow.animate([{opacity:0},{opacity:1}],{duration:calm?200:Math.round(dive*.34),delay:calm?0:Math.round(dive*.6),fill:'forwards',easing:'ease-in'});
  return {
   covered:rise.finished.catch(()=>{}),
   lift(){
-   const fade=glow.animate([{opacity:1},{opacity:0}],{duration:calm?200:620,fill:'forwards',easing:'ease-out'});
+   // Reduced motion: the planet page skips its film and takes about half a second to draw the ground
+   // after it is shown (measured: dark until then), so the glow holds over that and then fades.
+   const fade=glow.animate([{opacity:1},{opacity:0}],{duration:calm?260:620,delay:calm?400:0,fill:'both',easing:'ease-out'});
    fade.finished.then(()=>glow.remove(),()=>glow.remove());
   },
   remove(){glow.remove();}
@@ -160,9 +188,11 @@ function expedition(info,ship,loadout,rising=Promise.resolve(),prepare){
    settled=true;clearTimeout(timer);window.removeEventListener('message',receive);
    if(!shown)glow.remove();
    adopt(frame.contentWindow);
-   if(prepared&&!error&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   if(prepared&&!error){
+    // The planet's last frame dissolves over the flight, which is already drawing the ship's
+    // rise underneath (E-7). Reduced motion keeps the dissolve and drops the camera move.
     frame.style.pointerEvents='none'
-    const fade=frame.animate([{opacity:1},{opacity:0}],{duration:320,fill:'forwards'})
+    const fade=frame.animate([{opacity:1},{opacity:0}],{duration:still()?220:420,fill:'forwards',easing:'ease-in'})
     fade.finished.then(()=>frame.remove(),()=>frame.remove())
    }else frame.remove();
    if(error){reject(error);return;}
@@ -278,9 +308,10 @@ export function routes({land,advance,returnedStage,holding,warm}){
   },
    ()=>{blocked=level;report('unavailable',level);}).finally(()=>{clearTimeout(timer);checking=null;});
  }
- const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const reduced=()=>still();
+ let diving=false;
  function clearPlanet(){
-  motion?.cancel();motion=null;globe.remove();passing=false;
+  motion?.cancel();motion=null;globe.remove();passing=false;diving=false;
  }
  // Landing declined or no longer on offer: the warm planet is not needed.
  const cool=()=>{warmed=0;coolPlanet();};
@@ -313,8 +344,10 @@ export function routes({land,advance,returnedStage,holding,warm}){
  return {
   canHold:()=>!passing&&!holding()&&(!stage||stage!==skipStage),
   visual(active){
-   if(!motion||prompt.hidden&&!passing)return null;
+   if(!motion||prompt.hidden&&!passing&&!diving)return null;
    if(!active)globe.style.visibility='visible';
+   // The dive: the planet stays where the count left it while the ship goes down to it.
+   if(diving)return {disc:globe,map:asset,fraction:1,pass:0};
    const t=Number(motion.currentTime)||0;
    return {disc:globe,map:asset,fraction:passing?passStart:Math.min(1,t/LANDING_MS),pass:passing?Math.min(1,t/900):0};
   },
@@ -371,7 +404,15 @@ export function routes({land,advance,returnedStage,holding,warm}){
    }
    // A deliberate extraction hold (including warp) takes precedence over descent.
    if(holding()){clock.update(now,s,true,true);hide();return;}
-   if(!offer.seconds){report('land',stage);clearPlanet();hide();warmed=0;void land(offer.stage,storedPilot().id);return;}
+   if(!offer.seconds){
+    // The planet is not taken away for the landing: it stays under the dive (E-1) and grows.
+    report('land',stage);hide();warmed=0;
+    if(motion&&!reduced()){
+     diving=true;const transform=getComputedStyle(globe).transform;motion.cancel();
+     motion=globe.animate([{transform},{transform:'translate(-8vw,58vh) scale(3.6)'}],{duration:shotMs('dive')*.8,delay:shotMs('dive')*.19,fill:'both',easing:'ease-in'});
+    }else clearPlanet();
+    void land(offer.stage,storedPilot().id);return;
+   }
    if(prompt.hidden){
     describe(stage);report('approach',stage);approachPlanet();
     if(warmed!==stage){warmed=stage;warm?.(stage);}orbitOnly=false;prompt.classList.remove('orbit-only');label.textContent='Cancel landing';
@@ -387,6 +428,8 @@ export function routes({land,advance,returnedStage,holding,warm}){
    if(pressed&&!held)cancel();
    held=pressed;
   },
+  // Under the glow nothing of the approach can be seen any more.
+  release(){if(diving)clearPlanet();},
   dispose(){checking?.abort();clearPlanet();cool();hide();window.removeEventListener('keydown',key,true);prompt.remove();}
  };
 }

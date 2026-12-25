@@ -152,13 +152,62 @@ body.approaching #hud-toasts,body.approaching #hud .hud-row3{opacity:0;transitio
 .race-finish{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;pointer-events:all;color:#fff;text-align:center;
  background:radial-gradient(ellipse at 50% 46%,#030414b8 0 28%,#03041466 58%,#0304141f);animation:finishIn .32s cubic-bezier(.2,.9,.3,1.2) both}
 .race-finish div{display:grid;justify-items:center;gap:6px;padding:0 18px;text-shadow:0 2px 14px #000,0 1px 4px #000}
-.race-finish small{font:800 12px/1 system-ui;letter-spacing:.42em;color:#9bffff}
-.race-finish strong{font:400 clamp(64px,22vw,120px)/1 Georgia,serif;letter-spacing:-.03em;padding:0 .08em;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 10px #000c);background:linear-gradient(100deg,#fff1d6,#ffc27a 50%,#bdebf0);-webkit-background-clip:text;background-clip:text}
+.race-finish small{font:700 13px/1 var(--ak-font-display,system-ui);letter-spacing:.46em;text-indent:.46em;color:#9bffff}
+.race-finish strong{font:700 clamp(72px,24vw,132px)/.95 var(--ak-font-display,system-ui);letter-spacing:.01em;font-variant-numeric:tabular-nums;padding:0 .08em;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 10px #000c);background:linear-gradient(100deg,#fff1d6,#ffc27a 50%,#bdebf0);-webkit-background-clip:text;background-clip:text}
 .race-finish[data-place="1"] strong{background:linear-gradient(100deg,#fff6c9,#ffd24a 45%,#fff1d6);-webkit-background-clip:text;background-clip:text}
-.race-finish span{font:700 clamp(13px,3.6vw,17px)/1.3 system-ui;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.race-finish span{font:600 clamp(14px,3.8vw,18px)/1.3 var(--ak-font-display,system-ui);letter-spacing:.06em;font-variant-numeric:tabular-nums}
 .race-finish em{margin-top:6px;padding:7px 14px;border:1px solid #ffd9a866;border-radius:99px;background:#1a1208cc;font:700 clamp(12px,3.4vw,15px)/1.2 system-ui;font-style:normal;color:#ffd9a8}
 @keyframes finishIn{from{opacity:0;transform:scale(1.08)}}
 .race-tunnel{overflow:hidden}
 .race-tunnel canvas{transform-origin:50% 44%;will-change:transform;animation:tunnelDrift 2.6s ease-in-out infinite alternate}
 @keyframes tunnelDrift{from{transform:scale(1.22) rotate(-4deg)}to{transform:scale(1.5) rotate(4deg)}}
-@media(prefers-reduced-motion:reduce){.race-finish{animation:none}.race-tunnel canvas{animation:none}}
+@media(prefers-reduced-motion:reduce){html:not(.ak-allow-motion) .race-finish{animation:none}html:not(.ak-allow-motion) .race-tunnel canvas{animation:none}}
+.ak-reduce-motion .race-finish,.race-tunnel.calm canvas,.race-tunnel.calm div{animation:none}
+
+/* Seams (directive V2.0 packages E, G, D-6). Every moving part here is transform or opacity, so
+   the compositor keeps it moving while a page loads underneath. */
+/* The wormhole's own colours: the portal on the field, the tunnel and the finish card share a hue. */
+.rift{filter:hue-rotate(var(--hue,0deg))}
+.rift.opening{filter:hue-rotate(var(--hue,0deg)) saturate(.2) brightness(.62)}
+.race-finish small{filter:hue-rotate(var(--hue,0deg))}
+.race-tunnel{transform-origin:50% 44%}
+/* The picture's own box inside the tunnel: the canvas is fixed to it, not to the page, so the tunnel's
+   box can become a round mouth (wormhole.js) without moving the picture. */
+.race-tunnel .view,.race-tunnel .over{position:absolute;inset:0;display:block}
+.race-tunnel .view{transform:translateZ(0)}
+/* Well below the card's level and not one below: a difference of one at this height was not honoured
+   in the painted picture (measured in Chromium: the card was on top in the document and under in the frame). */
+.race-tunnel.under{z-index:2147480000}
+.race-tunnel canvas{filter:hue-rotate(var(--hue,0deg))}
+/* The light at the far end. It comes closer as the race loads (src/wormhole.js progress). */
+.race-tunnel .far{position:absolute;left:50%;top:44%;width:64vmin;height:64vmin;margin:-32vmin 0 0 -32vmin;border-radius:50%;pointer-events:none;
+ will-change:transform;transform:scale(.22);filter:hue-rotate(var(--hue,0deg));
+ background:radial-gradient(circle,#fff 0 7%,#e4fdffd9 13%,#8fe9ff66 30%,#7f8dff26 48%,#7f8dff00 66%)}
+/* The title lands: the stage over the wormhole's name, in the display face. */
+.race-tunnel div{inset:61% 0 auto;padding:0 14px;animation:tunnelTitle .5s cubic-bezier(.2,.8,.2,1) .12s both}
+.race-tunnel.entry div{animation-delay:.62s}
+.race-tunnel div[hidden]{display:none}
+.race-tunnel small{font:700 clamp(12px,3.2vw,15px)/1 var(--ak-font-display,system-ui);letter-spacing:.46em;text-indent:.46em}
+.race-tunnel strong{margin-top:.32em;font:700 clamp(26px,7.4vw,54px)/1.05 var(--ak-font-display,system-ui);letter-spacing:.05em;text-transform:uppercase}
+.race-tunnel em{font:600 clamp(13px,3.4vw,17px)/1.35 var(--ak-font-ui,system-ui);font-style:normal;max-width:34ch;margin-inline:auto}
+@keyframes tunnelTitle{from{opacity:0;transform:translateY(22px) scale(1.16)}60%{opacity:1}to{opacity:1;transform:none}}
+.planet-dive.calm i{animation:none;opacity:.2}
+.planet-dive.primer{opacity:.012}
+/* Cinematic bars for the dive: the lower one stands where the dock was, the upper one matches it. */
+.seam-bars{position:fixed;inset:0;z-index:19;pointer-events:none}
+.seam-bars i{position:absolute;left:0;right:0;height:max(calc(var(--dock-h,84px)*.82),5.5vh);background:#020308;animation:seamBar .42s cubic-bezier(.2,.7,.2,1) .12s both}
+.seam-bars i:first-child{top:0;--from:-100%}
+.seam-bars i:last-child{bottom:0;--from:100%}
+@keyframes seamBar{from{transform:translateY(var(--from))}to{transform:none}}
+/* The ship is lost: the field darkens from its edges into the debrief while the wreck burns. */
+body.flight-lost #hud-vignette{opacity:1;background:radial-gradient(ellipse at center,#0000 18%,#22060acc 68%,#05060b 100%);animation:flightLost 1.5s ease-in both}
+body.flight-lost #hud-vignette::after{content:"";position:absolute;inset:0;background:#05060b;animation:flightDark 1.5s ease-in both}
+@keyframes flightLost{from{opacity:0}30%{opacity:.6}to{opacity:1}}
+@keyframes flightDark{0%,58%{opacity:0}to{opacity:.86}}
+@media(prefers-reduced-motion:reduce){html:not(.ak-allow-motion) body.flight-lost #hud-vignette::after{animation-duration:.3s}}
+.ak-reduce-motion body.flight-lost #hud-vignette,.ak-reduce-motion body.flight-lost #hud-vignette::after{animation-duration:.3s}
+/* Left-handed flight controls on a phone: the dock is mirrored (fire under the left thumb). */
+body.left-handed:not(.flight-depth) #dock{grid-template-columns:minmax(0,1fr) auto}
+body.left-handed:not(.flight-depth) #dock #extractButton{order:2}
+body.left-handed:not(.flight-depth) #dock #fireButton{order:1}
+body.left-handed:not(.flight-depth) #cache-controls{right:auto;left:10px}

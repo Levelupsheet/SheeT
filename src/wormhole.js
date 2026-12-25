@@ -1,5 +1,6 @@
 import {drawPortal,primePortal} from './portal-art.js';
-import {wormholeName} from './wormhole-names.js';
+import {wormholeName,wormholeHue} from './wormhole-names.js';
+import {calm as still,iris,irisOpen,irisShut} from './seam.js';
 import {settings} from './settings.js';
 import {stage3d} from './render3d.js';
 import {fitFlightViewport} from './render-motion.js';
@@ -13,7 +14,7 @@ if(import.meta.env)import('./flight-v13.css').catch(()=>{});
 
 const checkpoint='abyss-quantum-return';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm=()=>still();
 const remember=info=>{try{if(info)sessionStorage.setItem(checkpoint,JSON.stringify(info));else sessionStorage.removeItem(checkpoint);}catch{}};
 export async function recoverRace(){
  let info;
@@ -70,7 +71,7 @@ export function wormholeOffer(enter){
  const gate=document.createElement('div'),disc=document.createElement('canvas');
  gate.className='race-gate';disc.className='rift';gate.hidden=disc.hidden=true;
  gate.setAttribute('role','status');document.body.append(gate,disc);
- let primed=false,lastPaint=-Infinity,sampleTick=-1,received=0;
+ let primed=false,lastPaint=-Infinity,sampleTick=-1,received=0,hue=0;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  return {
   update(s,eligible){
@@ -81,6 +82,7 @@ export function wormholeOffer(enter){
    disc.hidden=gate.hidden=!eligible||!wormholeOpen(s);
    if(!disc.hidden){
     const now=performance.now();
+    if(hue!==s.stage){hue=s.stage;disc.style.setProperty('--hue',wormholeHue(s.stage)+'deg');}
     if(s.tick!==sampleTick){sampleTick=s.tick;received=now;}
     // Fill the short gaps between server snapshots. The server alone
     // decides contact, including the 15-tick acknowledgement window.
@@ -112,7 +114,8 @@ export function wormholeOffer(enter){
     // Keep the invitation near the other instruments. The portal passes
     // through the playfield without ever intercepting pointer events.
     gate.style.setProperty('--side',x<360?'72%':'28%');
-    if(!s.coop&&hit){disc.hidden=gate.hidden=true;enter();}
+    // The mouth stays on the field while the ship turns into it (follow); only its label leaves.
+    if(!s.coop&&hit){gate.hidden=true;enter();}
    }else if(eligible&&s.core?.sweep){
     gate.hidden=false;
     const warn='DANGER  /  BLACK HOLE '+(s.core.warning?(s.core.side===1?'FROM RIGHT':'FROM LEFT'):'· BREAK AWAY');
@@ -120,33 +123,114 @@ export function wormholeOffer(enter){
    }
    gate.classList.toggle('danger',disc.hidden&&!!s.core?.sweep);
   },
+  // The entry shot: keep the mouth where the moving camera now sees it. Null takes it away.
+  follow(s){
+   if(!s){disc.hidden=true;return;}
+   let mouth;
+   try{mouth=wormholeGate(s,s.tick);}catch{disc.hidden=true;return;}
+   const at=stage3d.active?stage3d.projectGate(mouth.x,mouth.y):null,edge=at&&stage3d.projectGate(mouth.x+mouth.radius,mouth.y);
+   if(!at)return;
+   disc.hidden=false;
+   Object.assign(disc.style,{left:at[0]+'px',top:at[1]+'px',width:Math.abs(edge[0]-at[0])*448/125+'px'});
+  },
   dispose(){gate.remove();disc.remove();}
  };
 }
 
-// The finish is called over the last frame of the race before the tunnel takes over.
+// G-7: the finish is called in the game's display face over a picture that is still moving: first
+// the race's own run to the exit, then the tunnel home. It never sits on a frozen frame.
 function finishCard(rank,data,stage){
- const card=document.createElement('section'),facts=finishFacts(rank,data);
+ const card=document.createElement('section');
  card.className='race-finish';card.setAttribute('role','status');
+ card.style.setProperty('--hue',wormholeHue(stage)+'deg');
  card.innerHTML='<div><small>FINISH</small><strong></strong><span></span><em></em></div>';
- card.querySelector('strong').textContent=placed(rank);
- card.querySelector('span').textContent=['of 6',facts.time,facts.gap].filter(Boolean).join(' · ');
- card.querySelector('em').textContent=SKIP[rank]+'% of the Stage '+stage+' wave skipped';
- card.dataset.place=rank;
+ const say=place=>{
+  // The time is the race's own clock at the line, in the race HUD's format (race-result.js).
+  const facts=finishFacts(place,place===rank?data:{time:data?.time});
+  card.querySelector('strong').textContent=placed(place);
+  card.querySelector('span').textContent=['of 6',facts.time,facts.gap].filter(Boolean).join(' · ');
+  card.querySelector('em').textContent=SKIP[place]+'% of the Stage '+stage+' wave skipped';
+  card.dataset.place=place;
+ };
+ say(rank);
  document.body.append(card);
- return {close(){card.remove();}};
+ return {say,note(text){card.querySelector('em').textContent=text;},
+  // The card lifts off as the ship bursts from the far mouth.
+  leave(){
+   if(!card.isConnected)return;
+   const out=card.animate(calm()?[{opacity:1},{opacity:0}]:[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-18px) scale(1.04)'}],{duration:calm()?160:260,easing:'ease-in',fill:'forwards'});
+   out.finished.then(()=>card.remove(),()=>card.remove());
+  },
+  close(){card.remove();}};
 }
 
-function tunnel(title,note='',kicker=''){
+// The tunnel is the loader and the shot (G-1): it grows out of the gate's mouth, carries the stage
+// and the wormhole's name in that wormhole's colours, shows the load as the light at its far end
+// coming closer, and opens onto the race when the race is ready. Its motion while a page loads is
+// the compositor's (transform and opacity): the main thread is busy then. Never a text card.
+function tunnel(title,note='',kicker='',{stage=0,origin=null,delay=0,fade=0,under=false}={}){
  const screen=document.createElement('section');
  screen.className='race-tunnel';
- screen.innerHTML='<canvas></canvas><div><small></small><strong></strong><em></em></div>';
- const text=screen.querySelector('strong'),c=screen.querySelector('canvas'),g=c.getContext('2d');
- text.textContent=title;
+ screen.innerHTML='<span class="view"><canvas></canvas></span><span class="over"><i class="far" aria-hidden="true"></i><div><small></small><strong></strong><em></em></div></span>';
+ const words=screen.querySelector('div'),text=screen.querySelector('strong'),c=screen.querySelector('canvas'),g=c.getContext('2d'),far=screen.querySelector('.far');
+ if(stage)screen.style.setProperty('--hue',wormholeHue(stage)+'deg');
+ text.textContent=title;words.hidden=!title&&!note&&!kicker;
  {const top=screen.querySelector('small');top.textContent=kicker;top.hidden=!kicker;}
  const line=screen.querySelector('em');line.textContent=note;line.hidden=!note;
+ if(calm())screen.classList.add('calm');
+ if(origin)screen.classList.add('entry');
+ // The tunnel home passes under the finish card, which stays readable until the far mouth opens.
+ if(under)screen.classList.add('under');
  document.body.append(screen);
- let raf;
+ // In: out of the mouth the ship flew into (a circle opening from that point), or a short fade.
+ let arrived=Promise.resolve();
+ // A round mouth at a point of the screen. With motion on, the tunnel's box is a disc about the
+ // middle of the view from the moment it is made, wide enough to hold the whole view, with the
+ // picture held in place inside it; a mouth is that disc scaled about the point (it stays round and
+ // closes on the point). Only transforms move, so the compositor carries it (an animated clip-path is
+ // repainted on the main thread at every frame), and nothing is laid out again when a mouth starts
+ // Only the canvas is held in place (it is a texture: enlarging it inside the disc costs nothing);
+ // the far light and the words ride with the disc, because enlarging them made the compositor draw
+ // them again at each new size (three gaps of 50 to 83 ms in one collapse, measured).
+ const view=screen.querySelector('.view'),over=screen.querySelector('.over');
+ let fit=null;
+ function aim(point){
+  if(!fit)return;
+  const {w,h,reach}=fit,x=Math.round(point?point[0]:w*.5),y=Math.round(point?point[1]:h*.44);
+  screen.style.transformOrigin=(reach-w/2+x)+'px '+(reach-h/2+y)+'px';view.style.transformOrigin=x+'px '+y+'px';
+ }
+ function lay(){
+  const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight,reach=Math.ceil(Math.hypot(w,h)/2)+2,s=screen.style;
+  fit={w,h,reach};
+  s.left=w/2-reach+'px';s.top=h/2-reach+'px';s.right=s.bottom='auto';s.width=s.height=reach*2+'px';s.borderRadius='50%';
+  for(const v of [view.style,over.style]){v.left=reach-w/2+'px';v.top=reach-h/2+'px';v.right=v.bottom='auto';v.width=w+'px';v.height=h+'px';}
+  aim(null);
+ }
+ if(!calm()){lay();addEventListener('resize',lay);}
+ if(origin&&!calm()){
+  const open=iris(irisOpen),timing={duration:440,delay,fill:'backwards'},free=()=>aim(null);
+  aim(origin);
+  view.animate(open.picture,timing);
+  screen.animate([{opacity:.5},{opacity:1,offset:.4},{opacity:1}],timing);
+  arrived=screen.animate(open.disc,timing).finished.catch(()=>{}).then(free);
+ }else if(origin||fade){
+  arrived=screen.animate([{opacity:0},{opacity:1}],{duration:fade||200,delay,fill:'backwards'}).finished.catch(()=>{});
+ }
+ let raf,gone=false,level=.22,approach=null;
+ // The load, in the tunnel's own motion: the far light comes closer at each step the race reports
+ // and creeps between them, so it is never still and never a number.
+ function progress(to){
+  if(gone||to<=level)return;
+  let from=level;
+  if(approach){
+   const t=approach.effect?.getComputedTiming?.().progress;
+   if(typeof t==='number')from=approach.from+(approach.to-approach.from)*(1-(1-t)**2);
+   approach.run.cancel();
+  }
+  level=to;
+  const run=far.animate([{transform:'scale('+from+')',easing:'cubic-bezier(.33,1,.68,1)'},{transform:'scale('+to+')'}],{duration:to>=1?320:3600,fill:'both'});
+  approach={run,from,to,effect:run.effect};
+ }
  function paint(t){
   const scale=Math.min(1.5,1200/Math.max(innerWidth,innerHeight));
   const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
@@ -154,10 +238,13 @@ function tunnel(title,note='',kicker=''){
   g.setTransform(1,0,0,1,w*.5,h*.44);
   g.fillStyle='#030414';g.fillRect(-w,-h,w*2,h*2);
   const r=Math.min(w,h)*.09;
-  for(let j=0;j<3;j++){
-   const u=(j/3+t*.00028)%1,size=r*(3.2+u*u*15);
-   g.save();g.rotate(-t*.00038-j*.71);
-   g.globalAlpha=j===0?.94:.44*Math.sin(u*Math.PI);
+  // The ground of the picture is two copies of the vortex half a turn of the loop apart, each at
+  // full strength in the middle of its growth and at nothing where it starts again, so the loop has
+  // no seam (one copy at constant strength jumped from its largest to its smallest every 3.6 s).
+  for(let j=-1;j<3;j++){
+   const u=((j<0?.5:j/3)+t*.00028)%1,size=r*(3.2+u*u*15);
+   g.save();g.rotate(-t*.00038-(j<0?1.9:j*.71));
+   g.globalAlpha=j<1?.94*Math.sin(u*Math.PI)**2:.44*Math.sin(u*Math.PI);
    g.drawImage(vortex(),-size,-size,size*2,size*2);g.restore();
    g.globalCompositeOperation='lighter';
   }
@@ -168,14 +255,33 @@ function tunnel(title,note='',kicker=''){
    g.lineTo(Math.cos(a+.012)*d*(1+u*.26),Math.sin(a+.012)*d*(1+u*.26));g.stroke();
   }
   g.globalCompositeOperation='source-over';
-  if(!calm())raf=requestAnimationFrame(paint);
+  if(!calm()&&!gone)raf=requestAnimationFrame(paint);
  }
- paint(0);
- return {close(){cancelAnimationFrame(raf);screen.remove();},
-  say(title,note=''){text.textContent=title;line.textContent=note;line.hidden=!note;}};
+ paint(0);progress(.5);
+ const close=()=>{gone=true;cancelAnimationFrame(raf);removeEventListener('resize',lay);screen.remove();};
+ const leave=(frames,ms)=>{
+  if(gone)return Promise.resolve();
+  screen.style.pointerEvents='none';
+  const out=screen.animate(frames,{duration:ms,fill:'forwards'});
+  return out.finished.then(close,close);
+ };
+ return {close,arrived,progress,
+  say(title,note=''){text.textContent=title;line.textContent=note;line.hidden=!note;words.hidden=false;},
+  // The far end opens: the camera goes through the light on to whatever is underneath.
+  open(){return leave(calm()?[{opacity:1},{opacity:0}]:[{transform:'scale(1)',opacity:1,easing:'cubic-bezier(.6,0,.9,.4)'},{transform:'scale(3.4)',opacity:0}],calm()?220:420);},
+  // The mouth collapses behind the ship: the tunnel shrinks to a point where the ship came out.
+  collapse(point,ms=700){
+   if(calm()||!point||!fit)return leave([{opacity:1},{opacity:0}],220);
+   aim(point);
+   const shut=iris(irisShut);
+   view.animate(shut.picture,{duration:ms,fill:'forwards'});
+   over.animate([{opacity:1},{opacity:0}],{duration:ms*.3,fill:'forwards'});
+   screen.animate([{opacity:1},{opacity:1,offset:.78},{opacity:.6}],{duration:ms,fill:'forwards'});
+   return leave(shut.disc,ms);
+  }};
 }
 
-export async function raceTrip(session,hull){
+export async function raceTrip(session,hull,{origin=null}={}){
  const s=session.state,info={action:s.coop?'sortie':'planet',runId:s.runId,stage:s.stage};
  const verified=!!s.runId;
  const request=async(op,extra={})=>{
@@ -186,9 +292,14 @@ export async function raceTrip(session,hull){
  };
  const frame=document.createElement('iframe');
  frame.title='Wormhole race';frame.className='planet-surface';frame.allow='gamepad; fullscreen';
- // The tunnel carries the stage and the name of the wormhole that opened on it.
- let screen=tunnel(wormholeName(s.stage),'','Stage '+s.stage),seq=0,queue=Promise.resolve(),timer,closed=false;
+ // The tunnel carries the stage and the name of the wormhole that opened on it. It grows out of
+ // the gate while the flight plays the ship's turn into it (ENTRY_MS of the entry shot).
+ const ENTRY_MS=origin&&!calm()?300:0;
+ let screen=tunnel(wormholeName(s.stage),'','Stage '+s.stage,{stage:s.stage,origin,delay:ENTRY_MS}),seq=0,queue=Promise.resolve(),timer,closed=false;
  const started=performance.now();
+ // The race page is opened once the tunnel covers the field: its start-up holds this thread, and
+ // the entry shot must not stall under it.
+ const covered=origin?Promise.all([screen.arrived,wait(ENTRY_MS+460)]):Promise.resolve();
  // The race page names the version of its race rules; it is passed on only to a server that
  // named its own at the start, so this page still works against a server from before the tag.
  let grid,rules,stale=false;
@@ -197,43 +308,52 @@ export async function raceTrip(session,hull){
   remember(info);
   try{
    grid=await request('raceStart');
-   if(grid.space){screen.close();remember(null);return grid;}
+   if(grid.space){await covered;remember(null);return {...grid,cover:{open:point=>screen.collapse(point)}};}
   }
   catch(e){
-   screen.close();
-   if(e.status===409){remember(null);return {space:s,finished:false};}
-   return {space:await recoverRace(),finished:false};
+   await covered;
+   const cover={open:point=>screen.collapse(point)};
+   if(e.status===409){remember(null);return {space:s,finished:false,cover};}
+   try{return {space:await recoverRace(),finished:false,cover};}catch(error){screen.close();throw error;}
   }
  }
+ await covered;
  return new Promise((resolve,reject)=>{
   async function leave(rank,data){
    if(closed)return;
    closed=true;clearTimeout(timer);removeEventListener('message',message);adopt(frame.contentWindow);
-   const lost=()=>stale?tunnel('The game was updated','Reload the page to race this wormhole · the wave resumes where you left it'):tunnel('Returning to orbit','No finish · the wave resumes where you left it');
-   const home=r=>tunnel('Finished '+placed(r)+' of 6',SKIP[r]+'% of the Stage '+s.stage+' wave skipped');
-   // A finish is called over the last frame of the race, then the tunnel carries it home.
-   let card=rank?finishCard(rank,data,s.stage):null;
-   screen.close();
-   if(!card){frame.remove();screen=lost();}
+   // G-7. A finish: the card, over the race still flying to its exit and then over the tunnel home.
+   // No finish: the short form, one line saying the wave resumes where it was left.
+   const card=rank?finishCard(rank,data,s.stage):null;
+   const entry=screen;
+   const home=card?tunnel('','','',{stage:s.stage,fade:calm()?200:360,delay:calm()?500:820,under:true}):
+    stale?tunnel('The game was updated','Reload the page to race this wormhole · the wave resumes where you left it','',{stage:s.stage,fade:200}):
+    tunnel('Returning to orbit','No finish · the wave resumes where you left it','',{stage:s.stage,fade:200});
+   screen=home;home.progress(.8);
+   let handed=false;
    try{
-    const shown=wait(card?(calm()?1100:1700):(calm()?700:1700));
-    try{await queue;}catch{rank=0;}
-    await shown;
-    frame.remove();
-    if(card){card.close();card=null;screen=rank?home(rank):lost();await wait(calm()?300:500);}
+    // The race's page goes once the tunnel home has covered it.
+    home.arrived.then(()=>{entry.close();frame.remove();});
+    const shown=wait(card?(calm()?1100:1500):stale?1700:(calm()?600:900));
+    try{await queue;}catch{rank=0;card?.note('Not recorded · the wave resumes where you left it');}
+    let result;
     if(verified){
-     let result=await request(rank?'raceFinish':'raceExit',tag());
+     result=await request(rank?'raceFinish':'raceExit',tag());
      // The place awarded is the server's. Say so if it differs from the one called at the line.
-     if(rank&&result.rank&&result.rank!==rank&&!result.waiting){rank=result.rank;screen.say('Finished '+placed(rank)+' of 6',SKIP[rank]+'% of the Stage '+s.stage+' wave skipped');await wait(900);}
-     if(result.waiting){screen.close();screen=tunnel('Waiting for wingmate · P'+rank)}
+     if(card&&rank&&result.rank&&result.rank!==rank&&!result.waiting){rank=result.rank;card.say(rank);await wait(900);}
+     if(result.waiting)card?.note('Waiting for wingmate · P'+rank);
      while(result.waiting){await wait(750);result=await request('raceFinish',tag())}
-     remember(null);resolve(result);
+     remember(null);
     }else{
      endRace(session.sim,!!rank,rank);
-     resolve({finished:!!rank,rank});
+     result={finished:!!rank,rank};
     }
+    await Promise.all([shown,home.arrived]);
+    handed=true;
+    // The flight takes the picture back: it opens this cover once its field has drawn.
+    resolve({...result,cover:{open(point,ms){card?.leave();home.progress(1);return home.collapse(point,ms);}}});
    }catch(e){reject(e);}
-   finally{card?.close();frame.remove();screen.close();}
+   finally{if(!handed){card?.close();frame.remove();entry.close();home.close();}}
   }
   function message(e){
    if(closed||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.type!=='quantum-flight')return;
@@ -242,7 +362,8 @@ export async function raceTrip(session,hull){
    if(event==='ready'){
     clearTimeout(timer);
     timer=setTimeout(()=>leave(0),600000);
-    setTimeout(()=>{if(!closed){screen.close();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1500-performance.now()+started));
+    // A shot has a minimum length (1.5 s); then the far end opens on to the grid as it is released.
+    setTimeout(()=>{if(!closed){screen.progress(1);void screen.open();frame.contentWindow?.focus();frame.contentWindow?.postMessage({type:"quantum-go"},location.origin);}},Math.max(0,1500-performance.now()+started));
    }else if(event==='drive'&&verified){
     const n=++seq;
     queue=queue.then(async()=>{
@@ -257,6 +378,7 @@ export async function raceTrip(session,hull){
   addEventListener('message',message);
   timer=setTimeout(()=>leave(0),45000);
   frame.onerror=()=>leave(0);
+  frame.onload=()=>screen.progress(.72);
   frame.src='/orbit/quantum.html?'+new URLSearchParams({...(grid?.ships?{seat:grid.seat,ships:JSON.stringify(grid.ships)}:{}),flight:1,...(Number.isInteger(grid?.layout)?{layout:grid.layout}:{}),graphics:settings.quality,stage:s.stage,hull:hull.shipNum,paint:hull.color});
   document.body.append(frame);
  });

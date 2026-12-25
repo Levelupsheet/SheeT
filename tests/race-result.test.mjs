@@ -26,10 +26,13 @@ test('the reward on the card is the one the flight rules pay',async()=>{
 
 test('the race host calls the finish over the race, then the tunnel, and takes the server place',async()=>{
  const host=await read('src/wormhole.js');
- assert.match(host,/let card=rank\?finishCard\(rank,data,s\.stage\):null;/);
+ assert.match(host,/const card=rank\?finishCard\(rank,data,s\.stage\):null;/);
  assert.match(host,/event==='finish'\)leave\(Number\.isInteger\(rank\)&&rank>=1&&rank<=6\?rank:0,e\.data\)/,'a place outside 1 to 6 is no finish');
  assert.match(host,/result\.rank&&result\.rank!==rank/,'the place awarded by the server replaces the one called at the line');
- assert.match(host,/finally\{card\?\.close\(\);frame\.remove\(\);screen\.close\(\);\}/,'nothing is left on screen whatever happens');
+ assert.match(host,/finally\{if\(!handed\)\{card\?\.close\(\);frame\.remove\(\);entry\.close\(\);home\.close\(\);\}\}/,'nothing is left on screen unless the flight was handed the cover to open');
+ assert.match(host,/resolve\(\{\.\.\.result,cover:\{open\(point,ms\)\{card\?\.leave\(\);/,'the card and the tunnel leave together, when the flight opens the cover (G-7)');
+ assert.doesNotMatch(host,/tunnel\('Finished /,'no second tunnel repeats the card (G-7)');
+ assert.match(host,/No finish · the wave resumes where you left it/);
  assert.match(host,/void warmRace\(\)/);assert.match(host,/link\.rel=style\?'preload':'modulepreload'/);
  assert.doesNotMatch(host,/innerHTML=[^;]*\+/,'no race text is written as markup');
 });
@@ -42,7 +45,7 @@ test('every stage setting has a wormhole name, and the game never titles its rac
  assert.equal(new Set(Object.values(WORMHOLES)).size,14);
  const host=readFileSync(new URL('../src/wormhole.js',import.meta.url),'utf8');
  assert.doesNotMatch(host,/QUANTUM SHEET|Quantum SheeT|Entering the circuit/);
- assert.match(host,/tunnel\(wormholeName\(s\.stage\),'','Stage '\+s\.stage\)/);
+ assert.match(host,/tunnel\(wormholeName\(s\.stage\),'','Stage '\+s\.stage,\{stage:s\.stage,origin,delay:ENTRY_MS\}\)/);
 });
 
 test('the host passes the race page\'s rules version on, only to a server that named its own',()=>{

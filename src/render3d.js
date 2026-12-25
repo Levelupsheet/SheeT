@@ -8,6 +8,7 @@ import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
 import {bossFx3d} from './boss-fx3d.js';
 import {introOf,calmMotion} from './boss-read.js';
+import {shotPose,shakeScale} from './seam.js';
 import {settings,onSettings} from './settings.js';
 import {DESKTOP_QUERY,DEPTH,flightView,fitDepth,depthPose,planePoint,laneBounds} from './flight-view.js';
 import {SENTINELS,stageAt} from './abyss-simulation.js';
@@ -1188,7 +1189,7 @@ function build(renderer, canvas, host) {
     const reach=base.distance*(1+Math.abs(bank)*.87+Math.abs(pitch)*.32);
     const sway = pilot.seen ? (pilot.x - PW / 2) / PW : 0;
     shake = Math.max(0, shake - dt * 2.6); warp = Math.max(0, warp - dt * .9);
-    const jolt = reduced.matches ? 0 : shake * shake * 9;
+    const jolt = reduced.matches ? 0 : shake * shake * 9 * shakeScale();
     const mix=focus?.mix||0;
     const fov=FOV+warp*5-mix*FOV*.27;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     target.set(sway * PW * .03 + (random() - .5) * jolt, base.targetY + (random() - .5) * jolt, 0);
@@ -1208,7 +1209,7 @@ function build(renderer, canvas, host) {
     const sx = pilot.seen ? Math.max(-1, Math.min(1, (pilot.x - PW / 2) / (PW / 2))) : 0, sy = pilot.seen ? Math.max(-1, Math.min(1, (pilot.y - PH / 2) / (PH / 2))) : 0;
     motion.x += (sx - motion.x) * ease; motion.y += (sy - motion.y) * ease;
     shake = Math.max(0, shake - dt * 2.6); warp = Math.max(0, warp - dt * .9);
-    motion.kick = shake * shake * kickSize; motion.roll = kickSide * motion.kick * .012;
+    motion.kick = shake * shake * kickSize * shakeScale(); motion.roll = kickSide * motion.kick * .012;
     motion.boss += ((encounter ? 1 : 0) - motion.boss) * slow;
     const mix = focus?.mix || 0;
     if (mix) { motion.focus ??= { x: 0, y: 0, mix: 0 }; motion.focus.x = gx(focus.x); motion.focus.y = gy(focus.y); motion.focus.mix = mix; }
@@ -1218,6 +1219,17 @@ function build(renderer, canvas, host) {
     depthPose(camera, base, motion, PW, PH, calm);
     lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
     particleMaterial.uniforms.lens.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  }
+  // A seam's shot (src/seam.js): from the pose play left the camera in, aim at the shot's focus,
+  // close in, tilt forward and roll. Only existing objects move; nothing is built for a shot.
+  const shotAim = new THREE.Vector3(), shotRest = new THREE.Vector3();
+  function poseShot(shot, cam) {
+    const rest = planePoint(camera, 0, 0, shotRest); if (!rest) return;
+    const from = camera.position, reach = from.distanceTo(rest) * cam.zoom, tilt = Math.atan2(rest.y - from.y, from.z) + cam.tilt, keep = 1 - cam.to;
+    shotAim.set(rest.x + (gx(shot.x) - rest.x) * cam.to, rest.y + (gy(shot.y) - rest.y) * cam.to, 0);
+    camera.position.set(shotAim.x + (from.x - rest.x) * keep, shotAim.y - Math.sin(tilt) * reach, Math.cos(tilt) * reach);
+    camera.up.set(camera.up.x + cam.roll, 1, 0); camera.lookAt(shotAim); camera.updateMatrixWorld(true);
+    lightView.value.copy(keyDirection).transformDirection(camera.matrixWorldInverse);
   }
   // Reading geometry after the HUD is changed forces synchronous layout.
   // ResizeObserver also handles the dock changing size without a window resize.
@@ -1424,7 +1436,7 @@ function build(renderer, canvas, host) {
       // Normally done in the hub or behind the launch (prepare). This is the last moment before play.
       if (!warmed) warm();
     }
-    if (warmWanted) warm();
+    if (warmWanted) warm(); else if (warmExtra) warmAlone();
     show(); tick++; lastFrame = performance.now();
     const lvl = state.level || state.stage;
     if (state.stage !== stage || lvl !== level) {
@@ -1438,6 +1450,9 @@ function build(renderer, canvas, host) {
       novaSeq = state.novaSeq;
     }
     const wall = paceAt ? Math.min(.25, (lastFrame - paceAt) / 1000) : 0; paceAt = lastFrame;
+    // A seam's shot: where the ship and the camera are this frame. Still under reduced motion.
+    const shot = state.shot && !state.shot.still && !calmMotion(settings, reduced) ? state.shot : null, staged = shot ? shotPose(shot.kind, shot.k, shot.side) : null;
+    if (staged) warp = Math.max(warp, staged.warp);
     const dt = step(lastFrame);
     if (wall && lastFrame - flightClock > (COARSE?800:400)) watchPace(wall);
     if(!api.active)return;
@@ -1464,7 +1479,14 @@ function build(renderer, canvas, host) {
         playerShip.visible=state.teleport<.54;
       }
       playerShip.rotation.set(-pilot.pitch * .28, pilot.bank * .75, -pilot.bank * .1);
-      if (playerShip.visible) shadow(cx, cy, fit.bodyW, fit.bodyH, lift);
+      if (staged) {
+        // The ship leaves its place for the shot's focus (a planet's limb, a gate's mouth), or arrives from it.
+        const at = playerShip.position, move = staged.ship, fx = gx(shot.x), fy = gy(shot.y), heading = Math.atan2(at.x - fx, fy - at.y);
+        playerShip.rotation.x += move.pitch; playerShip.rotation.y += move.roll; playerShip.rotation.z += heading * move.turn;
+        at.set(at.x + (fx - at.x) * move.to, at.y + (fy - at.y) * move.to, lift + move.z);
+        playerShip.scale.multiplyScalar(move.scale);
+      }
+      if (playerShip.visible && !(staged && staged.ship.to > .5)) shadow(cx, cy, fit.bodyW, fit.bodyH, lift);
       if (Number.isFinite(p.hp) && pilot.hp !== null) {
         // The depth camera's kick is full only for a heavy hit (8% of the hull or more).
         if (p.hp < pilot.hp) { kickSize = pilot.hp - p.hp >= Math.max(2, (p.maxHP || 20) * .08) ? 1 : .4; kickSide = cx < PW / 2 ? 1 : -1; shake = 1; spray(gx(cx), gy(cy), 14, 240, 0xff8a5a, 7, .5); }
@@ -1473,12 +1495,14 @@ function build(renderer, canvas, host) {
       const power = aura(shield, pilot, p.hp, state.immuneSeconds>0||state.buffs?.shield > 0, dt);
       const finish=state.hullLevel>=10?finishes.elite:finishes[state.color];
       aimShip(playerShip, record, finish?finishColor.set(finish).multiplyScalar(1.7):rimColor, Math.max(0, power - .9) * .6);
-      shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78);
+      shield.position.copy(playerShip.position); shield.scale.setScalar(p.width * .78 * (staged ? staged.ship.scale : 1));
       const thrust = 1 - pilot.pitch * .35 + (state.departure||0)*2.5, flick = .85 + .15 * Math.sin(clock * 47);
+      const size = staged ? staged.ship.scale : 1, tailFit = staged ? { ...fit, bodyW: fit.bodyW * size, bodyH: fit.bodyH * size } : fit;
       engines.forEach((glow, i) => {
-        const at = enginePoint(playerShip, record, fit, i ? 1 : -1), length = p.width * (finish?1.6:1.15) * thrust * flick;
+        const at = enginePoint(playerShip, record, tailFit, i ? 1 : -1), length = p.width * size * (finish?1.6:1.15) * thrust * flick;
         glow.visible = playerShip.visible; glow.material.color.set(state.buffs?.overdrive ? 0x7dffb0 : (finish||0x74c8ff));
-        glow.position.set(at.x, at.y - length * .38, at.z - 2); glow.scale.set(p.width * .42 * flick, length, 1);
+        const rz = staged ? playerShip.rotation.z : 0; glow.rotation.z = rz;
+        glow.position.set(at.x + Math.sin(rz) * length * .38, at.y - Math.cos(rz) * length * .38, at.z - 2); glow.scale.set(p.width * size * .42 * flick, length, 1);
         if (!state.teleport&&!reduced.matches&&(!saver||tick%2===0)) spark(at.x + (random() - .5) * 4, at.y, at.z - 1, (random() - .5) * 26 - vx * 6, -170 - random() * 120, -10, .22 + random() * .16, 7 + random() * 5, state.buffs?.overdrive ? 0x58ff9a : 0x4aa8ff, .4);
       });
       if (p.bars) {
@@ -1505,6 +1529,9 @@ function build(renderer, canvas, host) {
         const x = gx(cx), y = gy(cy);
         for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 60, y + (random() - .5) * 60, 130 + random() * 110, 0xffffff, .5 + random() * .4);
         ring(x, y, 20, 340, 0xffb070, .8); wave(x, y, PW, 0xff8a4a, .9); spray(x, y, 70, 400, 0xff9a4a, 9, 1); shards(x, y, 90, 0x55606e, 10); shake = 1;
+      } else if (state.status === 'death') {
+        // The loss is drawn for the length of its shot now: the hull stays gone while the wreck burns.
+        playerShip.visible = shield.visible = false; engines.forEach(m => { m.visible = false; });
       }
     }
     wingShip.visible=wingMarker.visible=Boolean(state.ally);
@@ -1781,6 +1808,7 @@ function build(renderer, canvas, host) {
       poseDepth(dt, state.focus, state, calm, !!(b && b.dying === undefined) || !!intro);
       dress.update(dt, stage, calm, STAGES[Math.max(0, Math.min(6, stage))].speed, saver || reducedLayers || scale < .8);
     } else poseCamera(dt,state.focus,state);
+    if (staged) poseShot(shot, staged.cam);
     approachGlobe(state.approach,gx,gy,reduced.matches);
     placeBackdrop(core);
     present(stage);
@@ -1805,7 +1833,7 @@ function build(renderer, canvas, host) {
     beam.visible = beamGlow.visible = tractor.visible = magnetRing.visible = false; finalStatus = null; level = 0; novaSeq = 0;
     wingShip.visible=wingBeam.visible=wingMarker.visible=wingShield.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
-    engines.forEach(m => { m.visible = false; });
+    engines.forEach(m => { m.visible = false; m.rotation.z = 0; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
     tide.visible=false;for(const m of warnings)m.visible=false;fx.hide();
     approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
@@ -1829,7 +1857,7 @@ function build(renderer, canvas, host) {
       loop=requestAnimationFrame(idleLoop);return;
     }
     lastShowcase=now;
-    if(warmWanted)warm();
+    if(warmWanted)warm();else if(warmExtra)warmAlone();
     const busy = effects.length > 0 || P.life.some(v => v > 0);
     if (!showcaseShip) { playerShip.visible = false; pad.visible = false; engines.forEach(m => { m.visible = false; }); }
     if (!showcaseShip && !busy) { canvas.style.display = 'none'; return; }
@@ -1970,8 +1998,44 @@ function build(renderer, canvas, host) {
     try { renderer.setRenderTarget(offscreen()); renderer.render(group, camera); } catch { /* built at first use instead */ }
     finally { renderer.setRenderTarget(null); }
   }
+  // Objects built after the full pass (the approach's planet, whose picture arrives behind the
+  // launch): they alone are drawn, in both forms, with every other drawable hidden. Measured: a second
+  // full pass here was a 250 to 300 ms task on the first frame of play; this one draws two meshes.
+  let warmExtra = null;
+  function warmAlone() {
+    const roots = warmExtra; warmExtra = null;
+    if (roots && api.active) {
+      const keep = new Set(), off = [], shown = [], culled = [];
+      for (const root of roots) root.traverse(o => keep.add(o));
+      scene.traverse(o => {
+        if (keep.has(o)) { if (!o.visible) { shown.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }
+        else if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible) { off.push(o); o.visible = false; }
+      });
+      try { forms(() => renderer.render(scene, camera)); } catch { /* built at first use instead */ }
+      finally {
+        for (const o of shown) o.visible = false;
+        for (const o of culled) o.frustumCulled = true;
+        for (const o of off) o.visible = true;
+      }
+    }
+    // The draw is queued, not done: the GPU builds the programs' machine code at this first use, and
+    // the next call that needs an answer from it waits for that (measured: 300 ms, on the first frame
+    // of play). So the callers are released when the GPU reports the queue empty, asked without waiting.
+    const waiters = warmWaiters.splice(0), release = () => { for (const done of waiters) done(); };
+    const gl = renderer.getContext();
+    let sync = null;
+    try { if (roots && typeof gl.fenceSync === 'function') { sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } } catch { sync = null; }
+    if (!sync) { release(); return; }
+    const until = performance.now() + 2000;
+    const poll = () => {
+      let done = true;
+      try { done = gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED; } catch { /* a lost context: stop waiting */ }
+      if (done || performance.now() > until) { try { gl.deleteSync(sync); } catch { /* gone with the context */ } release(); } else setTimeout(poll, 30);
+    };
+    setTimeout(poll, 30);
+  }
   function warm() {
-    warmWanted = false;
+    warmWanted = false; warmExtra = null;
     if (api.active) try {
       stock();
       // Backdrops a later stage switches to.
@@ -2007,10 +2071,28 @@ function build(renderer, canvas, host) {
   }
   // Called in the hub's idle time and again behind the launch, with the pilot's ship. Resolves when the
   // stage can start without building anything (or after a bounded wait on a slow download).
-  async function prepare(image) {
+  async function prepare(image, planet) {
     if (!api.active) return;
+    // The approach's planet (src/kestrel.js) is built here too, and drawn once by the warm-up below.
+    if (planet) { const had = scene.children.length; await Promise.race([approachGlobe.prime(planet), sleep(1500)]); if (scene.children.length !== had && warmed) {
+      // Its programs start compiling now, in both forms, and are waited for off the main thread;
+      // its picture goes to the GPU here. Measured without this: the planet's first draw was a
+      // 250 to 300 ms task (two programs linked in the draw) on the first frame of play.
+      const extra = scene.children.slice(had);
+      try { forms(() => renderer.compile(scene, camera)); } catch { /* the draw compiles them */ }
+      const until = performance.now() + 1500;
+      while (performance.now() < until && renderer.info.programs?.some(p => typeof p.isReady === 'function' && !p.isReady())) await sleep(40);
+      for (const root of extra) root.traverse(o => { for (const key of ['map', 'emissiveMap']) { const t = o.material?.[key]; if (t) try { renderer.initTexture(t); } catch { /* uploaded at first use instead */ } } });
+      if (api.active) warmExtra = extra;
+    } }
     const wanted = preload(image);
     await Promise.race([Promise.all(wanted.map(record => record.done)), sleep(2500)]);
+    // The draw runs inside the next frame, so the canvas is never left showing it.
+    if (api.active && warmed && !warmWanted && warmExtra) await new Promise(resolve => {
+      warmWaiters.push(resolve);
+      if (!running && !loop) loop = requestAnimationFrame(idleLoop);
+      setTimeout(resolve, 2600);
+    });
     if (!api.active || (warmed && !warmWanted)) return;
     await (warmRun ??= fullWarm().finally(() => { warmRun = null; }));
   }

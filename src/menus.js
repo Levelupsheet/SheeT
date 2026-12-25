@@ -39,6 +39,8 @@ function paint(){
  for(const input of controls){const key=input.dataset.setting;if(input.type==='checkbox')input.checked=Boolean(settings[key]);else input.value=String(settings[key]);}
  const view=$('view-row');if(view)view.hidden=!desktopLayout.matches||!stage3d.active;
  const full=$('fullscreen-row');if(full&&!desktopLayout.matches)full.hidden=true;
+ // The mirrored dock is the phone and tablet layout's; the desktop consoles have no dock to mirror.
+ const lefty=$('lefty-row');if(lefty)lefty.hidden=desktopLayout.matches&&!touchPrimary;
  hydrate($('settingsSheet'));
 }
 for(const input of controls)input.addEventListener(input.type==='range'?'input':'change',()=>{
@@ -59,6 +61,10 @@ export function paintRecords(){
  el.hidden=false;el.textContent='Best '+r.best.toLocaleString()+' · Stage '+r.bestStage+' · '+r.extracted+' extracted · '+r.shards.toLocaleString()+' shards banked (this device)';
 }
 paintRecords();
+
+// Left-handed flight controls: a class on the body, read by the dock's layout (src/deck-kit.css).
+const hand=()=>document.body.classList.toggle('left-handed',!!settings.leftHanded);
+hand();onSettings(hand);
 
 // Graphics quality drives the 3D stage's resolution and particle density.
 let graphics=settings.quality;

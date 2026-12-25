@@ -3,7 +3,19 @@ const KEY='abyss.settings.v1';
 // motion: 'system' follows the device's reduced-motion preference; 'reduce' and 'full' override it for the hub.
 // view: the desktop flight camera. 'depth' is the pitched camera with the wide scene (the default);
 // 'classic' is the flat top-down camera. Phones and tablets always fly the classic view.
-const DEFAULTS=Object.freeze({sound:true,volume:.8,haptics:true,quality:'auto',motion:'system',view:'depth'});
+// music, effects: levels under the master volume (the keys the shared audio layer reads; the planet
+// and the race read this same store). shake: 'full' | 'reduced' | 'off', for the flight camera's
+// kick and jolt. leftHanded: mirrors the phone's flight dock. Defaults are what the game did before.
+const DEFAULTS=Object.freeze({sound:true,volume:.8,music:.7,effects:1,haptics:true,quality:'auto',motion:'system',view:'depth',shake:'full',leftHanded:false});
+export const SHAKES=Object.freeze(['full','reduced','off']);
+const level=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
+/** Stored values are a player's file: anything out of range reads as the default. */
+export function sane(next){
+ next.music=level(next.music,DEFAULTS.music);next.effects=level(next.effects,DEFAULTS.effects);
+ if(!SHAKES.includes(next.shake))next.shake='full';
+ next.leftHanded=next.leftHanded===true;
+ return next;
+}
 // A phone or tablet: the finger is the main pointer. Ultra is not offered there, and a stored
 // 'ultra' reads as High (owner, 24 December: "mobile does not play ultra settings properly").
 export const touchPrimary=Boolean(globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches);
@@ -16,7 +28,7 @@ function load(){
   const next=Object.fromEntries(Object.entries(DEFAULTS).map(([k,v])=>[k,saved?.[k]??v]));
   next.quality=tierFor(next.quality);if(!['system','reduce','full'].includes(next.motion))next.motion='system';
   if(next.view!=='classic')next.view='depth';
-  return next;
+  return sane(next);
  }catch{return {...DEFAULTS};}
 }
 export const settings=load();

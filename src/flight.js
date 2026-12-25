@@ -19,6 +19,10 @@ import {openSheet,paintRecords} from './menus.js';
 import {pageMeter} from './frame-meter.js';
 import {finale} from './finale.js';
 import {routes,takeOff,holdOffer,recoverVisit,takeVisitReceipt,prewarmPlanet} from './landing.js';
+import {calm,shot,shotMs,smooth,barsIn,barsOut} from './seam.js';
+import {GLOBE_REST} from './kestrel.js';
+import {fitFlightViewport} from './render-motion.js';
+import {wormholeGate} from './abyss-simulation.js';
 import {localSession} from './local-session.js';
 import {cloudGuest,refreshAccount,showBalance,getGuestShip} from './shipSelector.js';
 
@@ -58,7 +62,8 @@ export async function startFlight(fresh=false,joined=null){
  $('startScreen').style.display='none';
  document.body.classList.add('playing');
  if(!guest)document.body.classList.add('verified-flight');
- hud.show();
+ // The instruments arrive in sequence at launch, as they do after every seam.
+ hud.show();hud.arrive();
  const queue=()=>guest||onlineGuest?{stop(){}}:matchmaking(flight.session);
  let match=queue();
  const initial=flight.session.state.stage;
@@ -268,9 +273,15 @@ export async function startFlight(fresh=false,joined=null){
   v=wingVisuals(v);
   const instruments=v;v=finishCamera.frame(v,route.visual(stage3d.active));
   const theme=themeFor(v.stage),stage=stageAt(v.stage);
+  // A shot that plays over live flight (the rise from a planet, the burst out of a wormhole) is
+  // centred on the ship, wherever the pilot has taken it.
+  if(flight.shot&&!v.shot&&v.player){
+   const live=flight.shot.at(now);
+   if(live)v={...v,shot:{...live,x:v.player.x+v.player.width/2,y:v.player.y+v.player.height/2}};else flight.shot=null;
+  }
   if(stage3d.active){
    stage3d.frame({...v,width:WIDTH,height:HEIGHT,stage:theme,hullLevel:v.level,level:v.stage,
-    player:{...v.player,image,bars:false,time:v.seconds},
+    player:v.player&&{...v.player,image,bars:false,time:v.seconds},
     core:v.core,
     burnX:v.hazard==='burn'?WIDTH*.82:undefined});
   }else render2d(canvas,v,image,now);
@@ -290,6 +301,48 @@ export async function startFlight(fresh=false,joined=null){
     requestAnimationFrame(rise);
    });
  }
+ // A field point on the screen, in CSS pixels, through whichever renderer is drawing.
+ function screenPoint(x,y){
+  if(stage3d.active)return stage3d.projectGate(x,y);
+  const r=canvas.getBoundingClientRect(),fit=fitFlightViewport(r.width,r.height);
+  return [r.left+fit.x+x*fit.scale,r.top+fit.y+y*fit.scale];
+ }
+ // Draw a held state for the length of a shot: the seam's own frames, between two stretches of play.
+ function stageShot(state,ms,until=null){
+  // One take at a time: a later one (or the end of the flight) ends this one, and its promise still settles.
+  const start=performance.now(),take=flight.take=(flight.take||0)+1;
+  return new Promise(resolve=>{
+   const frame=now=>{
+    if(take!==flight.take||until?.done){resolve();return;}
+    present(typeof state==='function'?state(Math.min(1,(now-start)/ms),now):state,now);
+    timing.sample(now,stage3d.counters?.());
+    if(now-start<ms&&!until?.done)flight.seam=requestAnimationFrame(frame);else resolve();
+   };
+   flight.seam=requestAnimationFrame(frame);
+  });
+ }
+ // E-1, the dive: the ship rolls and noses down at the planet's limb, the camera tilts forward and
+ // drops behind it, and the planet (there all through the approach) swings up to fill the frame.
+ // The 3D stage plays the shot; the canvas renderer moves the ship itself. Still when motion is reduced.
+ function dive(state){
+  const p=state.player,still=calm(),cx=p.x+p.width/2,cy=p.y+p.height/2;
+  const dx=cx-GLOBE_REST.x,dy=cy-GLOBE_REST.y,far=Math.hypot(dx,dy)||1,reach=GLOBE_REST.radius*.42;
+  const to={x:GLOBE_REST.x+dx/far*reach,y:GLOBE_REST.y+dy/far*reach},side=cx<GLOBE_REST.x?1:-1;
+  barsIn();
+  return stageShot(k=>{
+   const flat=still||stage3d.active?0:smooth((k-.19)/.62);
+   return {...state,extract:null,beam:null,clear:null,departure:still||stage3d.active?undefined:k,shot:still?null:{kind:'dive',k,x:to.x,y:to.y,side},
+    player:{...p,hurt:false,x:p.x+(to.x-cx)*flat,y:p.y+(to.y-cy)*flat}};
+  },shotMs('dive',still));
+ }
+ // E-7 and G-7: the field is drawn again from the moment the other page starts to leave, with the
+ // ship rising into it (or bursting out of the far mouth), until the session is back and play resumes.
+ function arrive(kind,state){
+  flight.shot=shot(kind,{side:state.player&&state.player.x+state.player.width/2<WIDTH/2?1:-1});
+  const until={done:false};
+  void stageShot(state,60000,until);
+  return ()=>{until.done=true;};
+ }
  const route=routes({
   // The planet builds out of sight while it approaches; that stretch is judged on its own.
   warm:stage=>{if(flight.session.loaner)return;timing.mark('play:flight:end');timing.mark('play:approach:start');prewarmPlanet(flight.session,hull,stage,storedPilot().id);},
@@ -301,19 +354,26 @@ export async function startFlight(fresh=false,joined=null){
   if(flight.done||flight.planet||flight.paused||match.searching?.())return;
   const s=flight.session.state;
   if(s.encounter?.phase!=='choice'||s.encounter.cleared!==stage||s.coop&&s.trip!=='ground'||s.extract)return;
-  timing.reset();timing.mark('play:approach:end');timing.mark('cut:flight-planet:start');flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  timing.reset();timing.mark('play:approach:end');timing.mark('cut:flight-planet:start');flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();void hud.leave();
   match.stop(s);flight.session.suspend?.();
   document.body.classList.add('planet-active');
   try{
    takeVisitReceipt();
-   const restored=await takeOff(flight.session,hull,stage,kit,()=>rise(s),()=>{
+   const destination=s.encounter.nextStage||s.stage;
+   // The field the pilot returns to: the next stage's backdrop, the fight's leftovers gone.
+   const returning={...s,stage:destination,clear:null,boss:null,enemies:[],enemyBullets:[],bullets:[],missiles:[],approach:null};
+   const restored=await takeOff(flight.session,hull,stage,kit,()=>dive(s),()=>{
+    route.release();hud.hide();barsOut();
     resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
-    const destination=s.encounter.nextStage||s.stage;
     updateBackground(themeFor(destination),destination);
-    // Submit a single quiet frame under the last orbital frame. Bake the next backdrop
-    // while the clock is stopped, without running either simulation.
-    present({...s,stage:destination,clear:null,departure:0},performance.now());
+    // Under the glow: draw the stage the pilot returns to, and the ship's rise at its first and
+    // its last pose, so the return's first frames build nothing (E-7). Neither simulation runs.
+    const now=performance.now(),p=s.player,at={x:p.x+p.width/2,y:p.y+p.height/2,side:1};
+    if(!calm())present({...returning,shot:{kind:'rise',k:0,...at}},now);
+    present(returning,now);
    });
+   // The planet's last frame is dissolving: the ship is already rising into the field under it.
+   const settle=arrive('rise',returning);
    const visit=takeVisitReceipt();
    if(visit)flight.visits.push(visit);
    if(guest){flight.session.frame(performance.now(),true);flight.session.proceed();}
@@ -324,21 +384,34 @@ export async function startFlight(fresh=false,joined=null){
     match=queue();
    }
    // Refit if the screen moved during the ascent. First tick owns input.
-   resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
-   flight.prev=null;controls.release();hud.show();
+   settle();resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
+   flight.prev=null;controls.release();hud.show();hud.arrive();
    const next=guest?s.encounter.nextStage||s.stage:flight.session.state.stage;
    updateBackground(themeFor(next),next);hud.toast('Orbit restored','#72fff3','Stage '+next);cutOver('cut:planet-flight');flight.raf=requestAnimationFrame(loop);
-  }catch{void finish({...s,status:'interrupted'});}
-  finally{flight.planet=false;document.body.classList.remove('planet-active');}
+  }catch{cancelAnimationFrame(flight.seam);flight.shot=null;void finish({...s,status:'interrupted'});}
+  finally{barsOut();flight.planet=false;document.body.classList.remove('planet-active');}
  }
  const enterCircuit=async()=>{
   if(flight.done||flight.paused||flight.planet||controls.extracting()||match.searching?.())return;
-  const session=flight.session;
-  flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();hud.hide();
+  const session=flight.session,entered=session.state;
+  flight.planet=true;cancelAnimationFrame(flight.raf);controls.release();audio.stopHum();void hud.leave();
   match.stop(session.state);session.suspend?.();timing.reset();timing.mark('play:flight:end');timing.mark('cover:flight-race:start');
   document.body.classList.add('planet-active');audio.playExtractCharge();
   try{
-   const {space,finished,rank,teamRank}=await raceTrip(session,hull);
+   // G-1, the entry: the ship turns into the mouth and the camera follows it in, while the tunnel
+   // grows out of that same mouth. The gate stays on screen until the tunnel has covered it.
+   let mouth=null;
+   try{mouth=wormholeGate(entered,entered.tick);}catch{}
+   const still=calm(),p=entered.player;
+   const origin=mouth&&p?screenPoint(mouth.x,mouth.y):null;
+   const trip=raceTrip(session,hull,{origin});
+   trip.catch(()=>{});
+   if(mouth&&p){
+    const side=mouth.x>p.x+p.width/2?1:-1;
+    await stageShot(k=>{gate.follow(entered);return {...entered,beam:null,shot:still?null:{kind:'gate',k,x:mouth.x,y:mouth.y,side}};},shotMs('gate',still));
+   }
+   gate.follow(null);hud.hide();
+   const {space,finished,rank,teamRank,cover}=await trip;
    if(finished&&rank)flight.races.push(teamRank||rank);
    if(guest)session.resync();
    else{
@@ -346,10 +419,19 @@ export async function startFlight(fresh=false,joined=null){
     match=queue();
    }
    resetCanvasBudget();stage3d.prepareReturn(WIDTH,HEIGHT);
-   flight.prev=null;controls.release();hud.show();audio.playExtractDone();
+   flight.prev=null;controls.release();hud.show();hud.arrive();audio.playExtractDone();
    hud.toast(finished?'Circuit complete':'Orbit restored','#96ffff',finished?'P'+rank+' · '+(105-(teamRank||rank)*15)+'% to boss':'Flight resumed');
-   timing.mark('cover:race-flight:end');timing.mark('cut:race-flight:start');cutOver('cut:race-flight');flight.raf=requestAnimationFrame(loop);
-  }catch{void finish({...session.state,status:'interrupted'});}
+   timing.mark('cover:race-flight:end');timing.mark('cut:race-flight:start');cutOver('cut:race-flight');
+   // G-7, the way out: the ship bursts from the far mouth, the camera rises and rotates into the
+   // flight view, and the mouth collapses behind the ship. The tunnel leaves once the field has drawn.
+   const kind=finished?'exit':'exitShort',now=flight.session.state.player||p;
+   flight.shot=shot(kind,{side:now&&now.x+now.width/2<WIDTH/2?1:-1});
+   flight.raf=requestAnimationFrame(at=>{
+    loop(at);
+    const q=flight.session.state.player;
+    cover?.open(q?screenPoint(q.x+q.width/2,q.y+q.height/2):null,shotMs(kind)*.55);
+   });
+  }catch{cancelAnimationFrame(flight.seam);flight.shot=null;void finish({...session.state,status:'interrupted'});}
   finally{flight.planet=false;document.body.classList.remove('planet-active');}
  };
  const gate=wormholeOffer(enterCircuit);
@@ -391,12 +473,22 @@ export async function startFlight(fresh=false,joined=null){
   const outcome=state.status==='active'?'abandoned':state.status;
   if(outcome==='extracted'||outcome==='completed'){audio.playExtractDone();haptic([40,30,120]);}
   else if(outcome==='death'){audio.playKill(true);haptic([90,50,140]);}
+  flight.take=(flight.take||0)+1;flight.shot=null;
   if(outcome==='extracted'&&state.player){
    hud.hide();
    await rise(state,true);
+  }else if((outcome==='death'||outcome==='completed')&&state.player&&!document.hidden){
+   // The loss of the ship is a shot (D-6 on the flight side): the instruments leave, the hull breaks
+   // up where it was hit and the camera closes on the wreck while the field darkens into the debrief.
+   // The field keeps drawing for the whole of it; before, one frame was held for a second.
+   const lost=outcome==='death',still=calm(),p=state.player,at={x:p.x+p.width/2,y:p.y+p.height/2,side:p.x+p.width/2<WIDTH/2?1:-1};
+   void hud.leave();
+   if(lost)document.body.classList.add('flight-lost');
+   await stageShot(k=>({...state,status:outcome,beam:null,shot:lost&&!still?{kind:'death',k,...at}:null}),lost?shotMs('death',still):1100);
+   setTimeout(()=>document.body.classList.remove('flight-lost'),600);
   }else{
    if(stage3d.active&&state.player)present({...state,status:outcome},performance.now());
-   await new Promise(r=>setTimeout(r,outcome==='death'||outcome==='completed'?1100:250));
+   await new Promise(r=>setTimeout(r,250));
   }
   hud.hide();$('dock').hidden=true;
   document.body.classList.remove('playing');stage3d.idle();updateBackground(1);

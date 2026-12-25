@@ -16,7 +16,8 @@ function output() {
   }
   return master || context.destination;
 }
-function applyVolume() { if (master) master.gain.value = settings.sound ? settings.volume : 0; }
+// Everything the flight plays today is an effect: the Effects level sits under the master volume.
+function applyVolume() { if (master) master.gain.value = settings.sound ? settings.volume * (settings.effects ?? 1) : 0; }
 onSettings(() => { applyVolume(); if (!settings.sound) stopHum(); });
 
 export function prepareSoundEffects() {

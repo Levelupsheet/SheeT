@@ -56,7 +56,7 @@
 
 /* Wormhole gate: shut and dim for its first second, then it opens. */
 .rift{transition:filter .25s ease-out,opacity .25s ease-out}
-.rift.opening{filter:saturate(.2) brightness(.62);opacity:.8}
+.rift.opening{filter:hue-rotate(var(--hue,0deg)) saturate(.2) brightness(.62);opacity:.8}
 .race-gate.opening:not(.danger):not([hidden]){border-left-color:#ffb637;color:#ffe2ad}
 .race-gate.opening:not(.danger)::before{color:#ffb637}
 

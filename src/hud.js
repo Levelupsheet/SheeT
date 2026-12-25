@@ -4,6 +4,7 @@ import {scanner} from './scanner.js';
 import {DURATIONS,stageAt,SHARD_GATE,recommendedPower} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
 import {bossHud} from './flight-v13-hud.js';
+import {hudLeave,hudArrive,hudSettle} from './seam.js';
 
 const $=id=>document.getElementById(id);
 const WEAPON_NAMES={blaster:'Blaster',spread:'Spread',laser:'Laser',plasma:'Plasma'};
@@ -17,7 +18,7 @@ export function createHud(){
   armor:$('hud-armor'),armorFill:$('hud-armor-fill'),ammo:$('hud-ammo'),ammoFill:$('hud-ammo-fill'),effects:$('hud-effects'),toasts:$('hud-toasts'),
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
   extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name'),power:$('hud-power'),level:$('hud-level')};
- let chipKey='',chips=new Map(),bannerTimer=0,last={};
+ let chipKey='',chips=new Map(),bannerTimer=0,last={},leaving=0;
  const boss=bossHud({quota:el.quota,charger});
  function chipList(s){
   const list=[];
@@ -45,8 +46,15 @@ export function createHud(){
   }
  }
  return {
-  show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';chips.clear();el.effects.replaceChildren();el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
-  hide(){boss.hide();el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
+  show(){leaving++;hudSettle();el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';chips.clear();el.effects.replaceChildren();el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
+  // A seam's shot: the instruments slide off in sequence, then are hidden; `arrive` brings them back
+  // the same way after `show`. Opacity only when motion is reduced.
+  leave(){
+   const id=++leaving;boss.hide();el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;document.body.classList.remove('hud-danger');
+   return hudLeave().then(()=>{if(id===leaving)this.hide();});
+  },
+  arrive(){hudArrive();},
+  hide(){leaving++;hudSettle();boss.hide();el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
   update(s,reserved=false){
    // Interpolation changes positions between server snapshots, not instruments.
    const approaching=document.body.classList.contains('approaching');
