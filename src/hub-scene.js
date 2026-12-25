@@ -455,6 +455,12 @@ function build(renderer,canvas){
  const report=document.getElementById('flightReport');
  const visible=()=>!document.hidden&&!document.body.matches('.playing,.planet-active,.spectating')&&
   (!!document.getElementById('startScreen')?.getClientRects().length||!!debrief&&!!report?.getClientRects().length);
+ // The bay leaves the screen the moment play starts, whether or not a frame is due: with motion
+ // reduced the loop only runs on demand, and a canvas left up would cover the flight.
+ new MutationObserver(()=>{
+  if(visible()){if(canvas.style.display!=='block')wake();return;}
+  if(canvas.style.display!=='none'){canvas.style.display='none';document.body.classList.remove('hub-3d');last=0;}
+ }).observe(document.body,{attributes:true,attributeFilter:['class']});
  let samples=0,slow=0,warm=0;
  function frameStep(now){
   loop=0;

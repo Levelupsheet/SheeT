@@ -6,6 +6,9 @@ import {warpHaze,warpLanes} from './warp-lanes.js';
 import {flightRatio,flightCeiling} from './flight-budget.js';
 import {tracerArt,hostileArt} from './flight-art.js';
 import {sentinelArt} from './sentinel-art.js';
+import {bossFx3d} from './boss-fx3d.js';
+import {introOf,calmMotion} from './boss-read.js';
+import {settings} from './settings.js';
 // 2.5D presentation layer. Game rules, hit tests, scores and inputs stay in the
 // existing engine; this module only draws the state it is handed each frame.
 // Everything that matters to gameplay sits on one flat plane, so what the pilot
@@ -832,8 +835,10 @@ function build(renderer, canvas, host) {
     b.group.visible = true; b.group.position.set(0, 0, 1);
     b.back.position.set(gx(x + width / 2), gy(y + height / 2), 0); b.back.scale.set(width + 3, height + 3, 1);
     const w = Math.max(.001, width * Math.max(0, Math.min(1, ratio)));
-    b.fill.position.set(gx(x + w / 2), gy(y + height / 2), .5); b.fill.scale.set(w, height, 1); b.fill.material.color.set(color);
+    b.fill.position.set(gx(x + width / 2) - (width - w) / 2, gy(y + height / 2), .5); b.fill.scale.set(w, height, 1); b.fill.material.color.set(color);
   }
+  // Guardians and majors turn at 67% and 34%: two notches on the bar over the hull.
+  const bossNotches = [.34, .67].map(at => { const mesh = new THREE.Mesh(quad, flat(0xf4f8ff)); mesh.userData.at = at; mesh.visible = false; bossBar.group.add(mesh); return mesh; });
   // Faint rails along the edges of the flight plane give the eye a vanishing line.
   const rails = [-1, 1].map(side => {
     const mesh = new THREE.Mesh(quad, additive(new THREE.ShaderMaterial({
@@ -963,6 +968,10 @@ function build(renderer, canvas, host) {
   hostileMap.colorSpace=THREE.SRGBColorSpace;
   const lances=spriteBatch(world,quad,new THREE.MeshBasicMaterial({map:hostileMap,transparent:true,depthWrite:false}),6);
   const shotBatches=[gems,shafts,halos,lances];
+  // Flight rules v13: rings, hazards, lanes, parts and the rest of a boss's state (boss-fx3d.js).
+  const fx=bossFx3d(THREE,world,quad,{renderer,scene,camera,gx:x=>gx(x),gy:y=>gy(y),spread:()=>spread,rim:()=>rimColor,ships,glows,aimShip,fitHull,hull:encounterHull,
+    ring:(...a)=>ring(...a),wave:(...a)=>wave(...a),spray:(...a)=>spray(...a)});
+  const fade=(color,k)=>(Math.round((color>>16&255)*k)<<16)|(Math.round((color>>8&255)*k)<<8)|Math.round((color&255)*k);
   // One flush per material, including both pilots' spread and plasma volleys.
 
   // ---------- state ----------
@@ -1121,7 +1130,9 @@ function build(renderer, canvas, host) {
       mesh.scale.set(fit.width, fit.height, Math.min(item.width, item.height) * .15);
       record.spin += (Math.max(-1, Math.min(1, vx * .35)) - record.spin) * .12;
       mesh.rotation.set(.1 * Math.sin(clock * 2 + cx * .01), record.spin * .7 + .12 * Math.sin(clock * 1.6 + cy * .02), 0);
-      aimShip(mesh, record.sprite, rimColor, record.flash);
+      // A suicide drone flashes three times a second; with reduced motion it holds a steady glow.
+      aimShip(mesh, record.sprite, rimColor, item.blink ? Math.max(record.flash, calmMotion(settings,reduced) ? .32 : .62 * (.5 + .5 * Math.sin(clock * 18.85))) : record.flash);
+      if (item.blink) halos.add(gx(cx), gy(cy), -2, item.width * 2.1, item.height * 2.1, 0xff3a2a);
     }
   }
   function enemyLeave(record, silent) {
@@ -1301,9 +1312,9 @@ function build(renderer, canvas, host) {
     }else{wingShield.visible=wingBeam.visible=wingMagnet.visible=wingTractor.visible=false;wingAura.hp=null;}
 
     // Enemies, shots and pickups
+    for(const batch of shotBatches)batch.begin();
     sync(state.enemies, enemies, enemyEnter, (r, e) => enemyUpdate(r, e, dt), enemyLeave);
     basicShots.count=0;
-    for(const batch of shotBatches)batch.begin();
     sync(state.bullets, shots, b => {
       if(!b.kind||b.kind==='blaster')return {basic:true,color:0x62efff};
       const [heat,color]=weaponColor(b.kind,b.level||1);
@@ -1378,6 +1389,19 @@ function build(renderer, canvas, host) {
       const cx=b.x+b.width/2,cy=b.y+b.height/2;
       const angle=Math.atan2(-(b.vy||cy-r.cy),(b.vx??cx-r.cx)*spread)-Math.PI/2;
       r.cx=cx;r.cy=cy;r.fresh=false;
+      if(b.kind==='ember'){
+        // Stationary fire left by a dash: its hit area is 30 x 54 and it dies at `until`.
+        const k=Math.max(0,Math.min(1,(b.until-state.tick)/30));
+        halos.add(gx(cx),gy(cy),1,92,124,fade(0xff4a12,.35+.65*k));
+        halos.add(gx(cx),gy(cy),2,40,66,fade(0xffe9a0,.3+.7*k));
+        return;
+      }
+      if(b.kind==='molten'){
+        halos.add(gx(cx),gy(cy),1,78,78,0xff4a10);
+        halos.add(gx(cx),gy(cy),2,34,34,0xfff0b0);
+        if(!reduced.matches&&random()<.5)spark(gx(cx),gy(cy),1,(random()-.5)*40,(random()-.5)*40,0,.3,9,0xff8a2a,.6);
+        return;
+      }
       if(state.boss){
         // Twin ion wakes follow the actual projected path, including widescreen banking.
         const ax=Math.cos(angle),ay=Math.sin(angle)
@@ -1412,9 +1436,12 @@ function build(renderer, canvas, host) {
 
     // Boss
     const b = state.boss;
+    // A v13 boss carries rings and hazards: its parts, lanes, rings and armour are drawn by fx.
+    const v13=Array.isArray(b?.rings),calm=calmMotion(settings,reduced);
+    const intro=!b&&introOf(state.encounter,state.tick,state.level);
     for(let i=0;i<satellites.length;i++){
-      const m=satellites[i],n=b?.nodes?.[i],seg=b?.segments?.[i-2];
-      const field=i===6&&b?.major&&b.kind!=='graviton'&&(b.open||b.guarded||b.warning?.mode==='well');
+      const m=satellites[i],n=v13?null:b?.nodes?.[i],seg=b?.segments?.[i-2];
+      const field=!v13&&i===6&&b?.major&&b.kind!=='graviton'&&(b.open||b.guarded||b.warning?.mode==='well');
       m.visible=!!(field||n?.hp||seg);if(!m.visible)continue;
       const r=field?b.width*.66:seg?40-(i-2)*6:25;
       m.position.set(gx(field?b.x+b.width/2:seg?seg.x:n.x+23),gy(field?b.y+b.height/2:seg?seg.y:n.y+23),field?-6:3);
@@ -1422,7 +1449,7 @@ function build(renderer, canvas, host) {
       m.scale.setScalar(r);
     }
     const pulse=b?.pulse,age=state.tick-pulse?.at
-    tide.visible=!!pulse&&pulse.mode==='ring'&&age>=0&&age<=92
+    tide.visible=!v13&&!!pulse&&pulse.mode==='ring'&&age>=0&&age<=92
     if(tide.visible){
       tide.position.set(gx(b.x+b.width/2),gy(b.y+b.height/2),1)
       const r=132+age*10
@@ -1431,7 +1458,7 @@ function build(renderer, canvas, host) {
     }
     if(state.collapse){playerShip.scale.multiplyScalar(1-state.collapse);playerShip.rotation.z+=state.collapse*9}
     for(let i=0;i<warnings.length;i++){
-      const live=pulse?.mode==="well"&&age>=0&&age<48;const x=(live?pulse:b?.warning)?.lanes[i],m=warnings[i];m.scale.x=spread*(live?90/70:1);m.visible=Number.isFinite(x);
+      const live=pulse?.mode==="well"&&age>=0&&age<48;const x=v13?undefined:(live?pulse:b?.warning)?.lanes[i],m=warnings[i];m.scale.x=spread*(live?90/70:1);m.visible=Number.isFinite(x);
       if(m.visible){
        // Start a well's column at the disk. A beam drawn across the event
        // horizon would hide both the silhouette and the pilot's aim point.
@@ -1448,7 +1475,9 @@ function build(renderer, canvas, host) {
       bossState.roll += (Math.max(-1, Math.min(1, drift * .4)) - bossState.roll) * .08;
       const art = b.art || 'enemyBlack5.png', ratio = b.hp / (b.maxHP || 300), saucer = b.kind === 'warden';
       const collapsed=b.kind==='graviton';
-      bossShip.visible = !collapsed;
+      // Among its decoys the real hull is one more image: nothing here tells them apart.
+      const veiled = !!b.cloaked && !b.decoys;
+      bossShip.visible = !collapsed && !veiled;
       bossShip.position.set(gx(cx), gy(cy) + Math.sin(clock * 1.4) * 3, 0);
       if(!collapsed){
         const record=(state.encounter&&encounterHull(b.kind))||sprite('/Sprites/'+art,512);
@@ -1463,20 +1492,42 @@ function build(renderer, canvas, host) {
             spray(ox,gy(cy),16,210,0xff9942,8,.48);shards(ox,gy(cy),60,0x657897,4);
           }
         }
-        aimShip(bossShip, record, rimColor, bossState.flash * .7+(b.dying||0)*.64);
+        // Staggered: the hull reels and stays lit for the second it is helpless.
+        if(b.staggered&&!calm)bossShip.rotation.z+=Math.sin(clock*19)*.07;
+        aimShip(bossShip, record, rimColor, Math.max(b.staggered?.28:0,bossState.flash * .7)+(b.dying||0)*.64);
       }
-      bossGlow.visible = !collapsed; bossGlow.material.color.set(b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
+      bossGlow.visible = !collapsed && !b.cloaked; bossGlow.material.color.set(b.enraged ? 0xff1430 : b.phase === 3 ? 0xff3a2a : b.kind === 'warden' ? 0x6ad8ff : b.kind === 'carrier' ? 0xffc04a : 0xff8a3a);
       bossGlow.position.set(gx(cx), gy(cy), -14); bossGlow.scale.set(b.width * 2.2, b.height * 2.4, 1);
       if (b.phase === 3 && random() < .4) spray(gx(cx) + (random() - .5) * b.width * .7, gy(cy) + (random() - .5) * b.height * .5, 2, 90, 0xff7a3a, 7, .4);
       // The event horizon has no hull. Its health already fills the stage meter.
-      if(collapsed||b.dying!==undefined)bossBar.group.visible=false;
-      else placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= 1 / 3 ? 0xff3a2a : ratio <= 2 / 3 ? 0xffa02a : 0x35e06a);
+      if(collapsed||b.dying!==undefined||b.decoys)bossBar.group.visible=false;
+      else {
+        const [low,high]=v13?[.34,.67]:[1/3,2/3];
+        placeBar(bossBar, b.x, b.y - 15, b.width, 7, ratio, ratio <= low ? 0xff3a2a : ratio <= high ? 0xffa02a : 0x35e06a);
+      }
+      for(const notch of bossNotches){
+        notch.visible=v13&&bossBar.group.visible;
+        if(notch.visible){notch.position.set(gx(cx)+(notch.userData.at-.5)*b.width,gy(b.y-11.5),.8);notch.scale.set(3,13,1);}
+      }
     } else if (bossState) {
       const x = gx(bossState.cx), y = gy(bossState.cy);
       for (let i = 0; i < 5; i++) burst(x + (random() - .5) * 150, y + (random() - .5) * 90, 150 + random() * 120, 0xffffff, .5 + random() * .4);
       ring(x, y, 40, 520, 0xffd9a0, .9); spray(x, y, 80, 420, 0xffb65c, 10, 1); shards(x, y, 160, 0x4a5a4a, 12);
       bossState = null; bossShip.visible = bossGlow.visible = bossBar.group.visible = false;
     }
+    if(!b){
+      // The entrance: the hull overtakes the ship and leaves over the top edge, where the rules bring it down.
+      const record=intro&&intro.kind!=='graviton'&&encounterHull(intro.kind);
+      if(record){
+        const fit=fitHull(record,intro.width,intro.height,false),near=1+intro.lift/520;
+        bossShip.visible=bossGlow.visible=true;
+        bossShip.position.set(gx(intro.x),gy(intro.y),intro.lift);bossShip.scale.set(fit.width*near,fit.height*near,24);
+        bossShip.rotation.set(-.22,calm?0:intro.bank*.55,Math.PI);
+        aimShip(bossShip,record,rimColor,intro.flash*.5);
+        bossGlow.material.color.set(intro.major?0xff61dc:0xff8a3a);bossGlow.position.set(gx(intro.x),gy(intro.y),intro.lift-14);bossGlow.scale.set(intro.width*2.2*near,intro.height*2.4*near,1);
+      }else if(!bossState&&bossShip.visible)bossShip.visible=bossGlow.visible=false;
+    }
+    fx.frame(state,{clock,now:lastFrame,calm,intro});
 
     // Hazards
     const singular=b?.kind==='graviton';
@@ -1520,7 +1571,7 @@ function build(renderer, canvas, host) {
     playerShip.visible = shield.visible = bossShip.visible = bossGlow.visible = false;
     engines.forEach(m => { m.visible = false; });
     armorBar.group.visible = timeBar.group.visible = bossBar.group.visible = false;
-    tide.visible=false;for(const m of warnings)m.visible=false;
+    tide.visible=false;for(const m of warnings)m.visible=false;fx.hide();
     approachGlobe(null);coreRing.visible = burnWall.visible = false; bossState = null;
   }
   // Menu: turn the chosen ship in 3D inside its frame.

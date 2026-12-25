@@ -7,6 +7,9 @@ import {sky,useSky} from './starfield.js';
 import {WIDTH,HEIGHT,stageAt} from './abyss-simulation.js';
 import {fitFlightViewport} from './render-motion.js';
 import {POWERUP_ART,weaponColor,hex} from './powerup-art.js';
+import {bossField2d,bossParts2d,bossMood2d,bossNotches2d,bossIntro2d,shieldBurst2d,hostileKind2d,resetBossFx2d} from './boss-fx2d.js';
+import {introOf,calmMotion} from './boss-read.js';
+import {settings} from './settings.js';
 
 const images=new Map();
 function sprite(path){
@@ -22,9 +25,9 @@ function sprite(path){
 }
 function draw(ctx,path,x,y,w,h){const img=sprite(path);if(img.complete&&img.naturalWidth)ctx.drawImage(img,x,y,w,h);}
 
-let pressure=0,lastFrame=0;
+let pressure=0,lastFrame=0,still;
 export function resetCanvasBudget(){
- pressure=lastFrame=0;
+ pressure=lastFrame=0;resetBossFx2d();
  document.body.classList.remove('abyss-strained');
 }
 export function render2d(canvas,state,shipImage,now=performance.now()){
@@ -59,13 +62,23 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   const r=c.sheet?56:33;
   ctx.drawImage(shardArt(),c.x+c.width/2-r,c.y+c.height/2-r,2*r,2*r);
  }
- for(const e of state.enemies||[])draw(ctx,'/Sprites/'+e.asset,e.x,e.y,e.width,e.height);
+ still??=matchMedia('(prefers-reduced-motion: reduce)');
+ const calm=calmMotion(settings,still);
+ for(const e of state.enemies||[]){
+  // A suicide drone: a red ring, and the hull blinks three times a second (steady with reduced motion).
+  if(e.blink){
+   ctx.strokeStyle='#ff3a2a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(e.x+e.width/2,e.y+e.height/2,e.width*.62,0,Math.PI*2);ctx.stroke();
+   if(!calm&&Math.floor(now/167)%2)ctx.globalAlpha=.45;
+  }
+  draw(ctx,'/Sprites/'+e.asset,e.x,e.y,e.width,e.height);ctx.globalAlpha=1;
+ }
  for(const u of state.powerups||[])draw(ctx,(POWERUP_ART[u.kind]||POWERUP_ART.ammo),u.x,u.y,u.width,u.height);
  for(const b of state.bullets||[]){
   if(!b.kind||b.kind==='blaster'){ctx.drawImage(tracerArt(),b.x+b.width/2-24,b.y+b.height/2-32,48,80);continue;}
   ctx.fillStyle=hex(weaponColor(b.kind,b.level)[1]);if(b.kind==='plasma'){ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,b.width/2,0,Math.PI*2);ctx.fill();}else ctx.fillRect(b.x,b.y,b.width,b.height);}
  ctx.fillStyle='#ffd34a';for(const m of state.missiles||[])ctx.fillRect(m.x,m.y,m.width,m.height);
  for(const b of state.enemyBullets||[]){
+  if(b.kind&&hostileKind2d(ctx,b,state.tick))continue;
   ctx.save();ctx.translate(b.x+b.width/2,b.y+b.height/2);
   ctx.rotate(Math.atan2(b.vy||0,b.vx||0)+Math.PI/2);
   ctx.drawImage(hostileArt(),-18,-36,36,82);ctx.restore();
@@ -73,7 +86,9 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
  const p=state.player;
  if(state.beam&&p){const g=ctx.createLinearGradient(state.beam.x-state.beam.width/2,0,state.beam.x+state.beam.width/2,0);g.addColorStop(0,'rgba(255,60,120,0)');g.addColorStop(.5,'rgba(255,230,240,.95)');g.addColorStop(1,'rgba(255,60,120,0)');ctx.fillStyle=g;ctx.fillRect(state.beam.x-state.beam.width/2,0,state.beam.width,p.y);}
  const b=state.boss;
- if(b?.pulse){
+ // A v13 boss: its rings, hazards, lanes and marks come from boss-fx2d.js.
+ const v13=bossField2d(ctx,state,now,calm);
+ if(!v13&&b?.pulse){
   const age=state.tick-b.pulse.at
   const x=b.x+b.width/2,y=b.y+b.height/2
   ctx.save()
@@ -89,7 +104,7 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   }
   ctx.restore()
  }
- if(b?.warning){
+ if(!v13&&b?.warning){
   ctx.fillStyle='rgba(255,117,51,.31)';ctx.strokeStyle='#ffcf74';ctx.lineWidth=3;
   for(const x of b.warning.lanes){ctx.fillRect(x-35,0,70,HEIGHT);ctx.strokeRect(x-35,0,70,HEIGHT);}
  }
@@ -100,25 +115,31 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
    ctx.beginPath();ctx.arc(seg.x,seg.y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.drawImage(sentinelArt(b.kind),seg.x-r*.8,seg.y-r*.8,r*1.6,r*1.6);
   }
-  for(const n of b.nodes)if(n.hp){
+  if(!v13)for(const n of b.nodes)if(n.hp){
    ctx.strokeStyle='#ffbf67';ctx.beginPath();ctx.arc(n.x+23,n.y+23,23,0,Math.PI*2);ctx.stroke();
    ctx.fillStyle='#f4c857';ctx.fillRect(n.x+10,n.y+10,26,26);ctx.fillRect(n.x,n.y-9,46*n.hp/12,4);
   }
-  if(!hole&&(b.open||b.guarded||b.warning?.mode==='well')){
+  if(!v13&&!hole&&(b.open||b.guarded||b.warning?.mode==='well')){
    ctx.strokeStyle=b.open?'#44ffdb':b.guarded?'#b989ff':'#ff9442';
    ctx.beginPath();ctx.ellipse(b.x+b.width/2,b.y+b.height/2,b.width*.63,b.height*.6,0,0,Math.PI*2);ctx.stroke();
   }
   ctx.restore();
  }
+ if(v13)bossMood2d(ctx,b,state.tick,now,calm);
+ if(!b)bossIntro2d(ctx,introOf(state.encounter,state.tick,state.stage),calm);
  if(b){
   const art=!hole&&state.encounter&&sentinelArt(b.kind);
+  // Cloaked: shots pass through, so the hull is drawn as a ghost.
+  if(b.cloaked&&!b.decoys)ctx.globalAlpha=calm?.4:.32+.1*Math.sin(now*.008);
   if(b.dying!==undefined){ctx.save();ctx.translate(b.x+b.width/2,b.y+b.height/2);ctx.rotate(b.dying*1.9);ctx.translate(-b.x-b.width/2,-b.y-b.height/2);}
   if(art)ctx.drawImage(art,b.x,b.y,b.width,b.height);
   else if(!hole)draw(ctx,'/Sprites/'+b.art,b.x,b.y,b.width,b.height);
+  ctx.globalAlpha=1;
   if(b.dying!==undefined){
    ctx.restore();ctx.strokeStyle='#ffc076';ctx.lineWidth=5;
    ctx.beginPath();ctx.arc(b.x+b.width/2,b.y+b.height/2,155*b.dying,0,Math.PI*2);ctx.stroke();
-  }else if(!hole){ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);}}
+  }else if(!hole&&!b.decoys){ctx.fillStyle='#111';ctx.fillRect(b.x,b.y-16,b.width,9);ctx.fillStyle=b.phase===3?'#ff3a2a':'#ffa02a';ctx.fillRect(b.x,b.y-16,b.width*b.hp/b.maxHP,9);bossNotches2d(ctx,b);}
+  if(v13)bossParts2d(ctx,b,state.tick,now,calm);}
  if(state.ally){
   const a=state.ally;draw(ctx,a.image,a.x,a.y,a.width,a.height);
   ctx.fillStyle='#55ffcb';
@@ -151,6 +172,7 @@ export function render2d(canvas,state,shipImage,now=performance.now()){
   ctx.globalAlpha=1-k;ctx.strokeStyle='#76fff7';ctx.lineWidth=28*(1-k);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,p.y+p.height);ctx.stroke();
   ctx.globalAlpha=1;
  }
+ shieldBurst2d(ctx,state,now);
  if(state.extract&&p){ctx.strokeStyle='rgba(120,255,220,.9)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x+p.width/2,p.y+p.height/2,p.width*.9,-Math.PI/2,-Math.PI/2+Math.PI*2*state.extract.progress);ctx.stroke();}
  ctx.restore();
 }

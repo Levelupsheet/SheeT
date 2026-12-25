@@ -3,10 +3,13 @@ import {wormholeName} from './wormhole-names.js';
 import {settings} from './settings.js';
 import {stage3d} from './render3d.js';
 import {fitFlightViewport} from './render-motion.js';
-import {wormholeGate,touchingGate,endRace,wormholeOpen,TICK_HZ} from './abyss-simulation.js';
+import {wormholeGate,touchingGate,endRace,wormholeOpen,TICK_HZ,GATE_OPENING} from './abyss-simulation.js';
 import {send} from './authority-client.js';
 import {SKIP,placed,finishFacts} from './race-result.js';
 import {adopt} from './frame-meter.js';
+// Styles load in the built page only (Vite sets import.meta.env): node tests import this module,
+// some with a stand-in document. The sheet is a same-origin file, so the page's CSP allows it.
+if(import.meta.env)import('./flight-v13.css').catch(()=>{});
 
 const checkpoint='abyss-quantum-return';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -82,7 +85,9 @@ export function wormholeOffer(enter){
     // Fill the short gaps between server snapshots. The server alone
     // decides contact, including the 15-tick acknowledgement window.
     const tick=s.tick+Math.min(5,(now-received)*TICK_HZ/1000);
-    const {x,y,radius}=wormholeGate(s,tick);
+    const mouth=wormholeGate(s,tick),{x,y,radius}=mouth;
+    // Shut for its first second (gate.opening): small and dim, growing until it can be entered.
+    const shut=!!mouth.opening,k=shut?1-mouth.opensIn/GATE_OPENING:1,grow=reduced.matches?1:.3+.7*k*k*(3-2*k);
     if(disc.width!==448||(!reduced.matches&&now-lastPaint>=33)||disc.dataset.side!==String(s.encounter.gateSide)){
      disc.dataset.side=String(s.encounter.gateSide);
      drawPortal(disc,reduced.matches?0:tick/TICK_HZ,s.encounter.gateSide);
@@ -94,13 +99,15 @@ export function wormholeOffer(enter){
      return [r.left+v.x+x*v.scale,r.top+v.y+y*v.scale];
     }
     const [left,top]=point(x);
-    const size=Math.abs(point(x+radius)[0]-left)*448/125;
+    const size=Math.abs(point(x+radius)[0]-left)*448/125*grow;
+    disc.classList.toggle('opening',shut);gate.classList.toggle('opening',shut);
     Object.assign(disc.style,{left:left+'px',top:top+'px',width:size+'px'});
     const hit=touchingGate(s);
-    const value=s.coop?(hit?'Waiting for wingmate':'Enter together to race'):'Fly in to race · skip up to 90% of this wave';
+    const value=shut?'Opening · it cannot be entered yet':s.coop?(hit?'Waiting for wingmate':'Enter together to race'):'Fly in to race · skip up to 90% of this wave';
     if(gate.textContent!==value)gate.textContent=value;
     // How long the mouth stays open, drawn by the style sheet so a screen reader is not told every second.
-    const open=Math.max(0,Math.ceil(((s.encounter.wormholeUntil||0)-s.tick)/TICK_HZ))+'s';
+    // While it is shut the count has not started: gate.opensIn, not the seconds to wormholeUntil.
+    const open=shut?'opens in '+Math.max(1,Math.ceil(mouth.opensIn/TICK_HZ))+'s':Math.max(0,Math.ceil(((s.encounter.wormholeUntil||0)-s.tick)/TICK_HZ))+'s';
     if(gate.dataset.left!==open)gate.dataset.left=open;
     // Keep the invitation near the other instruments. The portal passes
     // through the playfield without ever intercepting pointer events.

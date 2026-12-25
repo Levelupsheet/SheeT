@@ -223,6 +223,8 @@ export async function startFlight(fresh=false,joined=null){
   if(!a)return;
   if(b.player.hp<a.player.hp){audio.playShieldDown();haptic(b.player.hp/b.player.maxHP<=.35?[40,30,40]:30);hud.hit();}
   else if(b.shieldHits<a.shieldHits){audio.playShieldUp();haptic(12);}
+  // A stored charge fired, by itself at half hull or from the button.
+  if(b.shieldUp&&b.shieldUp.seq!==a.shieldUp?.seq){hud.shieldUp(!!b.shieldUp.auto);audio.playShieldUp();haptic([20,30,20]);}
   if(b.pickup&&b.pickup.seq!==a.pickup?.seq){
    // Nothing is announced over the extraction warp.
    if(!b.extract)hud.pickup(b.pickup.kind,b.pickup.level);audio.playPickup(b.pickup.kind);haptic(14);
@@ -406,6 +408,8 @@ export async function startFlight(fresh=false,joined=null){
    // The whole sortie on the pilot's clock: flight, planets and races. Combat ticks alone left out most of it.
    seconds:Math.max(Math.round((state.tick||0)/TICK_HZ),Math.round((performance.now()-flight.started)/1000)),
    visits:flight.visits,races:flight.races,bossLoot:state.bossLoot||null,
+   // The server's route through the sortie, when it sends one: the debrief draws it.
+   trail:Array.isArray(state.trail)?state.trail:undefined,
    // The server keeps hull wear, not the hit points of the moment, and only when it settles the flight.
    hull:state.player&&!guest&&!flight.session.loaner?{wear:state.wear||0,max:state.player.maxHP}:null,
    reason:flight.lostWhy||null};

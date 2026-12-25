@@ -1,0 +1,66 @@
+/* Flight rules v13 instruments. Loaded by src/flight-v13-hud.js and src/wormhole.js. */
+
+/* Boss bar: the state of the armour, and notches at 67% and 34%. */
+#hud-quota[data-boss]{grid-template-columns:minmax(0,1fr);row-gap:3px}
+#hud-quota[data-boss] span{overflow:hidden;text-overflow:ellipsis;font-weight:800;letter-spacing:.06em}
+#hud-quota[data-boss] i{position:relative;height:8px;grid-column:1;grid-row:2}
+#hud-quota[data-boss] i::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(90deg,transparent calc(34% - 1px),#fff calc(34% - 1px) calc(34% + 1px),transparent calc(34% + 1px) calc(67% - 1px),#fff calc(67% - 1px) calc(67% + 1px),transparent calc(67% + 1px))}
+#hud-quota[data-boss=armoured] span,#hud-quota[data-boss=inbound] span{color:#b9c8e2}
+#hud-quota[data-boss=armoured] b,#hud-quota[data-boss=inbound] b{background:repeating-linear-gradient(135deg,#93a7c9 0 5px,#5c6d8e 5px 10px)}
+#hud-quota[data-boss=open] span,#hud-quota[data-boss=stagger] span{color:#5dffdf}
+#hud-quota[data-boss=open] b{background:#44ffdb;box-shadow:0 0 9px #44ffdb}
+#hud-quota[data-boss=stagger] span{color:#ffe98a}
+#hud-quota[data-boss=stagger] b{background:#ffe98a;box-shadow:0 0 9px #ffe98a}
+#hud-quota[data-boss=guarded] span{color:#cdb1ff}
+#hud-quota[data-boss=guarded] b{background:repeating-linear-gradient(90deg,#b989ff 0 8px,#6d4bb0 8px 11px)}
+#hud-quota[data-boss=cloaked] span{color:#9fb4c8}
+#hud-quota[data-boss=cloaked] b{background:repeating-linear-gradient(90deg,#9fb4c8 0 4px,transparent 4px 8px)}
+#hud-quota[data-rage]{box-shadow:inset 0 0 0 1px #ff2d46,0 0 10px #ff2d4680}
+/* First on the line: the ellipsis then takes the end of the hint, never this word. */
+#hud-quota[data-rage] span::before{content:"ENRAGED · ";color:#ff6b7d}
+
+/* Shield charge: a ring that refills over the 20 s cooldown, and a burst when a charge fires. */
+#cache-controls #charger{display:inline-flex;align-items:center;gap:6px}
+#cache-controls #charger[hidden]{display:none}
+#cache-controls #charger::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;
+ background:conic-gradient(#7fffd0 calc(var(--ready,1)*1turn),#ffffff2e 0);
+ -webkit-mask:radial-gradient(circle,transparent 5px,#000 5.6px);mask:radial-gradient(circle,transparent 5px,#000 5.6px)}
+#cache-controls #charger[data-state=cooling]{opacity:1;color:#c3d3e6!important;border-color:#8ea4c088!important}
+#cache-controls #charger[data-state=cooling]::before{background:conic-gradient(#ffc46b calc(var(--ready,1)*1turn),#ffffff2e 0)}
+#cache-controls #charger[data-state=up]::before{background:#8fefff;box-shadow:0 0 8px #8fefff}
+#cache-controls #charger.burst{animation:shieldBurst .65s ease-out}
+@keyframes shieldBurst{0%{box-shadow:0 0 0 0 #8fefff;transform:scale(1.14)}100%{box-shadow:0 0 0 22px #8fefff00;transform:scale(1)}}
+
+/* One-time tip, above the controls and clear of the field's centre. */
+/* Under the instruments, between the charge chip and the toasts: never over the ship. */
+.flight-tip{position:fixed;z-index:22;left:64px;top:120px;margin:0;max-width:min(50vw,300px);padding:8px 11px;
+ pointer-events:none;border-left:3px solid #8fefff;background:#06142aee;color:#dffaff;font:650 12px/1.35 system-ui;text-shadow:0 1px 2px #000;animation:tipIn .3s ease-out}
+.flight-tip[hidden],.boss-plate[hidden]{display:none}
+@keyframes tipIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+/* Boss name plate: one slim line under the instruments while the boss flies in. */
+.boss-plate{position:fixed;z-index:20;left:50%;top:max(150px,19%);transform:translateX(-50%);display:flex;align-items:baseline;gap:10px;white-space:nowrap;
+ padding:6px 22px;pointer-events:none;background:linear-gradient(90deg,transparent,#0a1020ee 14% 86%,transparent);border-block:1px solid #ffa87599;
+ animation:plateLand .34s cubic-bezier(.2,.9,.3,1.25)}
+.boss-plate small{font:800 10px/1 system-ui;letter-spacing:.22em;text-transform:uppercase;color:#ffa875}
+.boss-plate b{font:800 16px/1.1 system-ui;letter-spacing:.05em;color:#fff2da;text-shadow:0 1px 3px #000}
+.boss-plate[data-major] small{color:#ff8ee6}.boss-plate[data-major]{border-color:#ff61dc99}
+@keyframes plateLand{from{opacity:0;transform:translate(-50%,-26px) scale(1.12)}to{opacity:1;transform:translateX(-50%)}}
+@media(min-width:960px) and (min-height:555px) and (pointer:fine){.boss-plate{top:112px}.boss-plate b{font-size:20px}
+ /* The desktop instruments stand in the corners: the tip goes under the boss bar, in the middle. */
+ .flight-tip{left:50%;top:74px;transform:translateX(-50%);max-width:420px;animation:none}
+ /* The gate's label starts at the field's edge, which the instrument panel covers down to here. */
+ .race-gate:not(.danger):not([hidden]){top:272px}}
+@media(max-height:540px){.boss-plate{top:96px}}
+
+/* Wormhole gate: shut and dim for its first second, then it opens. */
+.rift{transition:filter .25s ease-out,opacity .25s ease-out}
+.rift.opening{filter:saturate(.2) brightness(.62);opacity:.8}
+.race-gate.opening:not(.danger):not([hidden]){border-left-color:#ffb637;color:#ffe2ad}
+.race-gate.opening:not(.danger)::before{color:#ffb637}
+
+@media(prefers-reduced-motion:reduce){
+ #cache-controls #charger.burst,.flight-tip,.boss-plate{animation:none}
+ .rift{transition:none}
+}

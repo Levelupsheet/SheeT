@@ -3,6 +3,7 @@ import {scanner} from './scanner.js';
 // Writes to the DOM only when a shown value changes.
 import {DURATIONS,stageAt,SHARD_GATE,recommendedPower} from './abyss-simulation.js';
 import {POWERUP_ART,POWERUP_INFO} from './powerup-art.js';
+import {bossHud} from './flight-v13-hud.js';
 
 const $=id=>document.getElementById(id);
 const WEAPON_NAMES={blaster:'Blaster',spread:'Spread',laser:'Laser',plasma:'Plasma'};
@@ -17,6 +18,7 @@ export function createHud(){
   banner:$('hud-banner'),extract:$('hud-extract'),extractTime:$('hud-extract-time'),vignette:$('hud-vignette'),dock:$('dock'),
   extractButton:$('extractButton'),fireButton:$('fireButton'),weapon:$('fire-weapon'),pips:$('fire-pips'),quota:$('hud-quota'),quotaFill:$('hud-quota-fill'),stageName:$('hud-stage-name'),power:$('hud-power'),level:$('hud-level')};
  let chipKey='',chips=new Map(),bannerTimer=0,last={};
+ const boss=bossHud({quota:el.quota,charger});
  function chipList(s){
   const list=[];
   if(s.chrono)list.push({kind:'time',seconds:Infinity});
@@ -44,14 +46,14 @@ export function createHud(){
  }
  return {
   show(){el.hud.hidden=false;el.dock.hidden=false;el.toasts.replaceChildren();el.banner.hidden=true;el.extract.hidden=true;last={};chipKey='';chips.clear();el.effects.replaceChildren();el.extractButton.classList.remove('is-armed','is-holding');el.extractButton.style.setProperty('--hold',0);},
-  hide(){el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
+  hide(){boss.hide();el.hud.hidden=true;el.dock.hidden=true;el.extract.hidden=true;el.banner.hidden=true;document.body.classList.remove('hud-danger');},
   update(s,reserved=false){
    // Interpolation changes positions between server snapshots, not instruments.
    const approaching=document.body.classList.contains('approaching');
    const stable=last.approaching===approaching&&last.reserved===reserved;
    if(stable&&Number.isFinite(s.tick)&&last.tick===s.tick)return;
    if(stable&&s.tick>last.tick&&s.tick-last.tick<4&&s.player.hp===last.hp&&s.stage===last.stage&&
-      s.extractReady===last.ready&&!!s.extract===last.charging&&s.boss?.phase===last.phase)return;
+      s.extractReady===last.ready&&!!s.extract===last.charging&&s.boss?.phase===last.phase&&s.boss?.open===last.open&&!!s.buffs?.shield===last.shield)return;
    refreshScanner(s);
    set(el.score,'textContent',s.score.toLocaleString());
    set(el.stage,'textContent',String(s.stage));
@@ -71,11 +73,11 @@ export function createHud(){
    style(el.ammoFill,'width',Math.round(s.ammo/Math.max(1,s.maxAmmo)*100)+'%');
    set(el.ammoFill.dataset,'level',s.ammo<=s.maxAmmo*.15?'low':'ok');
    if(s.encounter){
-    const e=s.encounter,warning=s.boss?.warning;
+    const e=s.encounter,warning=s.boss?.warning,line=boss.line(s);
     const hints={fan:'Fan · evade',swarm:'Drone launch',ring:'Shockwave',lance:'Lance · move sideways',well:'Gravity well · move sideways',solar:'Heat lanes · shift',rift:'Rift pulse',void:'Twin lanes · shift'};
     const core=s.core,player=s.player;
     const nearby=core&&Math.hypot(core.x-player.x-player.width/2,core.y-player.y-player.height/2)<core.radius+95;
-    const message=nearby?'Gravity · Steer outward':s.boss?.kind==='graviton'?
+    const message=nearby?'Gravity · Steer outward':line?(s.boss.kind==='graviton'&&(s.drain||1)>1.04?(s.drain||1).toFixed(1)+'× time · ':'')+line.text:s.boss?.kind==='graviton'?
      (warning?.mode==='ring'?'Pulse · align with gap':warning?'Shift lanes':'Black hole')+' · '+(s.drain||1).toFixed(1)+'× time':
      warning?.lanes?.length?'Dodge marked lanes':warning?hints[warning.mode]:s.boss?.open?'Core exposed':s.boss?.guarded?'Void shield':s.boss?.nodes?.some(n=>n.hp)?'Break the generators':s.boss?.name;
     const waiting={intro:'Sentinel inbound',choice:'Route window',recovery:'Major incoming'};
@@ -85,7 +87,7 @@ export function createHud(){
      style(el.quotaFill,'width',s.boss?Math.round(s.boss.hp/s.boss.maxHP*100)+'%':'100%');
      set(el.quota.dataset,'mode',e.phase==='choice'?'route':'boss');
     }else if(s.quota){set(el.stageName,'textContent',(nearby?message:s.stageName)+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
-   }else if(s.boss){set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
+   }else if(s.boss){boss.line(s);set(el.stageName,'textContent',s.boss.name+(s.boss.phase>1?' · phase '+s.boss.phase:''));style(el.quotaFill,'width',Math.round(s.boss.hp/s.boss.maxHP*100)+'%');set(el.quota.dataset,'mode','boss');}
    else if(s.quota){set(el.stageName,'textContent',(s.stageName||'')+' · '+s.quota.done+'/'+s.quota.of);style(el.quotaFill,'width',Math.round(s.quota.done/s.quota.of*100)+'%');set(el.quota.dataset,'mode','quota');}
    else{set(el.stageName,'textContent',s.stageName||'');style(el.quotaFill,'width','0%');set(el.quota.dataset,'mode','quota');}
    renderChips(chipList(s));
@@ -104,18 +106,22 @@ export function createHud(){
    set(immune,'textContent',s.immuneSeconds?'Aegis '+s.immuneSeconds+'s':'Aegis ×'+s.immune);
    set(warp,'hidden',!s.warp);
    set(warp,'disabled',!s.warp||!s.warpReady||!!s.extract);
+   if(!charger)boss.update(s);
    if(charger){
     set(charger,'hidden',!s.chargers);
-    set(charger,'disabled',!!s.buffs?.shield||!!s.immuneSeconds||!!s.extract||['intro','recovery','choice'].includes(s.encounter?.phase));
-    set(charger,'textContent','Shield ×'+(s.chargers||0));
+    // The cooldown ring, the count and the seconds left are written by flight-v13-hud.js.
+    const cooling=boss.update(s);
+    set(charger,'disabled',cooling||!!s.buffs?.shield||!!s.immuneSeconds||!!s.extract||['intro','recovery','choice'].includes(s.encounter?.phase));
    }
    set(warp,'textContent','Warp ×'+s.warp);
    if(s.extract){
     el.extract.hidden=false;style(el.extract,'--k',String(s.extract.progress));
     set(el.extractTime,'textContent',s.extract.seconds.toFixed(1)+'s');
    }else el.extract.hidden=true;
-   last={approaching,reserved,tick:s.tick,loot:s.loot,hp:s.player.hp,stage:s.stage,ready:s.extractReady,charging:!!s.extract,phase:s.boss?.phase};
+   last={approaching,reserved,tick:s.tick,loot:s.loot,hp:s.player.hp,stage:s.stage,ready:s.extractReady,charging:!!s.extract,phase:s.boss?.phase,open:s.boss?.open,shield:!!s.buffs?.shield};
   },
+  // A stored shield charge fired: burst the charge button, and explain the automatic trigger once.
+  shieldUp(auto){boss.shieldUp(auto);this.toast(auto?'Auto shield':'Shield up','#8fefff','2 hits · 12 s','shield');},
   // A short red edge flash when the hull takes damage (the camera shake is in render3d).
   hit(){el.vignette.classList.remove('hit');void el.vignette.offsetWidth;el.vignette.classList.add('hit');},
   // One line per subject: a second message about the same thing (a weapon's next level, a
