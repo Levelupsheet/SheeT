@@ -1,3 +1,4 @@
+import {CLOCK,TICK_HZ} from './abyss-simulation.js';
 import {pickupArt} from './pickup-icons.js';
 export const POWERUP_INFO=Object.freeze({
  spread:{name:'Spread Shot',color:'#58d8ff',text:'Fans your shots wide. Stack it for five barrels and faster fire. Adds 100 ammo.'},
@@ -8,7 +9,7 @@ export const POWERUP_INFO=Object.freeze({
  shield:{name:'Deflector',color:'#6ec8ff',text:'Absorbs the next two hits for 12 seconds.'},
  magnet:{name:'Tractor Magnet',color:'#ffc94a',text:'Pulls shards and pickups to your ship for 14 seconds.'},
  nova:{name:'Nova Charge',color:'#ffe27a',text:'Detonates on pickup: clears enemy fire and blasts everything on screen.'},
- time:{name:'Chrono Core',color:'#5dff8a',text:'+25 seconds. Up to three per stage.'},
+ time:{name:'Chrono Core',color:'#5dff8a',text:'+'+CLOCK.core/TICK_HZ+' seconds. Up to '+CLOCK.cores+' per stage.'},
  ammo:{name:'Ammo Cell',color:'#58b0ff',text:'Restores 55% of capacity, minimum 200 rounds.'},
  repair:{name:'Armor Patch',color:'#6fffae',text:'Repairs 10% armor, or 15% for SHEET. Minimum 2 armor. Cooldown 20 seconds.'}
 });
