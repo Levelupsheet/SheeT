@@ -67,6 +67,8 @@ def to_hangar(p):
  """A new guest: pilot, first roll, then the hangar with Launch."""
  p.locator('#step-confirm:enabled').wait_for();p.locator('#step-confirm').click()
  p.locator('#step-title:has-text("Roll your first ship")').wait_for();p.locator('#step-confirm').click()
+ # The roll ends on its nameplate and waits for the pilot to keep the ship.
+ p.locator('dialog.hull-reel .reveal-actions .ak-btn--primary').click(timeout=45000)
  p.locator('#startButton:visible').wait_for(timeout=45000)
 
 def launch(p):

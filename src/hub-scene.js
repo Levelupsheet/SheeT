@@ -8,7 +8,7 @@ import {loadShipImage} from './ship-image.js';
 
 const noop=()=>{};
 const INERT={active:false,shown:()=>false,failed:()=>false,showcase:noop,spin:noop,launch:noop,setShip:noop,setFrame:noop,
- setView:noop,setFaction:noop,setPilot:noop,setStage:noop,setQuality:noop,setCalm:noop,setDebrief:noop,rollBegin:noop,rollEnd:noop,stats:()=>null};
+ setView:noop,setFaction:noop,setPilot:noop,setStage:noop,setQuality:noop,setCalm:noop,setDebrief:noop,rollBegin:noop,rollEnd:noop,rollShow:noop,rollLock:noop,rollReveal:noop,prepare:noop,stats:()=>null};
 // Rarity colours are the UI kit's (tokens.css --ak-rarity-*), keyed by the catalogue's paint.
 const RARITY={red:0xe8edf2,green:0x5fe08a,blue:0x6ab4ff,orange:0xc08fff,purple:0xffc94a};
 const FACTION={concord:0x2fd4b4,dominion:0xf078cf};
@@ -276,6 +276,20 @@ function build(renderer,canvas){
  const cone=new THREE.Mesh(new THREE.CylinderGeometry(3.6,5,5.4,40,1,true),additive(shaftMap,.1));cone.material.side=THREE.DoubleSide;cone.rotation.x=Math.PI;cone.position.y=3.1;
  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false,opacity:.8}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.375;
  pad.add(padBase,padTop,shadow,padGlow,padRing,padDash,cone);
+ // The fabrication gate: three rings round the hover point that spin up while a roll turns.
+ const gate=new THREE.Group();gate.position.y=HOVER;scene.add(gate);
+ const gateMaterial=new THREE.MeshBasicMaterial({color:NEUTRAL,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0,toneMapped:false,fog:false});
+ const gateRings=[[5.7,.05],[6.3,.035],[5.1,.03]].map(([radius,tube],i)=>{const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,6,80),gateMaterial);ring.rotation.set(Math.PI/2+i*.5,i*.9,0);gate.add(ring);return ring;});
+ // The arrival: sparks from the hull, a ring across the deck, a shaft of light for the rarest.
+ const SPARKS=180,sparkPos=new Float32Array(SPARKS*3),sparkVel=new Float32Array(SPARKS*3);
+ const sparkGeo=new THREE.BufferGeometry();sparkGeo.setAttribute('position',new THREE.BufferAttribute(sparkPos,3));
+ const sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({map:softDot,size:.5,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,color:NEUTRAL,fog:false,toneMapped:false}));
+ sparks.frustumCulled=false;scene.add(sparks);
+ const shocks=[0,1].map(()=>{const s=new THREE.Mesh(new THREE.PlaneGeometry(13.4,13.4),additive(ringMap,0));s.rotation.x=-Math.PI/2;s.position.y=.43;scene.add(s);return s;});
+ const pillar=new THREE.Mesh(new THREE.PlaneGeometry(5.5,H-1),additive(shaftMap,0));pillar.position.set(0,(H-1)/2+.4,0);scene.add(pillar);
+ const rollFx=[gate,sparks,...shocks,pillar];
+ // Drawn for the hub's first two frames (at no opacity) so their programs and buffers exist.
+ let fxWarm=2;
  const tint=new THREE.Color(NEUTRAL),tintTarget=new THREE.Color(NEUTRAL);
 
  // ── The ship ──
@@ -283,6 +297,20 @@ function build(renderer,canvas){
  rig.position.y=HOVER;rig.add(yawNode);yawNode.add(tiltNode);scene.add(rig);
  const shipMaterial=new THREE.MeshStandardMaterial({metalness:.55,roughness:.4,envMap:environment,envMapIntensity:.85,alphaTest:.5,alphaToCoverage:true,vertexColors:true,side:THREE.DoubleSide,emissive:0x000000});
  const shipMesh=new THREE.Mesh(new THREE.BufferGeometry(),shipMaterial);shipMesh.visible=false;tiltNode.add(shipMesh);
+ // ── The roll's stage dressing. All of it is built here, when the hub opens: a roll creates no
+ // program, texture or buffer (hub-scene's stats and the roll capture count them). ──
+ // A stand-in map and a stand-in hull: with them the ship's and the hologram's programs are
+ // compiled on the hub's first frame, in the form a real hull uses.
+ const blank=paint(2,2,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);});
+ shipMaterial.map=blank;
+ const stub=new THREE.PlaneGeometry(1,1);stub.setAttribute('color',new THREE.BufferAttribute(new Float32Array(12).fill(1),3));
+ // The hologram over the pad while the reel turns: the hull under the reel's mark, as light.
+ const holoMaterial=new THREE.MeshBasicMaterial({map:blank,color:NEUTRAL,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,alphaTest:.12,side:THREE.DoubleSide,opacity:.5,toneMapped:false,fog:false});
+ const holoMesh=new THREE.Mesh(stub,holoMaterial);holoMesh.visible=false;tiltNode.add(holoMesh);
+ // Each hull's geometry is drawn once, out of sight inside the pad, the frame after it is built.
+ const warmShip=new THREE.Mesh(stub,shipMaterial),warmHolo=new THREE.Mesh(stub,holoMaterial);
+ for(const m of [warmShip,warmHolo]){m.frustumCulled=false;m.scale.setScalar(.001);m.position.set(0,.12,0);scene.add(m);}
+ const warmQueue=[stub];
  const flame=paint(64,128,(c,w,h)=>{const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,w,h);
   c.globalCompositeOperation='destination-in';const s=c.createRadialGradient(w/2,0,2,w/2,h*.3,w*.5);s.addColorStop(0,'rgba(0,0,0,1)');s.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=s;c.fillRect(0,0,w,h);});
  const engines=[-1,1].map(()=>{
@@ -325,12 +353,18 @@ function build(renderer,canvas){
    const aspect=Math.max(.2,Math.min(5,image.naturalWidth/image.naturalHeight)),b=data.bounds,bw=Math.max(.05,b.u1-b.u0),bh=Math.max(.05,b.v1-b.v0);
    const s=Math.min(SPAN/(bw*aspect),LENGTH/bh);
    Object.assign(r,{ready:true,geometry:g,texture:t,width:aspect*s,height:s,body:[bw*aspect*s,bh*s],engine:data.engine});
+   // Uploaded now, not at the first frame that shows it: the picture here, the mesh on the next frame.
+   try{renderer.initTexture(t);}catch{}
+   warmQueue.push(g);
    if(wanted===id)mount();
    wake();
   }).catch(()=>{r.failed=true;r.failedAt=performance.now();});
   return r;
  }
  let wanted='',mounted='',shipColor='',arrivedAt=-1e9,arriveLong=false,rolling=false;
+ // Roll state: the gate's level, the hologram, the lock colour, the arrival's clock and tier.
+ let gateLevel=0,holoOn=false,lockOn=false,revealAt=-1e9,revealTier=0,sparkCount=0,camPull=0;
+ const holoColor=new THREE.Color(NEUTRAL),lockColor=new THREE.Color(NEUTRAL);
  function mount(){
   const r=records.get(wanted);
   if(!r?.ready)return;
@@ -383,9 +417,13 @@ function build(renderer,canvas){
 
  // ── Camera and framing ──
  // frame: where the stage sits on the page (CSS pixels). The ship is centred in it and sized to it.
- let cssW=0,cssH=0,ratio=1,frame=null,dirty=true;
+ let cssW=0,cssH=0,ratio=1,frame=null,dirty=true,snap=true;
  let view='hub';
  const look={x:0,y:HOVER-.2,z:0,d:26,h:8.5},lookTo={...look};
+ // Where the look-at point sits on the page. It eases like the camera does, so the ship glides
+ // from the roll's stage to its place in the hub instead of jumping there; a resize snaps.
+ const centre={x:0,y:0,set:false},centreTo={x:0,y:0};
+ function aim(){camera.setViewOffset(cssW,cssH,cssW/2-centre.x,cssH/2-centre.y,cssW,cssH);camera.updateProjectionMatrix();}
  function fit(){
   if(!cssW||!cssH)return;
   const portrait=cssH>=cssW,f=frame||{left:0,top:cssH*.08,width:cssW,height:cssH*.55};
@@ -399,10 +437,10 @@ function build(renderer,canvas){
    const px=Math.min(f.width*(portrait?.6:.62),f.height*.84*bw/tall);
    Object.assign(lookTo,{x:0,y:HOVER-.2,z:0,d:Math.min(34,Math.max(9,cssH*bw/(2*tan*Math.max(40,px)))),h:8.5});
   }
-  const cx=f.left+f.width/2,cy=f.top+f.height*(view==='hub'?.5:.52);
+  centreTo.x=f.left+f.width/2;centreTo.y=f.top+f.height*(view==='hub'?.5:.52);
+  if(!centre.set||snap){centre.x=centreTo.x;centre.y=centreTo.y;centre.set=true;snap=false;}
   camera.aspect=cssW/cssH;
-  camera.setViewOffset(cssW,cssH,cssW/2-cx,cssH/2-cy,cssW,cssH);
-  camera.updateProjectionMatrix();
+  aim();
   dirty=true;
  }
  const TIERS={ultra:{cap:2.5,pixels:8294400,dust:1,layers:3},high:{cap:2,pixels:COARSE?2600000:5000000,dust:1,layers:3},auto:{cap:2,pixels:2600000,dust:1,layers:3},
@@ -422,7 +460,7 @@ function build(renderer,canvas){
   const w=window.innerWidth,h=window.innerHeight;
   const t=tier(),next=Math.max(1,Math.min(window.devicePixelRatio||1,t.cap,Math.sqrt(t.pixels/Math.max(1,w*h))))*(shed>1?.8:1);
   if(w===cssW&&h===cssH&&next===ratio)return;
-  cssW=w;cssH=h;ratio=next;
+  cssW=w;cssH=h;ratio=next;snap=true;
   renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);
   fit();
  }
@@ -481,7 +519,16 @@ function build(renderer,canvas){
   const ease=k=>Math.min(1,dt*k);
   for(const k of ['x','y','z','d','h'])look[k]+=(lookTo[k]-look[k])*(still?1:ease(3.2));
   const breathe=still?0:1;
-  camera.position.set(look.x+Math.sin(clock*.23)*.28*breathe+dragShift,look.h+Math.sin(clock*.31)*.14*breathe,look.z+look.d);
+  if(Math.abs(centreTo.x-centre.x)+Math.abs(centreTo.y-centre.y)>.25){
+   const k=still?1:ease(4.5);centre.x+=(centreTo.x-centre.x)*k;centre.y+=(centreTo.y-centre.y)*k;aim();
+  }
+  // The roll: the camera eases back while the gate turns, then pushes in on the arrival. A rarer
+  // hull gets a deeper push and a slow sweep to one side.
+  const sinceReveal=clock-revealAt,rollTier=revealTier;
+  camPull+=((rolling?.1:0)-camPull)*(still?1:ease(2.6));
+  const pushSpan=1.1+rollTier*.22,pushK=still||!rollTier?1:Math.min(1,sinceReveal/pushSpan),pushArc=Math.sin(Math.PI*pushK);
+  const reach=look.d*(1+camPull-pushArc*(.03+.022*rollTier)),sweep=pushArc*Math.max(0,rollTier-2)*.55;
+  camera.position.set(look.x+Math.sin(clock*.23)*.28*breathe+dragShift+sweep,look.h+Math.sin(clock*.31)*.14*breathe+camPull*4,look.z+reach);
   camera.lookAt(look.x,look.y,look.z);
   dragShift+=(0-dragShift)*ease(1.4);
 
@@ -501,7 +548,8 @@ function build(renderer,canvas){
   key.intensity=1.5*(.35+.65*lightLevel);floor.material.color.setScalar(.5+.5*lightLevel);
 
   // Pad: the ring carries the rarity colour. While a roll spins up it climbs through the tiers.
-  if(rolling&&!shipMesh.visible&&!still){
+  if(lockOn)tint.lerp(lockColor,still?1:ease(9));
+  else if(rolling&&!shipMesh.visible&&!still){
    const step=clock*1.6,a=CYCLE[Math.floor(step)%CYCLE.length],b=CYCLE[(Math.floor(step)+1)%CYCLE.length];
    tint.set(a).lerp(scratch.set(b),step%1);
   }else tint.lerp(debrief?debrief.color:tintTarget,still?1:ease(4));
@@ -514,6 +562,45 @@ function build(renderer,canvas){
   padDash.rotation.z=clock*.22;
   padLight.color.copy(tint);padLight.intensity=60+burst*90;
   cone.material.opacity=shipMesh.visible?.085+burst*.1:rolling?.2:.05;
+  // The lock: the ring beats faster and brighter while it holds the result's colour.
+  if(lockOn&&!still){const beat=.5+.5*Math.sin(clock*17);padRing.material.opacity=Math.min(1,.8+.2*beat);padRing.scale.setScalar(1+.035*beat);padLight.intensity=90+60*beat;}
+
+  // The gate, the hologram and the arrival.
+  gateLevel+=((rolling&&!still?1:0)-gateLevel)*(still?1:ease(rolling?3.2:6));
+  const warming=fxWarm>0;if(warming)fxWarm--;
+  gate.visible=warming||gateLevel>.01;
+  if(gate.visible){
+   gate.scale.setScalar(.55+.45*gateLevel);gateMaterial.opacity=warming?0:gateLevel*.85;gateMaterial.color.copy(tint).lerp(WHITE,.25);
+   const spin=clock*(1.4+2.6*gateLevel);
+   gateRings[0].rotation.z=spin;gateRings[1].rotation.set(Math.PI/2+.5+Math.sin(clock*.7)*.25,.9+spin*.6,0);gateRings[2].rotation.set(Math.PI/2+1+Math.cos(clock*.9)*.3,1.8-spin*.8,0);
+  }
+  holoMesh.visible=holoOn&&rolling&&!still&&!shipMesh.visible;
+  if(holoMesh.visible){holoMaterial.color.copy(holoColor);holoMaterial.opacity=.5+.14*Math.sin(clock*38)+.1*Math.sin(clock*7.3);}
+  const sparkSpan=1+rollTier*.16,sparkK=sinceReveal/sparkSpan;
+  sparks.visible=warming||(!still&&sparkCount>0&&sparkK<1);
+  if(sparks.visible&&!warming){
+   for(let i=0;i<sparkCount;i++){
+    const j=i*3;sparkVel[j+1]-=3.2*dt;
+    for(let a=0;a<3;a++){sparkVel[j+a]*=1-1.5*dt;sparkPos[j+a]+=sparkVel[j+a]*dt;}
+   }
+   sparkGeo.attributes.position.needsUpdate=true;
+   sparks.material.color.copy(tint).lerp(WHITE,.35);sparks.material.opacity=(1-sparkK)*(1-sparkK);
+  }
+  shocks.forEach((s,i)=>{
+   const k=(sinceReveal-i*.28)/(.7+rollTier*.08),on=!still&&rollTier>0&&k>0&&k<1&&(i===0||rollTier>=4);
+   s.visible=warming||on;
+   if(on){s.scale.setScalar(.5+k*(1.3+rollTier*.3));s.material.color.copy(tint);s.material.opacity=(1-k)*(1-k)*.9;}
+  });
+  const beam=!still&&rollTier>=4?Math.max(0,1-sinceReveal/(1.5+.5*(rollTier-4)))*Math.min(1,sinceReveal/.12):0;
+  pillar.visible=warming||beam>0;
+  if(beam>0){pillar.material.color.copy(tint);pillar.material.opacity=beam*(rollTier>4?.5:.34);pillar.rotation.y=Math.atan2(camera.position.x,camera.position.z);pillar.scale.x=.7+.3*beam;}
+  // A capped lift of the exposure on the arrival: under a quarter of a second, never a white frame.
+  const flash=still||!rollTier?0:Math.exp(-(((sinceReveal-.08)/.1)**2));
+  renderer.toneMappingExposure=1.12+flash*(.1+.05*rollTier);
+  // One hull's mesh a frame goes to the GPU from the queue the catalogue fills (prepare).
+  const queued=warmQueue.shift();
+  warmShip.visible=warmHolo.visible=!!queued;
+  if(queued)warmShip.geometry=warmHolo.geometry=queued;
 
   // Ship: a slow presentation turn, the player's drag on top, a breath of hover.
   const launch=launchAt?Math.min(1,(clock-launchAt)/1.05):0,go=launch*launch;
@@ -531,14 +618,14 @@ function build(renderer,canvas){
   shadow.material.opacity=shipMesh.visible?.78*ease3*(1-go):0;
   const r=records.get(mounted),bw=r?r.body[0]:SPAN;
   engines.forEach((e,i)=>{
-   e.visible=shipMesh.visible&&!wreck;
+   e.visible=warming||shipMesh.visible&&!wreck;
    const flick=still?1:.86+.14*Math.sin(clock*41+i*2.1),power=(.55+go*5)*ease3;
    e.userData.plume.scale.set(bw*.13*flick,bw*.42*power*flick,1);
    e.userData.glow.scale.setScalar(bw*.2*flick*(1+go));
    scratch.copy(tint).lerp(WHITE,.45);e.userData.plume.material.color.copy(scratch);e.userData.glow.material.color.copy(scratch);
   });
   navLights.forEach((l,i)=>{
-   l.visible=shipMesh.visible&&launch<.5&&!wreck;
+   l.visible=warming||shipMesh.visible&&launch<.5&&!wreck;
    const beat=still?.7:i<2?(Math.sin(clock*2.1+i*Math.PI)>.2?1:.25):(clock%1.6<.09?1:.12);
    l.scale.setScalar(bw*.05*(.6+.6*beat));l.material.opacity=beat;
   });
@@ -575,9 +662,10 @@ function build(renderer,canvas){
    arms[1].rotation.z=.12+wave*2.3;arms[1].rotation.x=-wave*.3+Math.sin(clock*9)*.1*wave;
   }
   renderer.render(scene,camera);
-  dirty=false;
+  dirty=warmQueue.length>0||fxWarm>0;
   if(launch>=1&&launchAt){launchAt=0;wanted=mounted='';shipMesh.visible=false;}
-  if(!still)loop=requestAnimationFrame(frameStep);
+  // With motion reduced a frame is drawn on demand; the warm-up frames above are asked for here.
+  if(!still||dirty)loop=requestAnimationFrame(frameStep);
  }
  const WHITE=new THREE.Color(0xffffff),CYCLE=[RARITY.red,RARITY.green,RARITY.blue,RARITY.orange,RARITY.purple];
  function wake(){dirty=true;if(!loop&&visible())loop=requestAnimationFrame(frameStep);}
@@ -618,10 +706,41 @@ function build(renderer,canvas){
    }
    last=0;wake();
   },
-  rollBegin(){rolling=true;lightTarget=.38;wake();},
-  rollEnd(){rolling=false;lightTarget=1;wake();},
-  stats(){const i=renderer.info;return {calls:i.render.calls,triangles:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,ratio,width:cssW,height:cssH,quality,shed};}
+  rollBegin(){rolling=true;lockOn=holoOn=false;revealTier=0;lightTarget=.38;wake();},
+  rollEnd(){rolling=lockOn=holoOn=false;lightTarget=1;wake();},
+  // The hull under the reel's mark, as a hologram over the pad. Shown only once that hull is built.
+  rollShow(source,color){
+   const r=records.get(path(source));
+   holoOn=!!r?.ready;
+   if(holoOn){holoMesh.geometry=r.geometry;holoMaterial.map=r.texture;holoMesh.scale.set(r.width,r.height,r.body[0]*.11);holoColor.set(RARITY[color]??NEUTRAL);}
+  },
+  // The reel has landed: the pad's ring stops climbing and holds the result's colour.
+  rollLock(color){lockOn=true;lockColor.set(RARITY[color]??NEUTRAL);wake();},
+  // The hull is on the pad (setShip): light, sparks and the camera's push, scaled by the tier (1 to 5).
+  rollReveal(level){
+   rolling=lockOn=holoOn=false;lightTarget=1;
+   revealTier=Math.max(1,Math.min(5,Math.round(level)||1));revealAt=clock;
+   if(mounted===wanted&&shipMesh.visible){arrivedAt=clock;arriveLong=true;}
+   sparkCount=[40,64,96,136,SPARKS][revealTier-1];
+   for(let i=0;i<sparkCount;i++){
+    const a=rand()*Math.PI*2,up=rand()*1.6-.5,speed=(2.6+rand()*4.4)*(1+revealTier*.16),j=i*3;
+    sparkPos[j]=Math.cos(a)*1.4;sparkPos[j+1]=HOVER+up*.6;sparkPos[j+2]=Math.sin(a)*1.4;
+    sparkVel[j]=Math.cos(a)*speed;sparkVel[j+1]=(up+.6)*speed*.55;sparkVel[j+2]=Math.sin(a)*speed;
+   }
+   wake();
+  },
+  // Every hull the hangar can show, built and uploaded one at a time while the hub idles.
+  prepare(sources){
+   const list=[...new Set((sources||[]).filter(Boolean))];
+   let i=0;
+   const next=()=>{if(i>=list.length)return;record(list[i++]);setTimeout(next,90);};
+   setTimeout(next,400);
+  },
+  stats(){const i=renderer.info;return {calls:i.render.calls,triangles:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,programs:i.programs?.length??0,ratio,width:cssW,height:cssH,quality,shed,built:[...records.values()].filter(r=>r.ready).length,warming:warmQueue.length};}
  };
+ // Nothing in the bay is culled: the scene is small, and an object that first entered the view when
+ // the camera moved for a roll or a step would get its buffers made on that frame.
+ scene.traverse(node=>{node.frustumCulled=false;});
  setStage(1);
  applyTier();
  wake();

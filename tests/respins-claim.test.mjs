@@ -44,7 +44,9 @@ test('paid respin equips the saved hull and recovers a lost reply below 50 SP wi
  assert.equal(actions[0].requestId,actions[1].requestId);
  assert.equal(receipts.size,1);
  assert.equal(balance,39);
- assert.equal(element('strong').textContent,'Hull 02');
+ // The nameplate of the roll names the hull that was saved.
+ const shown=[...nodes.values()].map(n=>n.textContent);
+ assert.ok(shown.some(t=>/^Hull 02 · /.test(t)),'nameplate part line');
  assert.equal(element('ownedShipCount').textContent,'(2/3)');
  assert.equal(module.getSelectedShip().shipNum,2);
  assert.equal(element('startButton').disabled,false);

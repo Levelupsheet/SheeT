@@ -40,6 +40,12 @@ with sync_playwright() as pw:
     focus('#step-confirm');press(0)
     page.locator('#step-title:has-text("Roll your first ship")').wait_for()
     focus('#step-confirm');press(0)
+    # The roll ends on its nameplate; the pad keeps the ship from there.
+    page.locator('dialog.hull-reel .reveal-actions .ak-btn--primary').wait_for(timeout=20000)
+    page.locator('dialog.hull-reel.unsealed').wait_for(timeout=20000)
+    page.screenshot(path=out/'pad-roll.jpg',quality=86)
+    focus('dialog.hull-reel .reveal-actions .ak-btn--primary');press(0)
+    page.locator('dialog.hull-reel').wait_for(state='detached')
     page.locator('#startButton:visible').wait_for()
     focus('#startButton');press(0)
     # The first launch shows the three-card briefing once; Skip goes straight to the flight.

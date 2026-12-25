@@ -3,20 +3,24 @@
 // and is what a browser without WebGL shows.
 import {hubStage} from './hub-scene.js';
 import {bindStage} from './ship-reveal.js';
-import {hubFacts} from './shipSelector.js';
+import {hubFacts,catalogue} from './shipSelector.js';
 
 // The roll's reveal draws its hull on the same pad, so the revealed ship is the one that stays.
 bindStage(hubStage);
 
 const bay=document.getElementById('holo-bay'),slot=document.getElementById('slot');
 if(hubStage.active&&bay&&slot){
- let reel=null,watch=null;
+ let reel=null,watch=null,revealed=false,held=null;
+ // Every hull in the catalogue is built and uploaded while the hub idles, so a roll's hologram
+ // and its arrival create nothing.
+ hubStage.prepare(catalogue().map(ship=>ship.image));
  const follow=()=>{
   if(document.body.matches('.playing,.planet-active'))return;
-  const next=document.querySelector('.hull-reel');
+  const next=document.querySelector('dialog.hull-reel');
   if(next!==reel){
-   watch?.disconnect();watch=null;reel=next;
+   watch?.disconnect();watch=null;reel=next;revealed=false;
    if(reel){
+    held=null;
     // The pad is empty and the bay lights are down while the roll spins up.
     hubStage.rollBegin();
     watch=new MutationObserver(follow);watch.observe(reel,{attributes:true,attributeFilter:['data-source']});
@@ -25,7 +29,14 @@ if(hubStage.active&&bay&&slot){
   if(reel){
    frame();
    if(reel.dataset.source){
-    hubStage.setShip(reel.dataset.source,reel.dataset.paint);hubStage.rollEnd();
+    hubStage.setShip(reel.dataset.source,reel.dataset.paint);
+    if(!revealed){
+     revealed=true;hubStage.rollReveal(Number(reel.dataset.tier)||1);
+     // The revealed hull stays on the pad when the roll closes, until the hangar's own record
+     // names it (a replacement is read back from the server first): the ship is never swapped
+     // out and back, and never arrives twice.
+     held={source:reel.dataset.source,paint:reel.dataset.paint,until:performance.now()+6000};
+    }
     // Once the hull is on the pad the flat picture of it is not drawn as well.
     const ready=()=>{
      if(!reel?.isConnected)return;
@@ -38,6 +49,10 @@ if(hubStage.active&&bay&&slot){
   }
   frame();
   const facts=hubFacts();
+  if(held){
+   if(facts.ship?.image===held.source||performance.now()>held.until)held=null;
+   else{hubStage.setShip(held.source,held.paint);setTimeout(follow,300);return;}
+  }
   hubStage.setShip(facts.ship?.image||null,facts.ship?.color);
   hubStage.setStage(facts.stage);
   if((facts.ship?.image||'')!==watched)watchHull(facts.ship?.image||'',0);

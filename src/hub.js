@@ -13,6 +13,7 @@ import {pledgeTo} from './faction.js';
 import {records,settings,onSettings,touchPrimary} from './settings.js';
 import {bindDebrief} from './debrief.js';
 import './field-guide.js';
+import './universe-return.js';
 
 const $=id=>document.getElementById(id);
 const hub=$('startScreen');
@@ -304,6 +305,41 @@ if(briefing&&launch){
  $('briefing-next').addEventListener('click',()=>{if(at<cards.length-1){at++;draw();}else go();});
  $('briefing-skip').addEventListener('click',go);
 }
+
+// ── Keys (J-4). Tab walks the hub in reading order as it always did; the arrows go to the nearest
+// control in that direction on the screen, so the left dock, the bay and the right dock are one
+// step apart on a desktop. On the ship itself left and right turn it (hangar3d.js), so the arrows
+// pass over it sideways; Tab, or up and down, reach it.
+const CONTROLS='button,a[href],select,input,[role="button"]';
+export function nearest(from,boxes,key){
+ const cx=from.left+from.width/2,cy=from.top+from.height/2,side=key==='ArrowLeft'||key==='ArrowRight',sign=key==='ArrowLeft'||key==='ArrowUp'?-1:1;
+ let best=-1,score=Infinity;
+ boxes.forEach((b,i)=>{
+  const dx=b.left+b.width/2-cx,dy=b.top+b.height/2-cy,along=(side?dx:dy)*sign,across=Math.abs(side?dy:dx);
+  // Ahead means ahead: past this control's own edge, and more ahead than aside by a wide margin.
+  const edge=side?(sign>0?b.left-from.left:from.left+from.width-b.left-b.width):(sign>0?b.top-from.top:from.top+from.height-b.top-b.height);
+  if(along<=1||edge<=0)return;
+  const overlap=side?Math.min(b.top+b.height,from.top+from.height)-Math.max(b.top,from.top):Math.min(b.left+b.width,from.left+from.width)-Math.max(b.left,from.left);
+  const cost=along+across*(overlap>0?.35:2.2);
+  if(cost<score){score=cost;best=i;}
+ });
+ return best;
+}
+document.addEventListener('keydown',e=>{
+ if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key)||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+ if(!hub?.getClientRects().length||hub.inert||document.querySelector('dialog[open]')||document.body.classList.contains('playing'))return;
+ const at=document.activeElement,side=e.key==='ArrowLeft'||e.key==='ArrowRight';
+ if(at&&(/^(SELECT|TEXTAREA)$/.test(at.tagName)||at.tagName==='INPUT'&&!/^(button|checkbox|radio)$/.test(at.type)))return;
+ const list=[$('universe-return'),...hub.querySelectorAll(CONTROLS)].filter(el=>el&&!el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible'&&!(side&&el.id==='slot'));
+ if(!list.length||at?.id==='slot'&&side)return;
+ e.preventDefault();
+ const here=list.includes(at)||at?.id==='slot'?at:null;
+ // Nothing held yet: the arrows start at the thing to do.
+ const start=()=>list.find(el=>el.matches('.hub-launch,#step-confirm,.hub-roll'))||list[0];
+ const i=here?nearest(here.getBoundingClientRect(),list.map(el=>el.getBoundingClientRect()),e.key):-1;
+ const to=here?list[i]:start();
+ if(to){to.focus({preventScroll:true,focusVisible:true});to.scrollIntoView?.({block:'nearest',inline:'nearest'});}
+});
 
 document.addEventListener('abyss:hub',paint);
 paint();

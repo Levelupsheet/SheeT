@@ -16,11 +16,20 @@ function calm(){
  return !root.contains('ak-allow-motion')&&!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+export const RETURN_MS=300;
+let returning=0;
 export function endDebrief(){
  const s=live;live=null;
  if(!s)return;
  s.stop();
  try{deps.stage?.setDebrief?.(null);}catch{}
+ // Back in the hub from a report (A-5): the hub's interface arrives in 300 ms over the bay the
+ // report was already showing. hub.css draws it; with motion reduced it does nothing.
+ const hub=document.getElementById?.('startScreen');
+ if(hub?.classList){
+  hub.classList.add('hub-returning');clearTimeout(returning);
+  returning=setTimeout(()=>hub.classList.remove('hub-returning'),RETURN_MS+40);
+ }
 }
 
 export function stageDebrief(host,card,{tone='neutral',member=false,wreck=false}={}){
@@ -64,7 +73,9 @@ export function stageDebrief(host,card,{tone='neutral',member=false,wreck=false}
   // What a repair costs is the hangar's figure, shown only once it is known.
   const wear=card.querySelector('[data-row="repair"] .debrief-row__note');
   if(wear&&after.damage>0&&Number.isFinite(after.cost))wear.textContent='A repair costs '+fmt(after.cost)+' ◆ in the hangar.';
-  if(rest||still){setXp(ratio(after));return;}
+  // Skipped or still: the bar is simply where it ends. The level is still marked, because the
+  // music reads that mark for its level-up stinger (music-flight.js) whichever way the beats went.
+  if(rest||still){if(up)xpRow.classList.add('is-levelup');setXp(ratio(after));return;}
   if(xpDrawn)return;
   xpDrawn=true;
   setXp(up?ratio(before):Math.min(ratio(before),ratio(after)));

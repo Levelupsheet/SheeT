@@ -1,4 +1,4 @@
-import {revealHull,cardImage} from './ship-reveal.js';
+import {revealHull,cardImage,prepareReveal} from './ship-reveal.js';
 import {prepareSoundEffects} from './audio.js';
 import {askPilot} from './pilot-dialog.js';
 import {encounterAt,RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
@@ -381,6 +381,12 @@ for (let shipNum = 1; shipNum <= 3; shipNum++) {
   });
 }
 
+// One entry per hull (the list above repeats each by its weight, for the offline guest's draw).
+export const catalogue=()=>[1,2,3].flatMap(shipNum=>rarities.map(r=>findShip({shipNum,color:r.color})));
+// Every hull's picture is loaded and decoded when the hangar opens: a roll never shows a hull
+// whose picture has not arrived.
+try{if(typeof Image==='function')void prepareReveal(catalogue());}catch{}
+
 function getRandomShip() {
   const next=ships[Math.floor(Math.random()*ships.length)];
   if(!guestShip||key(guestShip)!==key(next))return next;
@@ -423,6 +429,10 @@ function guestHangar(data={}){
  queueAccess(false,false);
  const rescue=document.getElementById('salvage-hull');if(rescue)rescue.hidden=true;
  guest=true;signedIn=false;rewardFlights=false;rerollsEnabled=false;hideFaction();
+ // Q-8: a guest picks a side for its colours only, on this device (hub.js). The hub offers that
+ // only when the server's guest profile names the two sides; standings and XP are not for guests.
+ {const board=data.guestPilot?data.factions:null;
+  factionBoard=Array.isArray(board?.factions)&&board.factions.length===2&&board.factions.every(f=>typeof f?.id==='string'&&typeof f.name==='string')?board:null;factionMine=null;}
  {const pick=document.getElementById('choose-ship');if(pick)pick.hidden=true;}
  claimedShip=selectedShip=guestShip=null;
  setStartingImage();result.textContent='';
@@ -461,6 +471,7 @@ async function rollGuest(){
   if(guestData.rolls>=3||saving)return;
  }
  saving=true;
+ let next='keep';
  spinButton.disabled=true;spinButton.textContent='Rolling…';
  startButton.disabled=true;startButton.style.display='none';
  try{
@@ -471,12 +482,18 @@ async function rollGuest(){
    localPilot=guestData={rolls:guestData.rolls+1,ship:{shipNum,color}};
    try{localStorage.setItem(guestSlot,JSON.stringify(localPilot));}catch{}
   }
-  await revealHull(findShip(guestData.ship),'Guest roll',rollPool(FREE_ROLL)).catch(()=>{});
+  // What the pilot can do next: keep the ship, or spend another of the rolls on a new one.
+  const left=Math.max(0,3-guestData.rolls);
+  next=await revealHull(findShip(guestData.ship),'Guest roll',rollPool(FREE_ROLL),{
+   note:left?left+' guest '+(left===1?'roll':'rolls')+' left. Rolling again replaces this ship.':'All three guest rolls are used. This is your ship.',
+   actions:[{id:'keep',label:'Keep ship'},...(left?[{id:'again',label:'Roll again · '+left+' left'}]:[])]}).catch(()=>'keep');
   if(guest&&!signedIn)showGuest(findShip(guestData.ship));
  }catch(e){
   await loadProfile();
   if(guest)accountStatus.textContent=e.message||'Check the saved roll before trying again.';
  }finally{saving=false;}
+ // Rolling again asks first (it replaces the ship in hand), exactly as the hangar's own button does.
+ if(next==='again'&&guest&&!signedIn)void rollGuest();
 }
 function showGuest(ship){
  guestShip=ship;
@@ -508,9 +525,12 @@ async function spinSlotMachine() {
 
   let rolled;
   try{rolled=findShip((await shipAction('roll')).pendingShip);if(!rolled)throw Error('Roll unavailable');}catch(e){accountStatus.textContent=e.message;spinButton.disabled=false;spinButton.style.opacity=1;return;}
-  await revealHull(rolled,'First ship',rollPool(FREE_ROLL)).catch(()=>{});
+  const next=await revealHull(rolled,'First ship',rollPool(FREE_ROLL),{
+   note:'Your first hull. Confirm it to add it to your hangar.',actions:[{id:'use',label:'Use this ship'}]}).catch(()=>'');
   determineResult(rolled);
   spinButton.disabled=true;spinButton.style.opacity=1;
+  // The nameplate's button is the confirmation: the same request the hangar's own button sends.
+  if(next==='use')claimButton.click();
 }
 
 function setBalance(balance){
@@ -525,6 +545,7 @@ async function respinShip(){
  }
  if(saving)return;
  respinRequest??=crypto.randomUUID();
+ let openFleet=false;
  saving=true;spinButton.disabled=true;startButton.disabled=true;
  spinButton.textContent='Unlocking…';
  // The hulls this roll can land on: everything not owned, less the one being given up.
@@ -546,8 +567,10 @@ async function respinShip(){
   document.getElementById('sheet-points-value').textContent='Checking SP…';
   setBalance(data.pointsBalance);
   rollReason='';
-  await revealHull(saved,'Boosted roll',reelPool).catch(()=>{});
+  const next=await revealHull(saved,'Boosted roll',reelPool,{
+   note:'Added to your hangar and equipped.',actions:[{id:'keep',label:'Keep ship'},{id:'fleet',label:'Open hangar'}]}).catch(()=>'keep');
   if(pointsBalance===null)await loadProfile();
+  openFleet=next==='fleet';
   if(claimedShip===saved&&rewardFlights)accountStatus.textContent=saved.rarity+' hull #'+saved.shipNum+' equipped';
  }catch(e){
   setBalance(e.data?.pointsBalance);
@@ -563,6 +586,7 @@ async function respinShip(){
    e.message||'Boosted roll pending. Try again shortly.';
   if(e.status===503||!e.status)retryRollSoon();
  }finally{saving=false;if(claimedShip)lockConfirmed();}
+ if(openFleet)manageShip();
 }
 function chooseRemoval(){
  return new Promise(resolve=>{
@@ -574,7 +598,7 @@ function chooseRemoval(){
   ownedShips.forEach((s,i)=>{
    const h=progress.get(key(s));
    const detail=h?' · Lv '+h.level+(h.disabled?' · Disabled':h.saved?' · Stage '+h.stage:''):'';
-   select.append(new Option('#'+s.shipNum+' · '+s.rarity+detail,String(i)));
+   select.append(new Option(hullName(s)+' · '+s.rarity+detail,String(i)));
   });
   const warning=document.createElement('p');warning.className='ak-field__note';
   warning.setAttribute('aria-live','polite');warning.hidden=true;
@@ -744,14 +768,15 @@ export function displayUserClaims(claims) {
     button.addEventListener('click',async()=>{
       if(saving)return;
       if(h?.destroyed){
-        if(!await askPilot('Roll a free replacement?','Retire destroyed hull #'+ship.shipNum+' and roll a new hull. '+(h.saved&&h.stage>1?'Continue at Stage '+h.stage+' or start over at Stage 1. ':'')+'Hull level and gear start fresh. '+odds(),'Replace for free')||saving)return;
+        if(!await askPilot('Roll a free replacement?','Retire the destroyed '+hullName(ship)+' and roll a new hull. '+(h.saved&&h.stage>1?'Continue at Stage '+h.stage+' or start over at Stage 1. ':'')+'Hull level and gear start fresh. '+odds(),'Replace for free')||saving)return;
         if(fleet.open)fleet.close();
         saving=true;startButton.disabled=true;
         let message='';
         const reelPool=rollPool(FREE_ROLL,ownedShips);
         try{
           const receipt=await shipAction('salvageHull',{shipNum:ship.shipNum,color:ship.color});
-          await revealHull(findShip(receipt.ship),'Free replacement',reelPool).catch(()=>{});
+          await revealHull(findShip(receipt.ship),'Free replacement',reelPool,{
+           note:'Replacement hull. It starts at level 1 with no gear.',actions:[{id:'keep',label:'Continue'}]}).catch(()=>{});
           if(receipt.pendingRoll==='replaces')message='Free hull ready. Your boosted roll takes this berth when it finishes.';
         }catch(e){message=e.message||'Reload to check your replacement.';}
         finally{

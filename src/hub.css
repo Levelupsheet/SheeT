@@ -226,6 +226,72 @@ dialog.hub-sheet::backdrop{background:var(--ak-scrim);-webkit-backdrop-filter:bl
  #universe-return span:last-child{position:static;width:auto;height:auto;clip-path:none;font-size:var(--ak-text-sm)}
  .hub-top{padding-left:12.5rem}
 }
+/* ── Desktop (J-4): a wide window with a mouse. The bay is the scene and the ship is large in
+   its middle; the ship's dock stands at its left and the launch dock at its right. The panel's
+   box is dropped and each dock draws its own. Everything is laid out inside a width of 2.3 times
+   the window's height, so 21:9 and 32:9 add bay at the sides and move nothing apart. ── */
+.hub-dock{display:contents}
+@media (min-width:1180px) and (min-height:620px) and (min-aspect-ratio:5/4) and (hover:hover) and (pointer:fine){
+ body{--hub-side:max(var(--ak-space-6),calc((100vw - 100dvh * 2.3) / 2))}
+ .hub{
+  grid-template-columns:minmax(19rem,23rem) minmax(0,1fr) minmax(19rem,23rem);grid-template-rows:auto minmax(0,1fr);gap:var(--ak-space-4) var(--ak-space-6);
+  padding-left:max(var(--hub-side),var(--ak-safe-left));padding-right:max(var(--hub-side),var(--ak-safe-right))}
+ body.hub-3d .hub{background:linear-gradient(180deg,rgba(5,7,12,.72) 0,rgba(5,7,12,0) 110px,rgba(5,7,12,0) 70%,rgba(5,7,12,.5) 100%)}
+ .hub-top{grid-column:1/-1}
+ .hub-stage{grid-row:2;grid-column:2}
+ .hub-panel{display:contents}
+ .hub-panel::before,.hub-panel::after{content:none}
+ .hub-dock{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:var(--ak-space-4);grid-row:2;align-self:end;min-width:0;padding:var(--ak-space-5);color:var(--ak-ink)}
+ .hub-dock::before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid var(--ak-hairline);border-radius:0 var(--ak-radius-md) var(--ak-radius-md) var(--ak-radius-md);background:var(--ak-glass);
+  -webkit-backdrop-filter:blur(var(--ak-blur));backdrop-filter:blur(var(--ak-blur));clip-path:polygon(var(--ak-cut) 0,100% 0,100% 100%,0 100%,0 var(--ak-cut))}
+ .hub-dock::after{content:"";position:absolute;left:0;top:0;width:var(--ak-cut);height:var(--ak-cut);z-index:-1;pointer-events:none;
+  background:linear-gradient(135deg,transparent calc(50% - 1px),var(--ak-accent) calc(50% - 1px),var(--ak-accent) calc(50% + 1px),transparent calc(50% + 1px))}
+ .hub-dock--ship{grid-column:1}
+ .hub-dock--go{grid-column:3}
+ .hub[data-step] .hub-dock{display:none}
+ .hub[inert] .hub-dock{opacity:0;transition:opacity var(--ak-dur-panel) var(--ak-ease-in)}
+ body.revealing-hull .hub[inert] .hub-dock{transition:none}
+ /* The ship's dock: the nameplate at reading size, then the crew as a list. */
+ .hub-plate{gap:var(--ak-space-3)}
+ .hub-plate__head{flex-wrap:wrap;gap:var(--ak-space-1) var(--ak-space-4)}
+ .hub-plate__name{font-size:var(--ak-text-2xl);line-height:1.05}
+ .hub-plate__sub{font-size:var(--ak-text-sm)}
+ .hub-plate__stats{gap:var(--ak-space-3)}
+ .hub-plate__stats .ak-readout{grid-template-columns:4rem minmax(0,1fr) 4.2rem;min-height:18px}
+ .hub-chips{flex-direction:column}
+ .hub-chips>.hub-chip{flex:none;min-height:var(--ak-touch-lg);padding:var(--ak-space-3) var(--ak-space-4)}
+ .hub-chips>.hub-chip>i{width:30px;height:30px}
+ .hub-chips>.hub-chip>i svg{width:26px;height:26px}
+ .hub-chip__text b{font-size:var(--ak-text-md)}
+ /* A chip opens something: the pointer is told so. */
+ .hub-chips>.hub-chip::after{content:"";flex:none;margin-left:auto;width:8px;height:8px;border:solid var(--ak-dim);border-width:2px 2px 0 0;transform:rotate(45deg);transition:transform var(--ak-dur-feedback) var(--ak-ease-out),border-color var(--ak-dur-feedback) linear}
+ .hub-chips>.hub-chip:hover::after,.hub-chips>.hub-chip:focus-visible::after{border-color:var(--ak-ink);transform:translateX(3px) rotate(45deg)}
+ /* The launch dock. */
+ .hub-actions{gap:var(--ak-space-3)}
+ .hub-launch{min-height:calc(var(--ak-touch-lg) + var(--ak-space-3));font-size:var(--ak-text-xl)}
+ .hub-service{flex:1 1 40%;min-height:var(--ak-touch-lg)}
+ .hub-note{text-align:left}
+ /* Hover and focus. The kit draws the focus ring; the hub adds what a pointer expects. */
+ .hub .ak-btn:not(:disabled),.hub-chip,#universe-return{cursor:pointer}
+ .hub .ak-btn:disabled{cursor:not-allowed}
+ .hub .ak-btn:not(.ak-btn--primary):not(:disabled):hover{border-color:var(--ak-ice)}
+ .hub-launch:not(:disabled):hover,.hub-launch:not(:disabled):focus-visible{box-shadow:0 0 0 1px var(--ak-night),0 0 26px color-mix(in srgb,var(--ak-accent) 55%,transparent)}
+ #slot{cursor:pointer}
+ #slot::after{content:attr(aria-label);position:absolute;left:50%;bottom:var(--ak-space-5);transform:translate(-50%,6px);padding:var(--ak-space-2) var(--ak-space-4);border:1px solid var(--ak-hairline-strong);border-radius:var(--ak-radius-pill);
+  background:var(--ak-glass-strong);color:var(--ak-ink);font:var(--ak-weight-bold) var(--ak-text-label)/1.2 var(--ak-font-ui);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;white-space:nowrap;opacity:0;pointer-events:none;
+  transition:opacity var(--ak-dur-feedback) linear,transform var(--ak-dur-feedback) var(--ak-ease-out)}
+ #slot:hover::after,#slot:focus-visible::after{opacity:1;transform:translate(-50%,0)}
+ .hub[data-ship="none"] #slot::after,.hub[data-ship="pending"] #slot::after{content:none}
+ #slot:focus-visible{outline-offset:-6px}
+ /* The two icon buttons say what they are under a pointer or the keyboard. */
+ .hub-top .ak-btn--icon::after{content:attr(aria-label);position:absolute;right:0;top:calc(100% + var(--ak-space-3));z-index:5;padding:var(--ak-space-2) var(--ak-space-3);border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-sm);background:var(--ak-solid);
+  color:var(--ak-ink);font:var(--ak-weight-medium) var(--ak-text-xs)/1.2 var(--ak-font-ui);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--ak-dur-feedback) linear}
+ .hub-top .ak-btn--icon:hover::after,.hub-top .ak-btn--icon:focus-visible::after{opacity:1}
+ #universe-return{left:max(var(--hub-side),var(--ak-safe-left));top:max(var(--ak-space-5),var(--ak-safe-top));width:auto;padding:0 var(--ak-space-4);transition:border-color var(--ak-dur-feedback) linear,background-color var(--ak-dur-feedback) linear}
+ #universe-return:hover{border-color:var(--ak-ice);background:var(--ak-glass-strong)}
+ /* First flight keeps its two columns inside the same width. */
+ .hub-step{grid-column:1/-1}
+}
 /* Short screens: the ship keeps its room. */
 @media (max-height:720px){
  .hub-plate__sub{display:none}
@@ -249,3 +315,165 @@ dialog.hub-sheet::backdrop{background:var(--ak-scrim);-webkit-backdrop-filter:bl
  #quick-repair.nudge{animation:none}
  .hub[inert] .hub-panel,.hub[inert] .hub-top{transition:none}
 }
+
+/* ── Guide diagrams (src/guide-diagrams.js): drawn shapes, moved by these rules. The resting
+   state of every shape is a frame that reads by itself; the animation only adds the motion. ── */
+.guide-figure{display:grid;gap:var(--ak-space-2);margin:0;min-width:0}
+.guide-figure figcaption{font-size:var(--ak-text-xs);line-height:1.4;color:var(--ak-dim)}
+.guide-diagram{display:block;width:100%;max-width:30rem;height:auto;justify-self:center;border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:radial-gradient(ellipse at 50% 110%,color-mix(in srgb,var(--ak-accent) 16%,transparent),transparent 70%),var(--ak-night);overflow:hidden}
+.guide-diagram *{transform-box:fill-box;transform-origin:50% 50%}
+.gd-label{font:var(--ak-weight-bold) 9.5px/1 var(--ak-font-ui);letter-spacing:.08em;text-transform:uppercase;fill:var(--ak-subtle)}
+.gd-end{text-anchor:end}.gd-mid{text-anchor:middle}
+.gd-key{font:var(--ak-weight-bold) 11px/1 var(--ak-font-display);fill:var(--ak-ink);text-anchor:middle}
+.gd-stars{fill:var(--ak-dim)}
+.gd-ship{fill:var(--ak-ink);stroke:var(--ak-accent);stroke-width:1.2;stroke-linejoin:round}
+.gd-rival{fill:var(--ak-dim);stroke:var(--ak-hostile);stroke-width:1.2;stroke-linejoin:round}
+.gd-foe{fill:color-mix(in srgb,var(--ak-hostile) 24%,transparent);stroke:var(--ak-hostile);stroke-width:1.5}
+.gd-foe-line,.gd-pilot-face{fill:none;stroke-width:2;stroke-linecap:round}
+.gd-foe-line{stroke:var(--ak-hostile)}.gd-pilot-face{stroke:var(--ak-accent)}
+.gd-pilot{fill:var(--ak-ink);stroke:var(--ak-accent);stroke-width:2}
+.gd-shard{fill:var(--ak-rarity-rare);stroke:var(--ak-ink);stroke-width:.6}
+.gd-bolt,.gd-bolt-red{fill:none;stroke-width:2.4;stroke-linecap:round}
+.gd-bolt{stroke:var(--ak-accent)}.gd-bolt-red{stroke:var(--ak-danger)}
+.gd-touch{fill:none;stroke:var(--ak-subtle);stroke-width:1.4;stroke-dasharray:3 3}
+.gd-ring{fill:none;stroke:var(--ak-hairline-strong);stroke-width:1;stroke-dasharray:2 5}
+.gd-warnarea{fill:var(--ak-telegraph);stroke:var(--ak-telegraph);stroke-width:1;fill-opacity:.4}
+.gd-bar rect{fill:var(--ak-well-strong);stroke:var(--ak-hairline-strong);stroke-width:1}
+.gd-bar .gd-ult{stroke:var(--ak-amber)}
+.gd-bar .gd-ult-fill{fill:var(--ak-amber);fill-opacity:.55;stroke:none;transform-origin:0 50%}
+.gd-track{fill:color-mix(in srgb,var(--ak-navy) 70%,transparent);stroke:var(--ak-hairline-strong);stroke-width:1.2}
+.gd-lane{fill:none;stroke:var(--ak-hairline);stroke-width:1;stroke-dasharray:6 8}
+.gd-strip{fill:color-mix(in srgb,var(--ak-amber) 30%,transparent);stroke:var(--ak-amber);stroke-width:1}
+.gd-gap{fill:#000;stroke:var(--ak-danger);stroke-width:1.2}
+.gd-draft{fill:color-mix(in srgb,var(--ak-cyan) 30%,transparent);stroke:var(--ak-cyan);stroke-width:.8;stroke-dasharray:3 3;transform-origin:50% 0}
+.gd-flame{fill:var(--ak-amber)}
+.gd-meter rect{fill:var(--ak-well-strong);stroke:var(--ak-hairline-strong);stroke-width:1}
+.gd-meter .gd-meter-fill{fill:var(--ak-rarity-rare);stroke:none}
+.gd-meter--flow .gd-meter-fill{fill:var(--ak-cyan)}
+.gd-meter--hull .gd-meter-fill{fill:var(--ak-danger)}
+.gd-split{fill:none;stroke:var(--ak-hairline);stroke-width:1;stroke-dasharray:3 5}
+.gd-beam{fill:color-mix(in srgb,var(--ak-accent) 26%,transparent);stroke:none}
+.gd-hold{fill:none;stroke:var(--ak-accent);stroke-width:2.4;stroke-dasharray:95;transform:rotate(-90deg)}
+.gd-tick{fill:none;stroke:var(--ak-success);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+/* Resting frames. */
+.gd-fl-b2{transform:translateY(-24px)}.gd-fl-b3{transform:translateY(-48px)}
+.gd-fl-shard{transform:translateY(22px)}
+.gd-gr-warn{opacity:.75}.gd-gr-pilot{transform:translate(-6px,44px)}.gd-bar .gd-gr-dodge{fill:color-mix(in srgb,var(--ak-accent) 55%,transparent)}
+.gd-gr-ult{transform:scaleX(.7)}
+.gd-rc-rival{transform:translate(150px,62px)}.gd-rc-ship{transform:translate(170px,104px)}
+.gd-rc-flow{transform-origin:50% 100%;transform:scaleY(.7)}
+.gd-ex-gate{transform-origin:0 50%}.gd-ex-s1,.gd-ex-s2{opacity:0}.gd-ex-beam{opacity:.8}
+.gd-ex-half1{transform:translate(233px,94px) rotate(-24deg)}.gd-ex-half2{transform:translate(247px,94px) rotate(24deg)}
+.gd-ex-red{opacity:0}
+.gd-ex-l1{transform:translate(-26px,-22px)}.gd-ex-l2{transform:translate(28px,-14px)}.gd-ex-l3{transform:translate(6px,-36px)}
+.gd-ex-hull{transform-origin:0 50%;transform:scaleX(.04)}
+dialog[open] .gd-fl-ship{animation:gd-fl-ship 5s var(--ak-ease-in-out) infinite}
+dialog[open] :is(.gd-fl-b1,.gd-fl-b2,.gd-fl-b3){animation:gd-fl-bolt .9s linear infinite}
+dialog[open] .gd-fl-b2{animation-delay:-.3s}
+dialog[open] .gd-fl-b3{animation-delay:-.6s}
+dialog[open] .gd-fl-hit{animation:gd-fl-hit 5s linear infinite}
+dialog[open] .gd-fl-shard{animation:gd-fl-shard 5s linear infinite}
+dialog[open] .gd-fl-red{animation:gd-fl-red 2.5s linear infinite}
+dialog[open] .gd-gr-warn{animation:gd-gr-warn 6s linear infinite}
+dialog[open] .gd-gr-pilot{animation:gd-gr-pilot 6s var(--ak-ease-in-out) infinite}
+dialog[open] .gd-gr-shot{animation:gd-gr-shot .6s linear infinite}
+dialog[open] .gd-gr-dodge{animation:gd-gr-dodge 6s linear infinite}
+dialog[open] .gd-gr-ult{animation:gd-gr-ult 6s linear infinite}
+dialog[open] .gd-gr-foe{animation:gd-gr-foe 6s var(--ak-ease-in-out) infinite}
+dialog[open] .gd-rc-rival{animation:gd-rc-rival 6s linear infinite}
+dialog[open] .gd-rc-ship{animation:gd-rc-ship 6s linear infinite}
+dialog[open] .gd-rc-flame{animation:gd-rc-flame 6s linear infinite}
+dialog[open] .gd-rc-flow{animation:gd-rc-flow 6s linear infinite}
+dialog[open] .gd-rc-strip{animation:gd-rc-strip 1.2s linear infinite alternate}
+dialog[open] .gd-rc-rival .gd-draft{animation:gd-rc-draft 6s linear infinite}
+dialog[open] .gd-ex-gate{animation:gd-ex-gate 6s linear infinite}
+dialog[open] .gd-ex-s1{animation:gd-ex-s1 6s linear infinite}
+dialog[open] .gd-ex-s2{animation:gd-ex-s2 6s linear infinite}
+dialog[open] .gd-ex-hold{animation:gd-ex-hold 6s linear infinite}
+dialog[open] .gd-ex-beam{animation:gd-ex-beam 6s linear infinite}
+dialog[open] .gd-ex-ship{animation:gd-ex-ship 6s var(--ak-ease-in) infinite}
+dialog[open] .gd-ex-tick{animation:gd-ex-tick 6s linear infinite}
+dialog[open] .gd-ex-red{animation:gd-ex-red 6s linear infinite}
+dialog[open] .gd-ex-half1{animation:gd-ex-half1 6s var(--ak-ease-out) infinite}
+dialog[open] .gd-ex-half2{animation:gd-ex-half2 6s var(--ak-ease-out) infinite}
+dialog[open] .gd-ex-l1{animation:gd-ex-l1 6s var(--ak-ease-out) infinite}
+dialog[open] .gd-ex-l2{animation:gd-ex-l2 6s var(--ak-ease-out) infinite}
+dialog[open] .gd-ex-l3{animation:gd-ex-l3 6s var(--ak-ease-out) infinite}
+dialog[open] .gd-ex-hull{animation:gd-ex-hull 6s linear infinite}
+/* Motion reduced, by the device or in Settings (hub.js applyMotion): the resting frames. */
+@media (prefers-reduced-motion:reduce){html:not(.ak-allow-motion) .guide-diagram *{animation:none!important}}
+html.ak-reduce-motion .guide-diagram *{animation:none!important}
+@keyframes gd-fl-ship{0%,100%{transform:translateX(0)}25%{transform:translateX(-52px)}50%{transform:translateX(0)}75%{transform:translateX(68px)}}
+@keyframes gd-fl-bolt{from{transform:translateY(0);opacity:1}to{transform:translateY(-66px);opacity:.2}}
+@keyframes gd-fl-hit{0%,46%{opacity:1;transform:scale(1)}50%{opacity:1;transform:scale(1.5)}54%,86%{opacity:0;transform:scale(.4)}92%,100%{opacity:1;transform:scale(1)}}
+@keyframes gd-fl-shard{0%,50%{opacity:0;transform:translateY(0)}54%{opacity:1;transform:translateY(0)}92%{opacity:1;transform:translateY(62px)}96%,100%{opacity:0;transform:translateY(66px)}}
+@keyframes gd-fl-red{from{transform:translateY(0)}to{transform:translateY(100px)}}
+@keyframes gd-gr-warn{0%,28%{opacity:0}30%{opacity:.25}52%{opacity:.8}56%{opacity:1}62%,100%{opacity:0}}
+@keyframes gd-gr-pilot{0%,42%{transform:translate(0,0)}50%,70%{transform:translate(-6px,44px)}84%,100%{transform:translate(0,0)}}
+@keyframes gd-gr-shot{from{transform:translateX(0);opacity:1}to{transform:translateX(34px);opacity:.2}}
+@keyframes gd-gr-dodge{0%,42%{fill:var(--ak-well-strong)}44%,56%{fill:var(--ak-accent)}70%,100%{fill:var(--ak-well-strong)}}
+@keyframes gd-gr-ult{0%{transform:scaleX(0);fill-opacity:.55}88%{transform:scaleX(1);fill-opacity:.55}92%{transform:scaleX(1);fill-opacity:1}100%{transform:scaleX(1);fill-opacity:.55}}
+@keyframes gd-gr-foe{0%,30%{transform:translateX(0)}54%{transform:translateX(5px)}58%{transform:translateX(-12px)}70%,100%{transform:translateX(0)}}
+@keyframes gd-rc-rival{0%{transform:translate(150px,104px) scale(1)}42%{transform:translate(150px,84px) scale(1)}52%{transform:translate(150px,74px) scale(1.25)}62%{transform:translate(150px,62px) scale(1)}100%{transform:translate(150px,40px) scale(1)}}
+@keyframes gd-rc-ship{0%{transform:translate(150px,140px) scale(1);opacity:1}30%{transform:translate(150px,118px) scale(1)}40%{transform:translate(152px,98px) scale(1)}52%{transform:translate(160px,78px) scale(1.45)}62%{transform:translate(168px,60px) scale(1)}90%{transform:translate(170px,22px) scale(1);opacity:1}96%,100%{transform:translate(170px,14px) scale(1);opacity:0}}
+@keyframes gd-rc-flame{0%,30%{opacity:0}34%,70%{opacity:1}76%,100%{opacity:0}}
+@keyframes gd-rc-flow{0%{transform:scaleY(.05)}85%,100%{transform:scaleY(1)}}
+@keyframes gd-rc-strip{from{fill-opacity:.5}to{fill-opacity:1}}
+@keyframes gd-rc-draft{0%,40%{opacity:1}50%,100%{opacity:0}}
+@keyframes gd-ex-gate{0%{transform:scaleX(.1)}30%,100%{transform:scaleX(1)}}
+@keyframes gd-ex-s1{0%{opacity:1;transform:translate(0,0)}24%{opacity:1;transform:translate(36px,32px)}28%,100%{opacity:0;transform:translate(40px,36px)}}
+@keyframes gd-ex-s2{0%,6%{opacity:1;transform:translate(0,0)}28%{opacity:1;transform:translate(-38px,20px)}32%,100%{opacity:0;transform:translate(-42px,24px)}}
+@keyframes gd-ex-hold{0%,32%{stroke-dashoffset:95}56%,70%{stroke-dashoffset:0;opacity:1}76%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes gd-ex-beam{0%,54%{opacity:0}60%,80%{opacity:1}92%,100%{opacity:0}}
+@keyframes gd-ex-ship{0%,60%{transform:translate(80px,98px);opacity:1}80%{transform:translate(80px,34px) scaleY(1.6);opacity:0}100%{transform:translate(80px,34px);opacity:0}}
+@keyframes gd-ex-tick{0%,80%{opacity:0}84%,96%{opacity:1}100%{opacity:0}}
+@keyframes gd-ex-red{0%{opacity:1;transform:translateY(0)}28%{opacity:1;transform:translateY(34px)}30%,100%{opacity:0;transform:translateY(36px)}}
+@keyframes gd-ex-half1{0%,30%{transform:translate(240px,92px) rotate(0);opacity:1}70%{transform:translate(222px,104px) rotate(-70deg);opacity:.5}86%,100%{transform:translate(220px,106px) rotate(-80deg);opacity:0}}
+@keyframes gd-ex-half2{0%,30%{transform:translate(240px,92px) rotate(0);opacity:1}70%{transform:translate(258px,104px) rotate(70deg);opacity:.5}86%,100%{transform:translate(260px,106px) rotate(80deg);opacity:0}}
+@keyframes gd-ex-l1{0%,30%{transform:translate(0,0);opacity:0}34%{opacity:1}74%{transform:translate(-38px,-30px);opacity:.7}86%,100%{transform:translate(-42px,-34px);opacity:0}}
+@keyframes gd-ex-l2{0%,30%{transform:translate(0,0);opacity:0}34%{opacity:1}74%{transform:translate(40px,-20px);opacity:.7}86%,100%{transform:translate(44px,-22px);opacity:0}}
+@keyframes gd-ex-l3{0%,30%{transform:translate(0,0);opacity:0}34%{opacity:1}74%{transform:translate(8px,-48px);opacity:.7}86%,100%{transform:translate(8px,-52px);opacity:0}}
+@keyframes gd-ex-hull{0%,29%{transform:scaleX(.5)}32%,100%{transform:scaleX(.04)}}
+/* Guide pages: a kit's moves as a list. */
+.guide-kit{display:grid;gap:var(--ak-space-3);padding:var(--ak-space-4);border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);min-width:0}
+.guide-kit__head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--ak-space-1) var(--ak-space-4)}
+.guide-kit__head>i{grid-row:1/3;display:block;width:36px;height:36px;border-radius:50%;background:conic-gradient(var(--a) 0 40%,var(--b) 40% 75%,var(--c) 75%)}
+.guide-kit__head b{font-family:var(--ak-font-display);font-size:var(--ak-text-lg);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-display);color:var(--ak-ink);line-height:1.15}
+.guide-kit__head span{font-size:var(--ak-text-sm);line-height:1.4;color:var(--ak-subtle)}
+.guide-moves{display:grid;gap:var(--ak-space-3);margin:0;padding:0;list-style:none}
+.guide-moves li{display:grid;grid-template-columns:5.6rem minmax(0,1fr);gap:var(--ak-space-1) var(--ak-space-3);align-items:baseline}
+.guide-moves small{font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-dim)}
+.guide-moves li:last-child small{color:var(--ak-amber)}
+.guide-moves b{font-size:var(--ak-text-sm);font-weight:var(--ak-weight-bold);color:var(--ak-ink);line-height:1.3}
+.guide-moves p{grid-column:2;margin:0;font-size:var(--ak-text-sm);line-height:1.45;color:var(--ak-subtle)}
+.guide-kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:var(--ak-space-3)}
+.guide-tip{display:flex;align-items:flex-start;gap:var(--ak-space-3);padding:var(--ak-space-3) var(--ak-space-4);border-left:3px solid var(--ak-accent);border-radius:var(--ak-radius-sm);background:var(--ak-well);font-size:var(--ak-text-sm);line-height:1.45;color:var(--ak-ink)}
+.guide-tip b{flex:none;font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-label);text-transform:uppercase;color:var(--ak-accent);line-height:1.7}
+
+/* ── Coming and going (A-5) ── */
+/* Back from a report: the interface settles in over the bay in 300 ms. */
+.hub.hub-returning>:is(.hub-top,.hub-panel),.hub.hub-returning .hub-dock{animation:hub-return 300ms var(--ak-ease-out) both}
+@keyframes hub-return{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* Return to Universe (src/universe-return.js): the pull in reverse. The bay falls away from the
+   camera and the view closes to a point, in 400 ms. Transform and opacity only. */
+.abyss-leave{position:fixed;inset:0;z-index:2000;overflow:hidden;background:rgba(5,7,12,0);animation:abyss-leave-dim 400ms var(--ak-ease-in) both}
+.abyss-leave::before{content:"";position:absolute;left:50%;top:50%;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;box-shadow:0 0 0 100vmax var(--ak-night),inset 0 0 12vmax 2vmax var(--ak-night);will-change:transform;animation:abyss-leave-iris 400ms var(--ak-ease-in) both}
+.abyss-leave::after{content:"";position:absolute;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;border-radius:50%;opacity:0;will-change:transform,opacity;
+ background:repeating-conic-gradient(from 0deg,transparent 0 5deg,color-mix(in srgb,var(--ak-ice) 34%,transparent) 5.4deg 5.8deg,transparent 6.2deg 11deg);
+ -webkit-mask:radial-gradient(circle,transparent 0 14%,#000 40%,transparent 70%);mask:radial-gradient(circle,transparent 0 14%,#000 40%,transparent 70%);animation:abyss-leave-streak 400ms var(--ak-ease-in) both}
+body.leaving-abyss :is(#hubCanvas,.hub,#flightReport,#levelBackdrop){transition:transform 400ms var(--ak-ease-in),opacity 400ms var(--ak-ease-in);transform:scale(.74);opacity:.5}
+body.leaving-abyss #universe-return{opacity:0;transition:opacity 120ms linear}
+@keyframes abyss-leave-iris{from{transform:scale(1.5)}to{transform:scale(0)}}
+@keyframes abyss-leave-streak{0%{opacity:0;transform:scale(1.3)}40%{opacity:1}100%{opacity:0;transform:scale(.3)}}
+@keyframes abyss-leave-dim{from{background:rgba(5,7,12,0)}to{background:rgba(5,7,12,.6)}}
+.abyss-leave--calm{animation:abyss-leave-fade 250ms linear both;background:var(--ak-night)}
+.abyss-leave--calm::before,.abyss-leave--calm::after{content:none}
+@keyframes abyss-leave-fade{from{opacity:0}to{opacity:1}}
+html.ak-reduce-motion body.leaving-abyss :is(#hubCanvas,.hub,#flightReport,#levelBackdrop){transition:none;transform:none;opacity:1}
+html.ak-reduce-motion .hub.hub-returning>*,html.ak-reduce-motion .hub.hub-returning .hub-dock{animation:none}
+@media (prefers-reduced-motion:reduce){
+ html:not(.ak-allow-motion) body.leaving-abyss :is(#hubCanvas,.hub,#flightReport,#levelBackdrop){transition:none;transform:none;opacity:1}
+ html:not(.ak-allow-motion) .hub.hub-returning>*,html:not(.ak-allow-motion) .hub.hub-returning .hub-dock{animation:none}
+}
+/* A short card in a row of taller ones keeps its words under its title. */
+.guide-card{grid-template-rows:auto 1fr}
