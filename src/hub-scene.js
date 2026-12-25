@@ -8,11 +8,13 @@ import {loadShipImage} from './ship-image.js';
 
 const noop=()=>{};
 const INERT={active:false,shown:()=>false,failed:()=>false,showcase:noop,spin:noop,launch:noop,setShip:noop,setFrame:noop,
- setView:noop,setFaction:noop,setPilot:noop,setStage:noop,setQuality:noop,setCalm:noop,rollBegin:noop,rollEnd:noop,stats:()=>null};
+ setView:noop,setFaction:noop,setPilot:noop,setStage:noop,setQuality:noop,setCalm:noop,setDebrief:noop,rollBegin:noop,rollEnd:noop,stats:()=>null};
 // Rarity colours are the UI kit's (tokens.css --ak-rarity-*), keyed by the catalogue's paint.
 const RARITY={red:0xe8edf2,green:0x5fe08a,blue:0x6ab4ff,orange:0xc08fff,purple:0xffc94a};
 const FACTION={concord:0x2fd4b4,dominion:0xf078cf};
 const NEUTRAL=0x5fe3f2;
+// The debrief lights the pad in the outcome's colour (tokens.css --ak-success, --ak-hostile, --ak-warning).
+const OUTCOME={win:0x8cf07a,loss:0xff6170,neutral:0xffb982};
 // Planet outside the bay door, by sector of the saved stage: [day, night side, atmosphere].
 const PLANETS=[[0x3d7fd6,0x0a1430,0x7fd0ff],[0xc98a4b,0x1c0f0a,0xffc48a],[0x5fb7a6,0x071a1c,0x9dffe6],[0xa0524a,0x1a0808,0xff9a7a],[0x8f7fd8,0x0d0a24,0xc9b8ff]];
 const SPAN=8,LENGTH=12.5,TILT=1.08,HOVER=3.25;
@@ -296,8 +298,11 @@ function build(renderer,canvas){
  function record(source){
   const id=path(source);
   let r=records.get(id);
-  if(r||!id)return r||{ready:false,failed:true};
-  r={ready:false,failed:false,geometry:null,texture:null,width:1,height:1,body:[SPAN,SPAN],engine:{x:.17,y:-.5}};
+  // A picture that failed to load (a dropped request, a slow first decode) is asked for again,
+  // twice at most: before this, one failure left the pad empty until the page was reloaded.
+  const again=!!r?.failed&&r.tries<3&&performance.now()-r.failedAt>1500;
+  if(!again&&(r||!id))return r||{ready:false,failed:true};
+  r={ready:false,failed:false,tries:(r?.tries||0)+1,failedAt:0,geometry:null,texture:null,width:1,height:1,body:[SPAN,SPAN],engine:{x:.17,y:-.5}};
   records.set(id,r);
   loadShipImage(new Image(),source,9000).then(image=>{
    const top=Math.min(1024,renderer.capabilities.maxTextureSize),k=Math.min(1,top/Math.max(image.naturalWidth,image.naturalHeight));
@@ -322,7 +327,7 @@ function build(renderer,canvas){
    Object.assign(r,{ready:true,geometry:g,texture:t,width:aspect*s,height:s,body:[bw*aspect*s,bh*s],engine:data.engine});
    if(wanted===id)mount();
    wake();
-  }).catch(()=>{r.failed=true;});
+  }).catch(()=>{r.failed=true;r.failedAt=performance.now();});
   return r;
  }
  let wanted='',mounted='',shipColor='',arrivedAt=-1e9,arriveLong=false,rolling=false;
@@ -404,13 +409,15 @@ function build(renderer,canvas){
   balanced:{cap:1.5,pixels:1900000,dust:.55,layers:2},saver:{cap:1,pixels:800000,dust:.25,layers:0}};
  let quality='auto',shed=0;
  const tier=()=>TIERS[quality]||TIERS.auto;
- function applyTier(){
-  const t=tier(),layers=Math.max(0,t.layers-shed);
+ // lean: the debrief drops a transparent layer and half the dust while its counters run.
+ let lean=false;
+ function applyLayers(){
+  const t=tier(),layers=Math.max(0,t.layers-shed-(lean?1:0));
   shafts.forEach((s,i)=>{s.visible=i<layers;});
   cone.visible=layers>0;steam.visible=layers>1;halos.visible=layers>0;
-  dustGeo.setDrawRange(0,Math.round(DUST*t.dust*(shed?.5:1)));
-  cssW=0;resize();
+  dustGeo.setDrawRange(0,Math.round(DUST*t.dust*(shed||lean?.5:1)));
  }
+ function applyTier(){applyLayers();cssW=0;resize();}
  function resize(){
   const w=window.innerWidth,h=window.innerHeight;
   const t=tier(),next=Math.max(1,Math.min(window.devicePixelRatio||1,t.cap,Math.sqrt(t.pixels/Math.max(1,w*h))))*(shed>1?.8:1);
@@ -443,7 +450,11 @@ function build(renderer,canvas){
   planetUniforms.day.value.set(p[0]);planetUniforms.night.value.set(p[1]);planetUniforms.air.value.set(p[2]);wake();
  }
 
- const visible=()=>!document.hidden&&!document.body.matches('.playing,.planet-active,.spectating')&&!!document.getElementById('startScreen')?.getClientRects().length;
+ // The debrief (the flight report) is laid over the same bay, so the scene keeps running under it.
+ let debrief=null;
+ const report=document.getElementById('flightReport');
+ const visible=()=>!document.hidden&&!document.body.matches('.playing,.planet-active,.spectating')&&
+  (!!document.getElementById('startScreen')?.getClientRects().length||!!debrief&&!!report?.getClientRects().length);
  let samples=0,slow=0,warm=0;
  function frameStep(now){
   loop=0;
@@ -487,7 +498,7 @@ function build(renderer,canvas){
   if(rolling&&!shipMesh.visible&&!still){
    const step=clock*1.6,a=CYCLE[Math.floor(step)%CYCLE.length],b=CYCLE[(Math.floor(step)+1)%CYCLE.length];
    tint.set(a).lerp(scratch.set(b),step%1);
-  }else tint.lerp(tintTarget,still?1:ease(4));
+  }else tint.lerp(debrief?debrief.color:tintTarget,still?1:ease(4));
   const sinceArrival=clock-arrivedAt,arrival=still?1:Math.min(1,sinceArrival/(arriveLong?1.1:.45));
   const burst=still?0:Math.exp(-(((sinceArrival-(arriveLong?.55:.2))/.22)**2));
   padRing.material.color.copy(tint);padDash.material.color.copy(tint);padGlow.material.color.copy(tint);cone.material.color.copy(tint);
@@ -500,27 +511,28 @@ function build(renderer,canvas){
 
   // Ship: a slow presentation turn, the player's drag on top, a breath of hover.
   const launch=launchAt?Math.min(1,(clock-launchAt)/1.05):0,go=launch*launch;
-  const turn=still?0:Math.sin(clock*.33)*.34;
+  const wreck=!!debrief?.wreck,turn=still||wreck?0:Math.sin(clock*.33)*.34;
   yaw+=(yawTarget-yaw)*(still?1:ease(7));
   yawNode.rotation.y=(yaw+turn)*(1-go);
   tiltNode.rotation.x=-Math.PI/2+TILT*(1-go)+.08*go+(still?0:Math.sin(clock*.8)*.03*(1-go));
-  tiltNode.rotation.z=still?0:Math.sin(clock*.52)*.035*(1-go);
+  tiltNode.rotation.z=wreck?.16:still?0:Math.sin(clock*.52)*.035*(1-go);
   const ease3=1-Math.pow(1-arrival,3);
-  rig.position.set(0,HOVER+(still?0:Math.sin(clock*1.3)*.09)+(1-ease3)*1.6+go*2.2,-go*go*150);
+  rig.position.set(0,HOVER-(wreck?.9:0)+(still||wreck?0:Math.sin(clock*1.3)*.09)+(1-ease3)*1.6+go*2.2,-go*go*150);
   rig.scale.setScalar(.72+.28*ease3);
   shipMesh.visible=shipMesh.visible&&launch<1;
-  shipMaterial.emissive.copy(tint).multiplyScalar((1-ease3)*1.4+burst*.5);
+  shipMaterial.emissive.copy(tint).multiplyScalar((1-ease3)*1.4+burst*.5+(wreck?.05:0));
+  shipMaterial.color.setScalar(wreck?.3:1);
   shadow.material.opacity=shipMesh.visible?.78*ease3*(1-go):0;
   const r=records.get(mounted),bw=r?r.body[0]:SPAN;
   engines.forEach((e,i)=>{
-   e.visible=shipMesh.visible;
+   e.visible=shipMesh.visible&&!wreck;
    const flick=still?1:.86+.14*Math.sin(clock*41+i*2.1),power=(.55+go*5)*ease3;
    e.userData.plume.scale.set(bw*.13*flick,bw*.42*power*flick,1);
    e.userData.glow.scale.setScalar(bw*.2*flick*(1+go));
    scratch.copy(tint).lerp(WHITE,.45);e.userData.plume.material.color.copy(scratch);e.userData.glow.material.color.copy(scratch);
   });
   navLights.forEach((l,i)=>{
-   l.visible=shipMesh.visible&&launch<.5;
+   l.visible=shipMesh.visible&&launch<.5&&!wreck;
    const beat=still?.7:i<2?(Math.sin(clock*2.1+i*Math.PI)>.2?1:.25):(clock%1.6<.09?1:.12);
    l.scale.setScalar(bw*.05*(.6+.6*beat));l.material.opacity=beat;
   });
@@ -567,6 +579,7 @@ function build(renderer,canvas){
  new MutationObserver(wake).observe(document.body,{attributes:true,attributeFilter:['class']});
  const hangar=document.getElementById('startScreen');
  if(hangar)new MutationObserver(wake).observe(hangar,{attributes:true,attributeFilter:['style','hidden']});
+ if(report)new MutationObserver(wake).observe(report,{attributes:true,attributeFilter:['hidden']});
  document.addEventListener('visibilitychange',()=>{last=0;wake();});
  addEventListener('resize',wake);addEventListener('orientationchange',wake);addEventListener('pageshow',wake);
  reducedQuery.addEventListener?.('change',wake);
@@ -586,6 +599,19 @@ function build(renderer,canvas){
   setView(next){view=next==='pilot'||next==='faction'?next:'hub';fit();wake();},
   setQuality(mode){quality=TIERS[mode]?mode:'auto';shed=0;samples=slow=warm=0;applyTier();wake();},
   setCalm(value){calmOverride=value===true?true:value===false?false:null;last=0;wake();},
+  // The flight report borrows the bay: the pad takes the outcome's colour, a lost hull sits dark
+  // on it, and the ship that flew arrives again. null hands the bay back to the hub.
+  setDebrief(next){
+   const was=!!debrief;
+   debrief=next?{color:new THREE.Color(OUTCOME[next.tone]??OUTCOME.neutral),wreck:!!next.wreck}:null;
+   lean=!!next?.lean;applyLayers();
+   if(debrief&&!was){
+    // A launch that never finished playing must not fly the ship off this screen.
+    launchAt=0;
+    if(wanted&&records.get(wanted)?.ready){if(mounted===wanted){shipMesh.visible=true;arrivedAt=clock;arriveLong=true;}else mount();}
+   }
+   last=0;wake();
+  },
   rollBegin(){rolling=true;lightTarget=.38;wake();},
   rollEnd(){rolling=false;lightTarget=1;wake();},
   stats(){const i=renderer.info;return {calls:i.render.calls,triangles:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries,ratio,width:cssW,height:cssH,quality,shed};}

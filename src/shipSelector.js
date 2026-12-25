@@ -1,9 +1,10 @@
-import {revealHull} from './ship-reveal.js';
+import {revealHull,cardImage} from './ship-reveal.js';
 import {prepareSoundEffects} from './audio.js';
 import {askPilot} from './pilot-dialog.js';
 import {encounterAt,RULES_VERSION,PERKS,MODULES,buildStats,stageAt,BOSSES} from './abyss-simulation.js';
 import {shipLoadout} from './abyss-loadout.js';
 import {paintFaction,hideFaction} from './faction.js';
+import {hullName} from './ship-names.js';
 export let selectedShip = null;
 export let claimedShip = null;
 
@@ -453,6 +454,12 @@ function paintRolls(){
 }
 async function rollGuest(){
  if(guestData.rolls>=3||saving)return;
+ // Rolling again replaces the ship in hand, so it asks first.
+ if(guestShip){
+  const left=3-guestData.rolls;
+  if(!await askPilot('Replace '+hullName(guestShip)+'?','A new roll replaces this ship: you keep the new one, whatever it is. This uses 1 of your '+left+' remaining '+(left===1?'roll':'rolls')+'.','Roll again'))return;
+  if(guestData.rolls>=3||saving)return;
+ }
  saving=true;
  spinButton.disabled=true;spinButton.textContent='Rolling…';
  startButton.disabled=true;startButton.style.display='none';
@@ -559,20 +566,20 @@ async function respinShip(){
 }
 function chooseRemoval(){
  return new Promise(resolve=>{
-  const dialog=document.createElement('dialog');dialog.className='ship-replace-dialog';
-  const heading=document.createElement('h2');heading.textContent='Hangar full · 3 / 3';
-  const desc=document.createElement('p');desc.textContent='Choose a ship to permanently replace. The new hull starts at level 1. '+odds();
-  const select=document.createElement('select');select.append(new Option('Select ship to remove',''));
+  const dialog=document.createElement('dialog');dialog.className='hub-sheet ak-root ship-replace';
+  const heading=document.createElement('h2');heading.className='ak-panel__title';heading.textContent='Hangar full · 3 / 3';
+  const desc=document.createElement('p');desc.className='ak-body ak-body--sm';desc.textContent='Choose a ship to permanently replace. The new hull starts at level 1. '+odds();
+  const select=document.createElement('select');select.className='ak-select';select.append(new Option('Select ship to remove',''));
   select.setAttribute('aria-label','Hull to replace');
   ownedShips.forEach((s,i)=>{
    const h=progress.get(key(s));
    const detail=h?' · Lv '+h.level+(h.disabled?' · Disabled':h.saved?' · Stage '+h.stage:''):'';
    select.append(new Option('#'+s.shipNum+' · '+s.rarity+detail,String(i)));
   });
-  const warning=document.createElement('p');
+  const warning=document.createElement('p');warning.className='ak-field__note';
   warning.setAttribute('aria-live','polite');warning.hidden=true;
-  const confirm=document.createElement('button');confirm.textContent='Remove and roll · 50 SP';confirm.disabled=true;
-  const cancel=document.createElement('button');cancel.textContent='Cancel';
+  const confirm=document.createElement('button');confirm.className='ak-btn ak-btn--primary';confirm.textContent='Remove and roll · 50 SP';confirm.disabled=true;
+  const cancel=document.createElement('button');cancel.className='ak-btn ak-btn--quiet';cancel.textContent='Cancel';
   let picked=null;select.onchange=()=>{
    confirm.disabled=warning.hidden=select.value==='';
    if(warning.hidden)return;
@@ -583,7 +590,10 @@ function chooseRemoval(){
   };
   confirm.onclick=()=>{const s=ownedShips[Number(select.value)];picked={shipNum:s.shipNum,color:s.color};dialog.close();};
   cancel.onclick=()=>dialog.close();dialog.onclose=()=>{dialog.remove();resolve(picked);};
-  dialog.append(heading,desc,select,warning,confirm,cancel);document.body.append(dialog);dialog.showModal();
+  const head=document.createElement('header'),body=document.createElement('div'),foot=document.createElement('footer');
+  head.className='hub-sheet__head';body.className='hub-sheet__body sheet-stack';foot.className='hub-sheet__foot hub-brief__foot';
+  head.append(heading);body.append(desc,select,warning);foot.append(cancel,confirm);
+  dialog.append(head,body,foot);document.body.append(dialog);dialog.showModal();
  });
 }
 function setStartingImage() {
@@ -721,6 +731,8 @@ export function displayUserClaims(claims) {
   for(const ship of owned){
     const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
     button.type='button';image.src=ship.image;image.alt='';
+    // The one JPEG hull has a white backdrop: the ship manager shows it cut out, as the roll does.
+    if(ship.image.endsWith('.jpg'))Promise.resolve().then(()=>cardImage(ship)).then(src=>{image.src=src;}).catch(()=>{});
     const h=progress.get(key(ship));
     label.textContent='#'+ship.shipNum+' · '+ship.rarity+(h?' · Lv '+h.level+(h.disabled?' · Disabled':''):'');
     if(h?.destroyed){
@@ -786,6 +798,8 @@ export function hubFacts(){
    armor:Math.max(0,maxArmor-damage),maxArmor,bestArmor:top.armor+level-1+best.armorBonus,
    ammo:base.ammo+25*(level-1),bestAmmo:top.ammo+25*(level-1),attack:stats.attack,bestAttack:best.attack});
   if(h)facts.state=h.destroyed?'wreck':h.disabled?'disabled':damage?'damaged':'ready';
+  // Hull XP and wear, for the flight report: the level's floor is the same sum the XP bar uses.
+  if(h&&Number.isFinite(h.xp)&&Number.isFinite(h.next))facts.hull={level,xp:h.xp,next:h.next,floor:125*level*(level-1),damage,cost:h.cost};
  }
  return facts;
 }

@@ -82,7 +82,7 @@ function standingsNote(board){
 function card(faction){
  const {board,mine}=state,row=standingFor(board,faction.id);
  const box=document.createElement('article');
- box.className='faction-card';box.dataset.faction=faction.id;
+ box.className='faction-card ak-scope-'+faction.id;box.dataset.faction=faction.id;
  if(mine?.id===faction.id)box.dataset.mine='true';
  const head=document.createElement('header');
  head.innerHTML='<i class="faction-crest">'+crest(faction.id,30)+'</i>';
@@ -103,7 +103,7 @@ function card(faction){
  }
  if(!mine){
   const pledge=document.createElement('button');
-  pledge.type='button';pledge.className='primary';pledge.textContent='Pledge to '+faction.name;
+  pledge.type='button';pledge.className='ak-btn ak-btn--primary ak-btn--block primary';pledge.textContent='Pledge to '+faction.name;
   pledge.disabled=!state.hasShip||state.busy();
   pledge.onclick=()=>join(faction);
   box.append(pledge);
@@ -126,7 +126,9 @@ function paintSheet(){
   war.hidden=!a||!b;
   // Even split until the first crystal lands; never show an empty side as zero width.
   const share=total?Math.min(94,Math.max(6,Math.round(100*a.total/total))):50;
-  war.innerHTML='<i style="width:'+share+'%"></i><span>The Concord '+(total?Math.round(100*(a?.total||0)/total):50)+'%</span><span>'+(total?100-Math.round(100*(a?.total||0)/total):50)+'% The Dominion</span>';
+  // The split is a custom property set through the CSSOM: no style attribute in markup.
+  war.innerHTML='<i></i><span>The Concord '+(total?Math.round(100*(a?.total||0)/total):50)+'%</span><span>'+(total?100-Math.round(100*(a?.total||0)/total):50)+'% The Dominion</span>';
+  war.style.setProperty('--share',share+'%');
  }
  $('faction-cards').replaceChildren(...board.factions.map(card));
  const top=$('faction-top'),pilots=Array.isArray(board.pilots)?board.pilots.filter(p=>typeof p?.pilot==='string'&&FACTION_LOOK[p.faction]&&Number.isSafeInteger(p.value)).slice(0,10):[];

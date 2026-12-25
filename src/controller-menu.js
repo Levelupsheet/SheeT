@@ -13,6 +13,9 @@ export function controllerMenus(){
   const panel=document.activeElement?.closest('dialog[open]')||document.querySelector('dialog[open]');
   if(panel)return panel;
   if(document.body.classList.contains('playing'))return null;
+  // The flight report is a menu too: its buttons take the pad.
+  const report=document.getElementById('flightReport');
+  if(report&&!report.hidden&&report.getClientRects().length)return report;
   const hangar=document.getElementById('startScreen');
   return hangar?.getClientRects().length?hangar:null;
  }
@@ -78,6 +81,7 @@ export function controllerMenus(){
  dialogs.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  const hangar=document.getElementById('startScreen');
  if(hangar)dialogs.observe(hangar,{attributes:true,attributeFilter:['style','hidden']});
+ {const report=document.getElementById('flightReport');if(report)dialogs.observe(report,{attributes:true,attributeFilter:['hidden']});}
  window.addEventListener('gamepadconnected',sync);
  window.addEventListener('gamepaddisconnected',suspend);
  window.addEventListener('pageshow',sync);

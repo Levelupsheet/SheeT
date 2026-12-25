@@ -9,9 +9,21 @@ function mockHangar(){
   const e={style:{},dataset:{},children:[],classList:{add(){},remove(){}},
    setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},addEventListener(type,fn){this['on'+type]=fn;},
    append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
-   showModal(){this.open=true;},close(){this.open=false;this.onclose?.();}};
+   showModal(){this.open=true;},close(value){this.open=false;this.returnValue=value;this.onclose?.();},remove(){}};
   nodes.set(id,e);return e;
  }
+ // The confirm sheet a re-roll opens: found by its open dialog, answered by its button's label.
+ element.answer=async label=>{
+  for(let i=0;i<20;i++){
+   await new Promise(resolve=>setImmediate(resolve));
+   const all=[...nodes.values()],sheet=all.find(e=>e.open&&typeof e.className==='string'&&e.className.includes('pilot-dialog'));
+   if(!sheet)continue;
+   const button=all.filter(e=>e.textContent===label).at(-1);
+   assert.ok(button,'the confirm offers "'+label+'"');
+   button.onclick();return sheet;
+  }
+  assert.fail('no confirm sheet opened');
+ };
  globalThis.document={body:element('body'),getElementById:element,querySelector:element,createElement:()=>element(Symbol())};
  return element;
 }
@@ -32,7 +44,16 @@ test('guest rolls and rerolls require no claims or account writes',async()=>{
  assert.equal(element('wing-mode').textContent,'Sign in for co-op');
  assert.equal(game.getSelectedShip(),null);
  for(let i=0;i<3;i++){
-  await roll.onclick();
+  if(i===1){
+   // A re-roll would discard the ship in hand, so it asks; Cancel keeps the ship and the roll.
+   const kept=game.getGuestShip(),asked=roll.onclick();
+   const sheet=await element.answer('Cancel');await asked;
+   assert.match(sheet['aria-label'],/^Replace (Lancet|Halberd|Aurora)-class Hull 0[123]\?$/);
+   assert.equal(game.getGuestShip(),kept);assert.match(roll.textContent,/2 left$/);
+  }
+  const rolling=roll.onclick();
+  if(i)await element.answer('Roll again');
+  await rolling;
   assert.ok(game.getGuestShip()?.image);
   assert.equal(game.getSelectedShip(),game.getGuestShip());
   assert.equal(game.claimedShip,null);

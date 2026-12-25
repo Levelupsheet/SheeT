@@ -40,7 +40,17 @@ if(hubStage.active&&bay&&slot){
   const facts=hubFacts();
   hubStage.setShip(facts.ship?.image||null,facts.ship?.color);
   hubStage.setStage(facts.stage);
+  if((facts.ship?.image||'')!==watched)watchHull(facts.ship?.image||'',0);
  };
+ // If the 3D hull cannot be built, the flat picture of the ship is shown in its place instead
+ // of an empty pad; the scene is asked again a few times in case the picture was only slow.
+ let hullWatch=0,watched='';
+ function watchHull(source,turn){
+  clearTimeout(hullWatch);watched=source;
+  if(!source||hubStage.shown(source)){slot.classList.remove('is-flat');return;}
+  if(hubStage.failed(source))slot.classList.add('is-flat');
+  if(turn<40)hullWatch=setTimeout(()=>{if(source===watched)watchHull(source,turn+1);},600);
+ }
  document.addEventListener('abyss:hub',follow);
  new MutationObserver(follow).observe(document.body,{childList:true,attributes:true,attributeFilter:['class']});
  // The ship is framed in whatever part of the screen is showing it: the hub's stage, the
@@ -48,7 +58,8 @@ if(hubStage.active&&bay&&slot){
  const view=document.getElementById('step-view');
  function frame(){
   const slotBox=reel?.querySelector('.reveal-slot');
-  const box=slotBox||(view&&view.offsetWidth?view:bay);
+  // Under the flight report the ship sits in the report's own open area (debrief.js frames it).
+  const box=slotBox||document.querySelector('#flightReport:not([hidden]) .debrief__stage')||(view&&view.offsetWidth?view:bay);
   const rect=box.getBoundingClientRect();
   if(rect.width>0&&rect.height>0)hubStage.setFrame(rect);
  }

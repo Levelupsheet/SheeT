@@ -46,10 +46,14 @@ body.revealing-hull .hub[inert] .hub-panel{transition:none}
 #universe-return:hover{border-color:var(--ak-hairline-strong)}
 #universe-return:focus-visible,.hub-chip:focus-visible,#slot:focus-visible,.hub-option:focus-visible{outline:2px solid var(--ak-ink);outline-offset:2px}
 body.playing #universe-return,body.planet-active #universe-return,body.revealing-hull #universe-return,body:has(#flightReport:not([hidden])) #universe-return{display:none!important}
-/* A line of news (a save, a failure) sits under the status row and never moves the layout. */
-#hangar-notice{position:absolute;z-index:4;left:50%;top:calc(var(--ak-edge-top) + var(--ak-touch) + var(--ak-space-3));transform:translateX(-50%);margin:0;max-width:calc(100% - var(--ak-space-6));
+/* A line of news (a save, a failure). It is out of the flow, so it never moves the layout, and
+   its box is the bay's own grid cell (row 2, column 1): it sits at the foot of the open bay, clear
+   of the status row, the "Damaged" chip at the top of the bay and the panel. */
+#hangar-notice{position:absolute;z-index:4;grid-row:2/3;grid-column:1/2;left:50%;bottom:var(--ak-space-3);transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - var(--ak-space-5));
  padding:var(--ak-space-3) var(--ak-space-4);border:1px solid var(--ak-hairline);border-left:3px solid var(--ak-accent);border-radius:var(--ak-radius-sm);background:var(--ak-glass-strong);
  color:var(--ak-ink);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-medium);line-height:1.3;text-align:left;pointer-events:none}
+/* In a first-flight step the open area is the step's view; hub.js measures it (placeNotice). */
+.hub[data-step] #hangar-notice{grid-row:auto;grid-column:auto;left:var(--notice-left,50%);top:var(--notice-top,auto);bottom:auto;max-width:var(--notice-max,calc(100% - var(--ak-space-5)))}
 @media (max-width:699px){
  .hub-mark__first,#build-tag{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  #ship-account-status{position:absolute;right:0;top:calc(100% + var(--ak-space-2));max-width:70vw;font-size:var(--ak-text-xs);color:var(--ak-subtle);pointer-events:none}
@@ -63,6 +67,8 @@ body.playing #universe-return,body.planet-active #universe-return,body.revealing
 #slot:active{cursor:grabbing}
 #slot img{display:block;width:auto!important;height:auto!important;max-width:min(64%,420px);max-height:78%;object-fit:contain;filter:drop-shadow(0 18px 22px rgba(0,0,0,.6));pointer-events:none}
 body.hub-3d #slot img{position:absolute;width:1px!important;height:1px!important;opacity:0}
+/* The 3D hull could not be built (its picture failed to load): the flat picture stands in. */
+body.hub-3d #slot.is-flat img{position:static;width:auto!important;height:auto!important;opacity:1}
 body:not(.hub-3d) .hub-stage::after{content:"";position:absolute;left:18%;right:18%;bottom:12%;height:9%;border-radius:50%;background:radial-gradient(ellipse,color-mix(in srgb,var(--hub-rarity,var(--ak-accent)) 45%,transparent),transparent 70%);pointer-events:none}
 #holo-chip{position:absolute;left:50%;top:var(--ak-space-6);transform:translateX(-50%);background:var(--ak-glass-strong);pointer-events:none}
 #holo-chip:empty{display:none}
@@ -214,7 +220,6 @@ dialog.hub-sheet::backdrop{background:var(--ak-scrim);-webkit-backdrop-filter:bl
  #universe-return{left:max(var(--ak-space-6),var(--ak-safe-left));top:max(var(--ak-space-5),var(--ak-safe-top));width:auto;padding:0 var(--ak-space-4)}
  #universe-return span:last-child{position:static;width:auto;height:auto;clip-path:none;font-size:var(--ak-text-sm)}
  .hub-top{padding-left:12.5rem}
- #hangar-notice{top:calc(max(var(--ak-space-5),var(--ak-safe-top)) + var(--ak-touch) + var(--ak-space-3))}
 }
 /* Short screens: the ship keeps its room. */
 @media (max-height:720px){
@@ -228,7 +233,12 @@ dialog.hub-sheet::backdrop{background:var(--ak-scrim);-webkit-backdrop-filter:bl
  .hub-top{grid-column:1/-1}
  .hub-stage{grid-row:2;grid-column:1}
  .hub-panel{grid-row:2;grid-column:2;overflow:auto;max-height:100%}
- .hub-step{grid-row:2}
+ /* A short landscape screen has no room to stack a step: the heading and the bay on the left,
+    the choices on the right, as on a wide screen. */
+ .hub-step{grid-row:2;grid-template-columns:minmax(0,1fr) minmax(18rem,26rem);grid-template-rows:auto minmax(0,1fr);gap:var(--ak-space-2) var(--ak-space-4)}
+ .hub-step__head{grid-column:1;padding:0}
+ .hub-step__view{grid-column:1;grid-row:2}
+ .hub-step__panel{grid-column:2;grid-row:1/3;width:100%;max-height:100%;overflow:auto}
 }
 @media (prefers-reduced-motion:reduce){
  #quick-repair.nudge{animation:none}

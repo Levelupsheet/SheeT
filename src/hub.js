@@ -2,7 +2,7 @@
 // first-launch briefing. Presentation only. Ships, rolls, pledges and launches are still
 // decided by the code that always decided them (shipSelector.js, faction.js, intro.js);
 // this file reads their state and presses their buttons.
-import {hubFacts} from './shipSelector.js';
+import {hubFacts,refreshAccount} from './shipSelector.js';
 import {hubStage} from './hub-scene.js';
 import {icon} from './ui-kit/icons.js';
 import {setValue,hydrate} from './ui-kit/kit.js';
@@ -11,6 +11,7 @@ import {LOADOUT,KIT_LINE,paintPilot,paintSwatch} from './loadout-row.js';
 import {hullClass,hullPart,RARITY_KIT} from './ship-names.js';
 import {pledgeTo} from './faction.js';
 import {records,settings,onSettings,touchPrimary} from './settings.js';
+import {bindDebrief} from './debrief.js';
 import './field-guide.js';
 
 const $=id=>document.getElementById(id);
@@ -81,6 +82,27 @@ function paint(){
 if(strip)new MutationObserver(paint).observe(strip,{attributes:true,attributeFilter:['hidden','data-faction']});
 {const line=$('ship-account-status');if(line)new MutationObserver(paint).observe(line,{childList:true,characterData:true,subtree:true});}
 hubStage.setPilot(storedPilot());
+// The flight report is laid over this bay and reads the hangar's figures (debrief.js).
+bindDebrief({stage:hubStage,facts:hubFacts,refresh:refreshAccount});
+
+// ── The news line: at the foot of the open bay. In a first-flight step the open area is the
+// step's view, which only layout knows, so its place is measured and handed to hub.css. ──
+const newsLine=$('hangar-notice'),stepView=$('step-view');
+function placeNotice(){
+ if(!newsLine?.style?.setProperty)return;
+ if(newsLine.hidden||!hub.dataset.step||!stepView?.getClientRects().length){
+  for(const name of ['--notice-top','--notice-left','--notice-max'])newsLine.style.removeProperty(name);
+  return;
+ }
+ const view=stepView.getBoundingClientRect(),box=hub.getBoundingClientRect();
+ newsLine.style.setProperty('--notice-max',Math.max(120,Math.round(view.width-16))+'px');
+ newsLine.style.setProperty('--notice-left',Math.round(view.left+view.width/2-box.left)+'px');
+ newsLine.style.setProperty('--notice-top',Math.round(Math.max(view.top,view.bottom-newsLine.offsetHeight-8)-box.top)+'px');
+}
+if(newsLine&&typeof MutationObserver==='function'){
+ new MutationObserver(placeNotice).observe(newsLine,{attributes:true,attributeFilter:['hidden'],childList:true,characterData:true,subtree:true});
+ addEventListener('resize',()=>requestAnimationFrame(placeNotice));
+}
 
 // ── Steps: one decision a screen, in the bay ──
 const stepEl=$('hub-step'),stepBody=$('step-body'),confirm=$('step-confirm'),back=$('step-back');
@@ -233,6 +255,8 @@ function firstFlight(f){
 function offerPledge(f){
  if(flow||f.mode!=='member'||f.faction||!f.ship||f.state==='pending'||store.get(SIDE_KEY+'.offer')!=='1')return;
  if(document.querySelector('dialog[open]')||document.body.matches('.playing,.revealing-hull'))return;
+ // Never over the flight report: the offer waits for the hangar.
+ if(document.getElementById('flightReport')?.hidden===false)return;
  const side=storedSide();
  if(side&&pledgeTo(side))store.set(SIDE_KEY+'.offer','0');
 }

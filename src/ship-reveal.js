@@ -12,7 +12,7 @@ const rank=['red','green','blue','orange','purple'];
 const tierNames={red:'Common',green:'Uncommon',blue:'Rare',orange:'Epic',purple:'SHEET'};
 const cleaned=new Map();
 // The one JPEG hull has a white backdrop: cut it out once so its reel card matches the others.
-function cardImage(ship){
+export function cardImage(ship){
  if(!ship.image.endsWith('.jpg'))return Promise.resolve(ship.image);
  if(!cleaned.has(ship.image))cleaned.set(ship.image,new Promise(resolve=>{
   const image=new Image();
@@ -123,16 +123,14 @@ export async function revealHull(ship,kind,pool=null){
  reel.querySelector('.reveal-tier').textContent=ship.rarity;
  reel.querySelector('.reveal-rank').innerHTML='<i></i>'.repeat(tier);
  image.alt=ship.rarity+' hull '+ship.shipNum;
- // A single JPEG in the collection has white padding. Match the 3D mesh
- // on canvas-only devices, too. Never change the source used for gameplay.
- if(ship.image.endsWith('.jpg'))image.onload=()=>{
-  const c=document.createElement('canvas');
-  c.width=image.naturalWidth;c.height=image.naturalHeight;
-  const ctx=c.getContext('2d');if(!ctx)return;
-  ctx.drawImage(image,0,0);clearBackdrop(ctx,c.width,c.height);
-  image.onload=null;image.src=c.toDataURL();
- };
- image.src=ship.image;
+ // The flat picture of the rolled hull, loaded and decoded (a single JPEG in the collection has
+ // white padding: cardImage cuts it out once; the source used for gameplay never changes).
+ const pictured=cardImage(ship).then(src=>{image.src=src;return image.decode?.();}).catch(()=>{});
+ // The result is not shown before its ship can be drawn: on the pad in 3D, or as the flat
+ // picture. Bounded, so a slow or failed image never holds a roll that is already saved.
+ const hullReady=limit=>Promise.race([pictured,
+  new Promise(done=>{const poll=()=>{if(!reel.isConnected||stage3d.active&&stage3d.shown(ship.image))done();else setTimeout(poll,50);};poll();}),
+  new Promise(done=>setTimeout(done,limit))]);
  const before=hangar.inert;
  let arrival,deadline;
  const spin=!calm&&pool?.length>1,stop={skip:null};
@@ -151,6 +149,7 @@ export async function revealHull(ship,kind,pool=null){
    // Ask for the 3D hull now, so it is loaded by the time the reel lands.
    stage3d.shown(ship.image);
    await Promise.race([spinReel(reel,ship,pool,stop).catch(()=>{}),new Promise(r=>setTimeout(r,9000))]);
+   await hullReady(1500);
    // A hull still loading gets a short grace on the winning card; one that failed falls back to the picture.
    for(let waited=0;stage3d.active&&!stage3d.shown(ship.image)&&!stage3d.failed?.(ship.image)&&waited<600;waited+=50)await new Promise(r=>setTimeout(r,50));
    // When the 3D hull is ready the flat picture never shows, not even for the frame
@@ -159,6 +158,8 @@ export async function revealHull(ship,kind,pool=null){
    button.textContent='Continue';
    reel.classList.remove('spinning');reel.classList.add('landed');
   }
+  // With no reel (reduced motion, a single possible hull) the same wait happens here.
+  if(!spin)await hullReady(1500);
   reel.dataset.source=ship.image;
   document.body.classList.add('hull-landed');
   await new Promise(resolve=>{

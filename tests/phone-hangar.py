@@ -62,7 +62,7 @@ with sync_playwright() as pw:
  third=dict(shipNum=3,color='orange',progress=dict(h,level=6,stage=3,xp=3900))
  profile.update(ownedShips=[pilot,second,third])
  p.reload();tap('#slot');tap('#fleet-roll')
- replace=p.locator('.ship-replace-dialog')
+ replace=p.locator('.ship-replace')
  assert replace.get_by_text('Remove and roll · 50 SP').is_disabled()
  replace.locator('select').select_option('1')
  assert '2,800 XP' in replace.locator('[aria-live]').text_content()

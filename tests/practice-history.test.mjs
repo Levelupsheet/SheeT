@@ -39,7 +39,7 @@ test('flight report shows SP only after a saved server receipt and shards by out
  try{
   renderFlightReport({level:3,outcome:'death',runId:'session',receipt:null,stats:{score:120,loot:9}});
   const text=()=>JSON.stringify(host,(k,v)=>k==='children'||k==='textContent'||typeof v!=='object'?v:v);
-  assert.match(text(),/Ship disabled/);assert.match(text(),/Shards lost/);
+  assert.match(text(),/Hull lost/);assert.match(text(),/Shards lost/);assert.match(text(),/Lost: the shards aboard\. The hull went down before you extracted\./);
   assert.doesNotMatch(host.querySelector('#run-save-status').textContent,/saved to your account/);
   updateFlightReceipt({status:'pending'},'session');assert.equal(host.querySelector('#run-save-status').textContent,'Saving SP…');
   updateFlightReceipt({status:'saved',points:214,balance:714},'session');
@@ -89,4 +89,58 @@ test('the report counts bosses in space and on the ground, and always offers the
  assert.match(source,/actions\.append\(again,hangar,universe\)/);
  assert.match(source,/'Return to Universe'/);assert.match(source,/'Sign in to keep this'/);
  assert.doesNotMatch(source+flight,/Restart game|Sign in & save|on top of the shards above/);
+});
+
+test('the debrief headlines each outcome, draws the route from the server trail and survives none',async()=>{
+ const {renderFlightReport,routeOf}=await import('../src/practice-run.js');
+ const node=(tag='div')=>({tag,children:[],dataset:{},style:{},className:'',textContent:'',id:'',hidden:false,attrs:{},
+  append(...c){this.children.push(...c);},replaceChildren(...c){this.children=c;},setAttribute(k,v){this.attrs[k]=v;},focus(){},
+  querySelector(sel){const find=x=>{for(const c of x.children){if(sel==='#'+c.id)return c;const r=find(c);if(r)return r;}return null;};return find(this);}});
+ const host=node(),screen=node(),previous=globalThis.document;
+ globalThis.document={createElement:node,getElementById:id=>id==='flightReport'?host:screen,body:{classList:{remove(){}}}};
+ const words=()=>{const out=[];const walk=x=>{if(x.textContent)out.push(x.textContent);x.children.forEach(walk);};walk(host);return out.join(' | ');};
+ try{
+  for(const [outcome,title] of [['extracted','Extraction complete'],['death','Hull lost'],['timeout','Out of time']]){
+   renderFlightReport({level:4,outcome,runId:null,receipt:null,stats:{score:10,loot:5}});
+   assert.match(words(),new RegExp('\\| '+title+' \\|'));
+   assert.match(words(),/Fly again \| Hangar \| Return to Universe/);
+   assert.doesNotMatch(words(),/undefined|NaN/);
+  }
+  // No trail (an offline guest flight): launch, then where it ended.
+  assert.deepEqual(routeOf({},3,'extracted').map(s=>[s.kind,s.label,s.note]),[['launch','Launch',''],['end','Stage 3','Extracted']]);
+  assert.deepEqual(routeOf({trail:[]},1,'death').map(s=>s.note),['','Hull lost']);
+  // No trail but this page's own tally: planets, then races, without stage numbers.
+  assert.deepEqual(routeOf({visits:[{shards:1,items:[2]}],races:[2]},5,'timeout').map(s=>s.kind+':'+s.note),['launch:','planet:Boss beaten','race:2nd place','end:Out of time']);
+  // The server's trail, in order: a planet follows the guardian of its stage; a race shows its place.
+  const trail=[{kind:'planet',stage:1,won:true,shards:1,items:2},{kind:'race',stage:2,rank:4},{kind:'planet',stage:3,won:false,shards:0,items:0},{kind:'junk'},null];
+  assert.deepEqual(routeOf({trail},4,'extracted').map(s=>s.kind+':'+s.note),
+   ['launch:','guardian:Stage 1','planet:Boarded','race:4th place','guardian:Stage 3','planet:Left early','end:Extracted']);
+  renderFlightReport({level:4,outcome:'extracted',runId:null,receipt:null,stats:{score:10,loot:5,trail}});
+  assert.match(words(),/Recovered component \| Planet salvage \| Each one supplies one part for station upgrades\. \| ×2/);
+  assert.match(words(),/Wormhole race: 4th of 6/);
+  assert.doesNotMatch(words(),/undefined|NaN/);
+ }finally{globalThis.document=previous;}
+});
+test('the grade is four visible criteria, one point each, and only for a flight that ran its course',async()=>{
+ const {gradeOf}=await import('../src/practice-run.js');
+ const clean=gradeOf({bossesDown:2,races:[1]},'extracted');
+ assert.equal(clean.letter,'S');assert.deepEqual(clean.checks.map(c=>c.met),[true,true,true,true]);
+ assert.deepEqual(clean.checks.map(c=>c.label),['Hull intact','Beat the clock','2 bosses beaten','Race: 1st place']);
+ assert.equal(gradeOf({},'extracted').letter,'B');
+ assert.equal(gradeOf({bossesDown:1,races:[5]},'death').letter,'B');
+ assert.deepEqual(gradeOf({bossesDown:1},'timeout').checks.map(c=>c.met),[true,false,true,false]);
+ assert.equal(gradeOf({trail:[{kind:'race',stage:2,rank:3}]},'extracted').letter,'A');
+ assert.equal(gradeOf({},'abandoned'),null);assert.equal(gradeOf({},'interrupted'),null);
+});
+test('the debrief staging and its capture hook stay out of a browserless test and the shipped bundle',async()=>{
+ const {readFileSync,readdirSync,existsSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/practice-run.js',import.meta.url),'utf8');
+ assert.match(source,/if\(import\.meta\.env\?\.MODE==='test'\)globalThis\.__debrief=renderFlightReport;/);
+ const {stageDebrief,endDebrief}=await import('../src/debrief.js');
+ // No layout, no frames: staging is a no-op and ending it twice is safe.
+ stageDebrief({}, {}, {});endDebrief();endDebrief();
+ const dist=new URL('../dist-guest/assets/',import.meta.url);
+ if(existsSync(dist))for(const file of readdirSync(dist).filter(f=>f.endsWith('.js'))){
+  assert.doesNotMatch(readFileSync(new URL(file,dist),'utf8'),/__debrief/,file);
+ }
 });

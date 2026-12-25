@@ -1,0 +1,98 @@
+/* The ship manager, the Station, the faction sheet and the confirm dialogs, on the UI kit:
+   the hub's sheet (hub.css .hub-sheet), the kit's type, buttons and focus ring. Layout only;
+   what each control does is unchanged. The page's older rules reach these by id, so the
+   selectors here carry the ids too. */
+
+/* ── Shared ── */
+.sheet-stack{display:grid;align-content:start;gap:var(--ak-space-4)}
+html body dialog.hub-sheet .sheet-stack>*{margin:0}
+.sheet-foot{display:grid;gap:var(--ak-space-3)}
+.sheet-foot form,.hub-sheet__foot form{display:contents}
+html body dialog.hub-sheet .sheet-heading,html body #repairDock .sheet-heading,html body #repairDock #workshop h3{margin:var(--ak-space-3) 0 0;font-family:var(--ak-font-ui);font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);
+ letter-spacing:var(--ak-tracking-label);line-height:var(--ak-leading-ui);text-transform:uppercase;color:var(--ak-accent)}
+.hub-sheet__head .ak-panel__title{padding-right:var(--ak-space-3)}
+.hub-sheet [hidden]{display:none!important}
+.hub-sheet button:disabled{cursor:default}
+/* A button that spends or sells: outlined in the accent, never louder than the sheet's primary. */
+html body dialog.hub-sheet .sheet-go{min-height:var(--ak-touch);width:100%;padding:var(--ak-space-3) var(--ak-space-5);border:1px solid color-mix(in srgb,var(--ak-accent) 70%,transparent);border-radius:var(--ak-radius-md);
+ background:color-mix(in srgb,var(--ak-accent) 14%,transparent);color:var(--ak-ice);font-family:var(--ak-font-ui);font-size:var(--ak-text-md);font-weight:var(--ak-weight-bold)}
+html body dialog.hub-sheet .sheet-go:hover{background:color-mix(in srgb,var(--ak-accent) 24%,transparent);border-color:var(--ak-accent)}
+html body dialog.hub-sheet .sheet-go:disabled{opacity:.45}
+
+/* ── Confirm dialogs (pilot-dialog.js, the hangar-full choice) ── */
+dialog.pilot-dialog .hub-sheet__head,dialog.ship-replace .hub-sheet__head{padding-right:var(--ak-space-5)}
+dialog.pilot-dialog .ak-body{max-width:none}
+dialog.ship-replace .ak-select{width:100%}
+html body dialog.ship-replace .ak-field__note{color:var(--ak-warning)}
+
+/* ── Ship manager ── */
+html body dialog#fleet.hub-sheet #previousClaimsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));align-items:stretch;gap:var(--ak-space-3);max-height:none;overflow:visible}
+html body dialog#fleet.hub-sheet #previousClaimsList button{-webkit-appearance:none;appearance:none;display:grid;justify-items:center;align-content:start;gap:var(--ak-space-3);width:100%;min-height:var(--ak-touch-lg);margin:0;padding:var(--ak-space-4) var(--ak-space-2);
+ border:1px solid var(--ak-hairline);border-radius:var(--ak-radius-md);background:var(--ak-well);color:var(--ak-ink);font-family:var(--ak-font-ui);font-size:var(--ak-text-xs);font-weight:var(--ak-weight-bold);line-height:1.3;text-align:center;cursor:pointer;touch-action:manipulation}
+html body dialog#fleet.hub-sheet #previousClaimsList button:hover{background:var(--ak-well-strong);border-color:var(--ak-hairline-strong)}
+html body dialog#fleet.hub-sheet #previousClaimsList button[aria-pressed=true]{border-color:var(--ak-accent);background:color-mix(in srgb,var(--ak-accent) 16%,transparent);box-shadow:inset 0 0 0 1px var(--ak-accent)}
+html body dialog#fleet.hub-sheet #previousClaimsList button.wreck{border-color:color-mix(in srgb,var(--ak-warning) 70%,transparent);background:color-mix(in srgb,var(--ak-warning) 10%,transparent);color:var(--ak-warning)}
+html body dialog#fleet.hub-sheet #previousClaimsList button:focus-visible{outline:3px solid var(--ak-ice);outline-offset:4px}
+html body dialog#fleet.hub-sheet #previousClaimsList img{display:block;width:64px;height:64px;object-fit:contain;border:0;margin:0;filter:drop-shadow(0 6px 8px rgba(0,0,0,.6))}
+html body dialog#fleet.hub-sheet #roll-odds{color:var(--ak-dim);font-size:var(--ak-text-xs)}
+html body dialog#fleet.hub-sheet #roll-odds:empty{display:none}
+
+/* ── Station ── */
+html body dialog#repairDock.hub-sheet{overflow:hidden;max-height:calc(100dvh - var(--ak-edge-top) - var(--ak-space-5))}
+html body dialog#repairDock.hub-sheet p{margin:0}
+html body #repairDock .sheet-lead,html body dialog#repairDock #condition{font-family:var(--ak-font-display);font-size:var(--ak-text-md);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-display);line-height:1.3;color:var(--ak-ink);font-variant-numeric:tabular-nums}
+html body #repairDock #repair-info{font-size:var(--ak-text-sm);line-height:1.45;color:var(--ak-subtle)}
+html body #repairDock #repair,html body #repairDock #sell-shards{min-height:var(--ak-touch);width:100%;padding:var(--ak-space-3) var(--ak-space-5);border:1px solid color-mix(in srgb,var(--ak-accent) 70%,transparent);border-radius:var(--ak-radius-md);
+ background:color-mix(in srgb,var(--ak-accent) 14%,transparent);color:var(--ak-ice);font-family:var(--ak-font-ui);font-size:var(--ak-text-md);font-weight:var(--ak-weight-bold)}
+html body #repairDock #repair{border-color:color-mix(in srgb,var(--ak-warning) 70%,transparent);background:color-mix(in srgb,var(--ak-warning) 14%,transparent);color:var(--ak-warning)}
+html body #repairDock #warp-shop{display:grid;gap:var(--ak-space-3);width:100%}
+/* Offers: a name and price on the left, what is owned on the right. */
+html body #repairDock #buy-warp,html body #repairDock #buy-charger:not([hidden]),html body #repairDock #workshop button{-webkit-appearance:none;appearance:none;position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--ak-space-2) var(--ak-space-4);
+ width:100%;min-height:var(--ak-touch-lg);margin:0;padding:var(--ak-space-3) var(--ak-space-4);border:1px solid var(--ak-hairline)!important;border-radius:var(--ak-radius-md)!important;background:var(--ak-well)!important;box-shadow:none!important;
+ color:var(--ak-ink)!important;font-family:var(--ak-font-ui);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-bold);line-height:1.25;text-align:left;cursor:pointer;touch-action:manipulation}
+html body #repairDock #buy-warp::before,html body #repairDock #buy-warp::after{content:none}
+html body #repairDock #buy-warp:hover,html body #repairDock #buy-charger:hover,html body #repairDock #workshop button:hover{background:var(--ak-well-strong)!important;border-color:var(--ak-hairline-strong)!important}
+html body #repairDock #buy-warp:disabled,html body #repairDock #buy-charger:disabled,html body #repairDock #workshop button:disabled{opacity:.5;cursor:default}
+html body #repairDock :is(#buy-warp,#buy-charger) b,html body #repairDock #workshop button b{color:var(--ak-ammo);font-family:var(--ak-font-display);font-variant-numeric:tabular-nums}
+html body #repairDock :is(#buy-warp,#buy-charger) small,html body #repairDock #workshop button small{font-size:var(--ak-text-xs);font-weight:var(--ak-weight-medium);color:var(--ak-dim);white-space:nowrap}
+html body #repairDock #workshop{display:grid;gap:var(--ak-space-3)}
+html body #repairDock #workshop button small{display:block;white-space:normal}
+html body #repairDock #workshop p{font-size:var(--ak-text-xs);line-height:1.4;color:var(--ak-dim)}
+html body #repairDock #warp-status,html body #repairDock #sale-status{font-size:var(--ak-text-xs);color:var(--ak-warning);text-align:left;min-height:0}
+html body #repairDock #warp-status:empty,html body #repairDock #sale-status:empty{display:none}
+html body #repairDock #sale-count{width:5.5rem;min-height:var(--ak-touch);padding:0 var(--ak-space-3);border:1px solid var(--ak-hairline-strong);border-radius:var(--ak-radius-md);background:var(--ak-panel);color:var(--ak-ink);
+ font-family:var(--ak-font-display);font-size:var(--ak-text-lg);font-weight:var(--ak-weight-bold);text-align:center;font-variant-numeric:tabular-nums}
+html body #repairDock #sale-count:focus-visible{outline:3px solid var(--ak-ice);outline-offset:4px}
+html body #repairDock label.ak-field{cursor:default}
+
+/* ── Faction ── */
+#factionSheet .hub-sheet__head>.ak-icon{color:var(--ak-violet)}
+#factionSheet :is(.faction-card,#faction-top li)[data-faction=concord]{--side:var(--ak-concord);--side-ink:var(--ak-concord-ink)}
+#factionSheet :is(.faction-card,#faction-top li)[data-faction=dominion]{--side:var(--ak-dominion);--side-ink:var(--ak-dominion-ink)}
+html body #factionSheet #faction-war{position:relative;display:flex;justify-content:space-between;align-items:center;height:28px;margin:0;padding:0 var(--ak-space-4);border-radius:var(--ak-radius-sm);overflow:hidden;
+ background:color-mix(in srgb,var(--ak-dominion) 55%,var(--ak-solid));box-shadow:none;font-family:var(--ak-font-ui);font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);letter-spacing:.04em;color:var(--ak-ink)}
+html body #factionSheet #faction-war[hidden]{display:none}
+html body #factionSheet #faction-war i{position:absolute;inset:0 auto 0 0;width:var(--share,50%);background:color-mix(in srgb,var(--ak-concord) 60%,var(--ak-solid));box-shadow:2px 0 0 var(--ak-ink);transition:width var(--ak-dur-screen) var(--ak-ease-out)}
+html body #factionSheet #faction-war span{position:relative;text-shadow:0 1px 3px #000}
+html body #factionSheet #faction-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:var(--ak-space-3)}
+html body #factionSheet .faction-card{display:grid;align-content:start;gap:var(--ak-space-3);min-width:0;padding:var(--ak-space-4);border:1px solid color-mix(in srgb,var(--side) 45%,transparent);border-radius:var(--ak-radius-md);
+ background:linear-gradient(160deg,color-mix(in srgb,var(--side) 12%,var(--ak-solid)),var(--ak-solid) 70%);box-shadow:none}
+html body #factionSheet .faction-card[data-mine]{box-shadow:inset 0 0 0 1px var(--side)}
+html body #factionSheet .faction-card>*{margin:0}
+html body #factionSheet .faction-card header{display:flex;align-items:center;gap:var(--ak-space-4)}
+html body #factionSheet .faction-card .faction-crest{width:40px;height:40px;box-shadow:0 0 0 1px color-mix(in srgb,var(--side) 55%,transparent)}
+html body #factionSheet .faction-card h3{margin:0;font-family:var(--ak-font-display);font-size:var(--ak-text-lg);font-weight:var(--ak-weight-bold);letter-spacing:var(--ak-tracking-display);line-height:1.15;text-transform:none;color:var(--ak-ink)}
+html body #factionSheet .faction-tag{margin-left:auto;padding:var(--ak-space-2) var(--ak-space-3);border-radius:var(--ak-radius-pill);background:var(--side);color:var(--side-ink);font-family:var(--ak-font-ui);font-size:var(--ak-text-label);font-weight:var(--ak-weight-bold);line-height:1;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+html body #factionSheet .faction-creed{font-size:var(--ak-text-sm);line-height:1.45;color:var(--ak-subtle)}
+html body #factionSheet .faction-stat{font-family:var(--ak-font-display);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-bold);line-height:1.2;color:var(--side);font-variant-numeric:tabular-nums}
+html body #factionSheet .faction-gave{font-size:var(--ak-text-xs);font-weight:var(--ak-weight-bold);color:var(--ak-ink)}
+html body #factionSheet .faction-card progress{display:block;width:100%;height:6px;-webkit-appearance:none;appearance:none;border:0;border-radius:var(--ak-radius-xs);overflow:hidden;background:var(--ak-well-strong);color:var(--side)}
+html body #factionSheet .faction-card progress::-webkit-progress-bar{background:var(--ak-well-strong)}
+html body #factionSheet .faction-card small{display:block;margin:0;font-size:var(--ak-text-xs);color:var(--ak-dim);font-variant-numeric:tabular-nums}
+html body #factionSheet #faction-top{list-style:none;margin:0;padding:0;display:grid;gap:var(--ak-space-2)}
+html body #factionSheet #faction-top[hidden]{display:none}
+html body #factionSheet #faction-top li{display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto;align-items:center;gap:var(--ak-space-3);min-height:36px;padding:var(--ak-space-2) var(--ak-space-4);border-radius:var(--ak-radius-sm);background:var(--ak-well);border-left:3px solid var(--side);
+ font-family:var(--ak-font-ui);font-size:var(--ak-text-sm);font-weight:var(--ak-weight-medium);line-height:1.2;color:var(--ak-ink)}
+html body #factionSheet #faction-top b{font-family:var(--ak-font-display);color:var(--side)}
+html body #factionSheet #faction-top span{color:var(--ak-subtle);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){html body #factionSheet #faction-war i{transition:none}}
